@@ -42,6 +42,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import org.eclipse.jetty.http.HttpTester;
 import org.eclipse.jetty.server.ServerConnector;
@@ -54,6 +55,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 @Timeout(15)
 class MultipartRequestTest {
   private static final String BOUNDARY = "multipart-test-boundary";
+  private static final String FILE_DISPOSITION =
+      "form-data; name=\"document\"; filename=\"report.txt\"";
   private static final byte[] BINARY_CONTENT = {0, 1, -1, 127, -128};
   @TempDir Path temporaryDirectory;
 
@@ -1296,13 +1299,10 @@ class MultipartRequestTest {
 
   @ParameterizedTest
   @ValueSource(
-      strings = {"application/octet-stream", "Text/Plain; charset=UTF-8; profile=\"Example\""})
+      strings = {"application/octet-stream", "Text/Plain; charset=UTF-8; profile=\"Example\"", ""})
   void preservesTheClientDeclaredFilePartContentType(String contentType) throws Exception {
     var body =
-        partBody(
-            "Content-Disposition: form-data; name=\"document\"; filename=\"report.txt\"\r\n"
-                + "Content-Type: "
-                + contentType);
+        partBody("Content-Disposition: " + FILE_DISPOSITION + "\r\nContent-Type: " + contentType);
 
     assertUploadContentType(body, Optional.of(contentType));
   }
@@ -1313,6 +1313,52 @@ class MultipartRequestTest {
   }
 
   private void assertUploadContentType(byte[] body, Optional<String> expected) throws Exception {
+    assertUploadHeaders(
+        body,
+        upload -> {
+          var expectedValues = expected.stream().toList();
+          var headers = upload.headerMap();
+
+          assertEquals(expected, upload.header("cOnTeNt-TyPe"));
+          assertEquals(expectedValues, upload.headers("content-type"));
+          assertEquals(expected.isPresent(), headers.containsKey("CONTENT-TYPE"));
+          assertEquals(expectedValues, headers.getOrDefault("CONTENT-TYPE", List.of()));
+        });
+  }
+
+  @Test
+  void preservesRepeatedFilePartHeadersWithoutSplittingValues() throws Exception {
+    assertUploadHeaders(repeatedFilePartHeadersBody(), this::assertRepeatedFilePartHeaders);
+  }
+
+  private byte[] repeatedFilePartHeadersBody() {
+    return partBody(
+        "Content-Disposition: "
+            + FILE_DISPOSITION
+            + "\r\n"
+            + "Content-Type: text/plain; profile=\"first,second\"\r\n"
+            + "content-type: application/octet-stream");
+  }
+
+  private void assertRepeatedFilePartHeaders(Upload upload) {
+    var values = List.of("text/plain; profile=\"first,second\"", "application/octet-stream");
+    var headers = upload.headerMap();
+
+    assertEquals(Optional.of(FILE_DISPOSITION), upload.header("content-disposition"));
+    assertEquals(Optional.of(values.getFirst()), upload.header("CONTENT-TYPE"));
+    assertEquals(values, upload.headers("Content-Type"));
+    assertEquals(List.of(FILE_DISPOSITION), headers.get("content-disposition"));
+    assertEquals(values, headers.get("content-type"));
+    assertEquals(2, headers.size());
+
+    assertThrows(UnsupportedOperationException.class, () -> upload.headers("Content-Type").clear());
+    assertThrows(UnsupportedOperationException.class, () -> headers.get("Content-Type").clear());
+    assertThrows(UnsupportedOperationException.class, headers::clear);
+    assertThrows(NullPointerException.class, () -> upload.header(null));
+    assertThrows(NullPointerException.class, () -> upload.headers(null));
+  }
+
+  private void assertUploadHeaders(byte[] body, Consumer<Upload> assertions) throws Exception {
     var app = new Shoostr();
 
     try (Closeable appCleanup = app::close) {
@@ -1322,7 +1368,7 @@ class MultipartRequestTest {
               (request, response) -> {
                 var upload = request.file("document").orElseThrow();
 
-                assertEquals(expected, upload.contentType());
+                assertions.accept(upload);
 
                 response.text("uploaded");
               });
@@ -1384,7 +1430,9 @@ class MultipartRequestTest {
   private void assertUploadUnavailable(Upload upload, Path destination) {
     assertThrows(IllegalStateException.class, upload::name);
     assertThrows(IllegalStateException.class, upload::fileName);
-    assertThrows(IllegalStateException.class, upload::contentType);
+    assertThrows(IllegalStateException.class, () -> upload.header("Content-Type"));
+    assertThrows(IllegalStateException.class, () -> upload.headers("Content-Type"));
+    assertThrows(IllegalStateException.class, upload::headerMap);
     assertThrows(IllegalStateException.class, upload::size);
     assertThrows(
         IllegalStateException.class,

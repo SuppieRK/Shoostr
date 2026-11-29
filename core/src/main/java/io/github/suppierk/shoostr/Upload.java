@@ -2,13 +2,13 @@ package io.github.suppierk.shoostr;
 
 import static io.github.suppierk.shoostr.Locks.runUnderLock;
 
-import io.github.suppierk.shoostr.http.HttpHeaders;
 import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.locks.ReentrantLock;
@@ -58,14 +58,40 @@ public final class Upload {
   }
 
   /**
-   * Returns the file part's client-declared {@code Content-Type} header, including any parameters.
+   * Reads the first client-declared header value for this file part, including any parameters.
    *
-   * @return the header value, or empty if the client omitted it
+   * @param name case-insensitive field name
+   * @return the first parsed field value, or empty when absent
    */
-  public Optional<String> contentType() {
+  public Optional<String> header(String name) {
     access.run();
 
-    return Optional.ofNullable(delegate.getHeaders().get(HttpHeaders.CONTENT_TYPE.value()));
+    return Optional.ofNullable(delegate.getHeaders().get(Objects.requireNonNull(name)));
+  }
+
+  /**
+   * Reads repeated client-declared header values for this file part without splitting at commas.
+   *
+   * @param name case-insensitive field name
+   * @return immutable parsed field values in arrival order, or an empty list
+   */
+  public List<String> headers(String name) {
+    access.run();
+
+    return List.copyOf(delegate.getHeaders().getValuesList(Objects.requireNonNull(name)));
+  }
+
+  /**
+   * Returns a deeply immutable, case-insensitive map of the client-declared headers retained by the
+   * multipart parser for this file part. Repeated field lines retain their order and are not split
+   * at commas.
+   *
+   * @return immutable names and parsed value lists
+   */
+  public Map<String, List<String>> headerMap() {
+    access.run();
+
+    return Request.parseHeaders(delegate.getHeaders());
   }
 
   /**
