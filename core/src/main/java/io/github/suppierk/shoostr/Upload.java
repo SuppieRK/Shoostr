@@ -8,10 +8,13 @@ import java.io.InputStream;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.locks.ReentrantLock;
 import org.eclipse.jetty.http.MultiPart;
 import org.eclipse.jetty.io.Content;
+import org.jspecify.annotations.Nullable;
 
 /** A handler-lifetime multipart file part that can explicitly transfer its content to a path. */
 public final class Upload {
@@ -19,6 +22,7 @@ public final class Upload {
   private final Runnable access;
   private final List<InputStream> streams;
   private final ReentrantLock streamsLock;
+  private @Nullable Map<String, List<String>> headerSnapshot;
 
   /**
    * Creates an upload wrapper scoped to one request's handler lifetime.
@@ -53,6 +57,46 @@ public final class Upload {
     access.run();
 
     return delegate.getFileName();
+  }
+
+  /**
+   * Reads the first client-declared header value for this file part, including any parameters.
+   *
+   * @param name case-insensitive field name
+   * @return the first raw field value, or empty when absent
+   */
+  public Optional<String> header(String name) {
+    access.run();
+
+    return Optional.ofNullable(delegate.getHeaders().get(Objects.requireNonNull(name)));
+  }
+
+  /**
+   * Reads repeated client-declared header values for this file part without splitting at commas.
+   *
+   * @param name case-insensitive field name
+   * @return immutable raw field values in arrival order, or an empty list
+   */
+  public List<String> headers(String name) {
+    access.run();
+
+    return List.copyOf(delegate.getHeaders().getValuesList(Objects.requireNonNull(name)));
+  }
+
+  /**
+   * Returns a deeply immutable, case-insensitive map of the client-declared headers retained by the
+   * multipart parser for this file part. The first call materializes the snapshot. Repeated field
+   * lines retain their order and are not split at commas.
+   *
+   * @return immutable names and raw value lists
+   */
+  public Map<String, List<String>> headerMap() {
+    access.run();
+    if (headerSnapshot == null) {
+      headerSnapshot = Request.parseHeaders(delegate.getHeaders());
+    }
+
+    return headerSnapshot;
   }
 
   /**

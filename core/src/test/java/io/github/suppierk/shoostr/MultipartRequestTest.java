@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -33,6 +34,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
@@ -41,6 +43,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import org.eclipse.jetty.http.HttpTester;
 import org.eclipse.jetty.server.ServerConnector;
@@ -53,6 +56,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 @Timeout(15)
 class MultipartRequestTest {
   private static final String BOUNDARY = "multipart-test-boundary";
+  private static final String FILE_DISPOSITION =
+      "form-data; name=\"document\"; filename=\"report.txt\"";
   private static final byte[] BINARY_CONTENT = {0, 1, -1, 127, -128};
   @TempDir Path temporaryDirectory;
 
@@ -241,8 +246,8 @@ class MultipartRequestTest {
     return partBody("Content-Disposition: form-data; name=\"\"");
   }
 
-  private static byte[] partBody(String header) {
-    return ("--" + BOUNDARY + "\r\n" + header + "\r\n\r\ncontents\r\n--" + BOUNDARY + "--\r\n")
+  private static byte[] partBody(String headers) {
+    return ("--" + BOUNDARY + "\r\n" + headers + "\r\n\r\ncontents\r\n--" + BOUNDARY + "--\r\n")
         .getBytes(StandardCharsets.UTF_8);
   }
 
@@ -1277,6 +1282,11 @@ class MultipartRequestTest {
 
   private HttpResponse<String> sendFileUpload(TestServer test)
       throws IOException, InterruptedException {
+    return sendFileUpload(test, fileBody("contents"));
+  }
+
+  private HttpResponse<String> sendFileUpload(TestServer test, byte[] body)
+      throws IOException, InterruptedException {
     return test.send(
         request ->
             request
@@ -1284,8 +1294,98 @@ class MultipartRequestTest {
                 .timeout(Duration.ofSeconds(3))
                 .header("Content-Type", "multipart/form-data; boundary=" + BOUNDARY)
                 .method("POST")
-                .body(fileBody("contents")),
+                .body(body),
         HttpResponse.BodyHandlers.ofString());
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {"application/octet-stream", "Text/Plain; charset=UTF-8; profile=\"Example\"", ""})
+  void preservesTheClientDeclaredFilePartContentType(String contentType) throws Exception {
+    var body =
+        partBody("Content-Disposition: " + FILE_DISPOSITION + "\r\nContent-Type: " + contentType);
+
+    assertUploadContentType(body, Optional.of(contentType));
+  }
+
+  @Test
+  void returnsEmptyWhenTheFilePartOmitsContentType() throws Exception {
+    assertUploadContentType(fileBody("contents"), Optional.empty());
+  }
+
+  private void assertUploadContentType(byte[] body, Optional<String> expected) throws Exception {
+    assertUploadHeaders(
+        body,
+        upload -> {
+          var expectedValues = expected.stream().toList();
+          var headers = upload.headerMap();
+
+          assertEquals(expected, upload.header("cOnTeNt-TyPe"));
+          assertEquals(expectedValues, upload.headers("content-type"));
+          assertEquals(expected.isPresent(), headers.containsKey("CONTENT-TYPE"));
+          assertEquals(expectedValues, headers.getOrDefault("CONTENT-TYPE", List.of()));
+        });
+  }
+
+  @Test
+  void preservesRepeatedFilePartHeadersWithoutSplittingValues() throws Exception {
+    assertUploadHeaders(repeatedFilePartHeadersBody(), this::assertRepeatedFilePartHeaders);
+  }
+
+  private byte[] repeatedFilePartHeadersBody() {
+    return partBody(
+        "Content-Disposition: "
+            + FILE_DISPOSITION
+            + "\r\n"
+            + "Content-Type: text/plain; profile=\"first,second\"\r\n"
+            + "content-type: application/octet-stream");
+  }
+
+  private void assertRepeatedFilePartHeaders(Upload upload) {
+    var values = List.of("text/plain; profile=\"first,second\"", "application/octet-stream");
+    var headers = upload.headerMap();
+
+    assertEquals(Optional.of(FILE_DISPOSITION), upload.header("content-disposition"));
+    assertEquals(Optional.of(values.getFirst()), upload.header("CONTENT-TYPE"));
+    assertEquals(List.of(FILE_DISPOSITION), headers.get("content-disposition"));
+    assertEquals(2, headers.size());
+    assertSame(headers, upload.headerMap());
+
+    var headerValues = upload.headers("Content-Type");
+    var snapshotValues = headers.get("content-type");
+
+    assertEquals(values, headerValues);
+    assertEquals(values, snapshotValues);
+
+    assertThrows(UnsupportedOperationException.class, headerValues::clear);
+    assertThrows(UnsupportedOperationException.class, snapshotValues::clear);
+    assertThrows(UnsupportedOperationException.class, headers::clear);
+    assertThrows(NullPointerException.class, () -> upload.header(null));
+    assertThrows(NullPointerException.class, () -> upload.headers(null));
+  }
+
+  private void assertUploadHeaders(byte[] body, Consumer<Upload> assertions) throws Exception {
+    var app = new Shoostr();
+
+    try (Closeable appCleanup = app::close) {
+      app.routes()
+          .post(
+              "/upload",
+              (request, response) -> {
+                var upload = request.file("document").orElseThrow();
+
+                assertions.accept(upload);
+
+                response.text("uploaded");
+              });
+
+      try (var test = TestServer.start(app)) {
+        var result = sendFileUpload(test, body);
+
+        assertEquals(200, result.statusCode());
+        assertEquals("uploaded", result.body());
+      }
+    }
   }
 
   @Test
@@ -1298,6 +1398,8 @@ class MultipartRequestTest {
       var app = new Shoostr();
 
       try (Closeable appCleanup = app::close) {
+        app.onRequestHeaders((request, ignoredResponse) ->
+            request.attribute("uploadHeaders", request.file("document").orElseThrow().headerMap()));
         app.routes()
             .post(
                 "/upload",
@@ -1309,6 +1411,7 @@ class MultipartRequestTest {
                   assertEquals("document", upload.name());
                   assertEquals(8, upload.size());
                   assertEquals("report.txt", upload.fileName());
+                  assertSame(request.attribute("uploadHeaders").orElseThrow(), upload.headerMap());
 
                   try (var foreign = Executors.newVirtualThreadPerTaskExecutor()) {
                     foreign
@@ -1336,6 +1439,9 @@ class MultipartRequestTest {
   private void assertUploadUnavailable(Upload upload, Path destination) {
     assertThrows(IllegalStateException.class, upload::name);
     assertThrows(IllegalStateException.class, upload::fileName);
+    assertThrows(IllegalStateException.class, () -> upload.header("Content-Type"));
+    assertThrows(IllegalStateException.class, () -> upload.headers("Content-Type"));
+    assertThrows(IllegalStateException.class, upload::headerMap);
     assertThrows(IllegalStateException.class, upload::size);
     assertThrows(
         IllegalStateException.class,

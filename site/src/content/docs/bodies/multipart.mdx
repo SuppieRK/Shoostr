@@ -33,6 +33,14 @@ only to future applications.
 | The first upload under a name | `file(name)` |
 | Every upload under one name, in arrival order | `files(name)` |
 | All uploads, grouped by name | `files()` |
+| The first header value on a file part | `upload.header(name)` |
+| Repeated values for a file-part header, in arrival order | `upload.headers(name)` |
+| All headers retained for a file part | `upload.headerMap()` |
+
+Use `upload.header("Content-Type")` to read the type the client declared for that file part, including any
+parameters. The result is empty when the client omits the header. Use `request.header("Content-Type")` for
+the multipart type and boundary of the whole request.
+Treat the client-declared file type as untrusted metadata and inspect the file bytes to validate its actual type.
 
 An empty filename still identifies a file part. The file accessors return empty results for a non-multipart request.
 See [request parameters](../../request/parameters/) for query and URL-encoded form input.

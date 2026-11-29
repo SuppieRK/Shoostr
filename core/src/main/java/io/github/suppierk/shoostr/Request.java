@@ -194,12 +194,13 @@ public sealed class Request {
   }
 
   /**
-   * Groups effective header fields once while retaining case-insensitive lookup and arrival order.
+   * Groups header fields into an immutable snapshot with case-insensitive lookup and per-field
+   * arrival order.
    *
-   * @param nativeHeaders immutable transport fields captured after native customization
+   * @param nativeHeaders native fields to snapshot
    * @return deeply immutable header snapshot
    */
-  private static Map<String, List<String>> parseHeaders(HttpFields nativeHeaders) {
+  static Map<String, List<String>> parseHeaders(HttpFields nativeHeaders) {
     if (nativeHeaders.size() == 0) {
       return Map.of();
     }
