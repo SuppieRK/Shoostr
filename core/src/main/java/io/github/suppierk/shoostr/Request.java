@@ -194,7 +194,8 @@ public sealed class Request {
   }
 
   /**
-   * Groups effective header fields once while retaining case-insensitive lookup and arrival order.
+   * Groups header fields into an immutable snapshot with case-insensitive lookup and per-field
+   * arrival order.
    *
    * @param nativeHeaders native fields to snapshot
    * @return deeply immutable header snapshot
