@@ -14,6 +14,7 @@ import java.util.Optional;
 import java.util.concurrent.locks.ReentrantLock;
 import org.eclipse.jetty.http.MultiPart;
 import org.eclipse.jetty.io.Content;
+import org.jspecify.annotations.Nullable;
 
 /** A handler-lifetime multipart file part that can explicitly transfer its content to a path. */
 public final class Upload {
@@ -21,6 +22,7 @@ public final class Upload {
   private final Runnable access;
   private final List<InputStream> streams;
   private final ReentrantLock streamsLock;
+  private @Nullable Map<String, List<String>> headerSnapshot;
 
   /**
    * Creates an upload wrapper scoped to one request's handler lifetime.
@@ -83,15 +85,18 @@ public final class Upload {
 
   /**
    * Returns a deeply immutable, case-insensitive map of the client-declared headers retained by the
-   * multipart parser for this file part. Repeated field lines retain their order and are not split
-   * at commas.
+   * multipart parser for this file part. The first call materializes the snapshot. Repeated field
+   * lines retain their order and are not split at commas.
    *
    * @return immutable names and raw value lists
    */
   public Map<String, List<String>> headerMap() {
     access.run();
+    if (headerSnapshot == null) {
+      headerSnapshot = Request.parseHeaders(delegate.getHeaders());
+    }
 
-    return Request.parseHeaders(delegate.getHeaders());
+    return headerSnapshot;
   }
 
   /**

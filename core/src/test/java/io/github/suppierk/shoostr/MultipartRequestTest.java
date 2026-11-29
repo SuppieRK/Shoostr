@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -1346,13 +1347,18 @@ class MultipartRequestTest {
 
     assertEquals(Optional.of(FILE_DISPOSITION), upload.header("content-disposition"));
     assertEquals(Optional.of(values.getFirst()), upload.header("CONTENT-TYPE"));
-    assertEquals(values, upload.headers("Content-Type"));
     assertEquals(List.of(FILE_DISPOSITION), headers.get("content-disposition"));
-    assertEquals(values, headers.get("content-type"));
     assertEquals(2, headers.size());
+    assertSame(headers, upload.headerMap());
 
-    assertThrows(UnsupportedOperationException.class, () -> upload.headers("Content-Type").clear());
-    assertThrows(UnsupportedOperationException.class, () -> headers.get("Content-Type").clear());
+    var headerValues = upload.headers("Content-Type");
+    var snapshotValues = headers.get("content-type");
+
+    assertEquals(values, headerValues);
+    assertEquals(values, snapshotValues);
+
+    assertThrows(UnsupportedOperationException.class, headerValues::clear);
+    assertThrows(UnsupportedOperationException.class, snapshotValues::clear);
     assertThrows(UnsupportedOperationException.class, headers::clear);
     assertThrows(NullPointerException.class, () -> upload.header(null));
     assertThrows(NullPointerException.class, () -> upload.headers(null));
@@ -1392,6 +1398,8 @@ class MultipartRequestTest {
       var app = new Shoostr();
 
       try (Closeable appCleanup = app::close) {
+        app.onRequestHeaders((request, ignoredResponse) ->
+            request.attribute("uploadHeaders", request.file("document").orElseThrow().headerMap()));
         app.routes()
             .post(
                 "/upload",
@@ -1403,6 +1411,7 @@ class MultipartRequestTest {
                   assertEquals("document", upload.name());
                   assertEquals(8, upload.size());
                   assertEquals("report.txt", upload.fileName());
+                  assertSame(request.attribute("uploadHeaders").orElseThrow(), upload.headerMap());
 
                   try (var foreign = Executors.newVirtualThreadPerTaskExecutor()) {
                     foreign
