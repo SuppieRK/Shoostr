@@ -2,7 +2,7 @@ plugins {
 	id 'java-library'
 }
 
-version = '2026.11.27.0'
+version = '2026.11.29.0'
 
 dependencies {
 	api shoostrDependency('http', '2026.11.27.0')

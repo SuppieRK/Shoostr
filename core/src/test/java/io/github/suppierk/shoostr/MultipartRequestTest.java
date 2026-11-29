@@ -33,6 +33,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
@@ -241,8 +242,8 @@ class MultipartRequestTest {
     return partBody("Content-Disposition: form-data; name=\"\"");
   }
 
-  private static byte[] partBody(String header) {
-    return ("--" + BOUNDARY + "\r\n" + header + "\r\n\r\ncontents\r\n--" + BOUNDARY + "--\r\n")
+  private static byte[] partBody(String headers) {
+    return ("--" + BOUNDARY + "\r\n" + headers + "\r\n\r\ncontents\r\n--" + BOUNDARY + "--\r\n")
         .getBytes(StandardCharsets.UTF_8);
   }
 
@@ -1277,6 +1278,11 @@ class MultipartRequestTest {
 
   private HttpResponse<String> sendFileUpload(TestServer test)
       throws IOException, InterruptedException {
+    return sendFileUpload(test, fileBody("contents"));
+  }
+
+  private HttpResponse<String> sendFileUpload(TestServer test, byte[] body)
+      throws IOException, InterruptedException {
     return test.send(
         request ->
             request
@@ -1284,8 +1290,50 @@ class MultipartRequestTest {
                 .timeout(Duration.ofSeconds(3))
                 .header("Content-Type", "multipart/form-data; boundary=" + BOUNDARY)
                 .method("POST")
-                .body(fileBody("contents")),
+                .body(body),
         HttpResponse.BodyHandlers.ofString());
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {"application/octet-stream", "Text/Plain; charset=UTF-8; profile=\"Example\""})
+  void preservesTheClientDeclaredFilePartContentType(String contentType) throws Exception {
+    var body =
+        partBody(
+            "Content-Disposition: form-data; name=\"document\"; filename=\"report.txt\"\r\n"
+                + "Content-Type: "
+                + contentType);
+
+    assertUploadContentType(body, Optional.of(contentType));
+  }
+
+  @Test
+  void returnsEmptyWhenTheFilePartOmitsContentType() throws Exception {
+    assertUploadContentType(fileBody("contents"), Optional.empty());
+  }
+
+  private void assertUploadContentType(byte[] body, Optional<String> expected) throws Exception {
+    var app = new Shoostr();
+
+    try (Closeable appCleanup = app::close) {
+      app.routes()
+          .post(
+              "/upload",
+              (request, response) -> {
+                var upload = request.file("document").orElseThrow();
+
+                assertEquals(expected, upload.contentType());
+
+                response.text("uploaded");
+              });
+
+      try (var test = TestServer.start(app)) {
+        var result = sendFileUpload(test, body);
+
+        assertEquals(200, result.statusCode());
+        assertEquals("uploaded", result.body());
+      }
+    }
   }
 
   @Test
@@ -1336,6 +1384,7 @@ class MultipartRequestTest {
   private void assertUploadUnavailable(Upload upload, Path destination) {
     assertThrows(IllegalStateException.class, upload::name);
     assertThrows(IllegalStateException.class, upload::fileName);
+    assertThrows(IllegalStateException.class, upload::contentType);
     assertThrows(IllegalStateException.class, upload::size);
     assertThrows(
         IllegalStateException.class,

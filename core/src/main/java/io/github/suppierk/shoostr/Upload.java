@@ -2,6 +2,7 @@ package io.github.suppierk.shoostr;
 
 import static io.github.suppierk.shoostr.Locks.runUnderLock;
 
+import io.github.suppierk.shoostr.http.HttpHeaders;
 import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -9,6 +10,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.locks.ReentrantLock;
 import org.eclipse.jetty.http.MultiPart;
 import org.eclipse.jetty.io.Content;
@@ -53,6 +55,17 @@ public final class Upload {
     access.run();
 
     return delegate.getFileName();
+  }
+
+  /**
+   * Returns the file part's client-declared {@code Content-Type} header, including any parameters.
+   *
+   * @return the header value, or empty if the client omitted it
+   */
+  public Optional<String> contentType() {
+    access.run();
+
+    return Optional.ofNullable(delegate.getHeaders().get(HttpHeaders.CONTENT_TYPE.value()));
   }
 
   /**
