@@ -5,6 +5,8 @@ import static java.nio.charset.StandardCharsets.US_ASCII;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.nio.ByteBuffer;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Random;
 import org.eclipse.jetty.http.HttpHeader;
@@ -148,6 +150,22 @@ final class ReferenceExchange {
    */
   byte[] fileBytes() {
     return expected.clone();
+  }
+
+  /**
+   * Exports the request without the JMH connection-close header and its exact expected body.
+   *
+   * @param directory caller-owned output directory
+   * @param index corpus position
+   * @throws IOException if a fixture cannot be written
+   */
+  void export(Path directory, int index) throws IOException {
+    var parsed = HttpTester.parseRequest(request());
+    String metadata = parsed.getMethod() + " " + parsed.getURI() + " " + type;
+    Files.writeString(directory.resolve(index + ".meta"), metadata);
+    byte[] body = parsed.getContentBytes();
+    Files.write(directory.resolve(index + ".in"), body == null ? new byte[0] : body);
+    Files.write(directory.resolve(index + ".out"), expected);
   }
 
   /**

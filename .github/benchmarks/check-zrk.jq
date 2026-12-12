@@ -3,7 +3,7 @@ def nonnegative: type == "number" and . >= 0;
 .zrk_version == "3.0.0" and
 (.requests | type == "number" and . > 0) and
 (.duration_s | type == "number" and . >= $seconds) and
-(.config.closed == false) and
+(.config.closed == ($ARGS.named.closed // false)) and
 (.config.connections == $connections) and
 (.config.launched == $connections) and
 (.config.streams == 1) and

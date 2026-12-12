@@ -169,9 +169,9 @@ function temporary(t) {
   return directory;
 }
 
-function check(summary, expectedClass = '2xx') {
+function check(summary, expectedClass = '2xx', closed = false) {
   return spawnSync('jq', ['-e', '--argjson', 'seconds', '1', '--argjson', 'rate', '20',
-    '--argjson', 'connections', '2',
+    '--argjson', 'connections', '2', ...(closed ? ['--argjson', 'closed', 'true'] : []),
     '--argjson', 'end_rate', '20', '--arg', 'status_class', expectedClass,
     '-f', join(support, 'check-zrk.jq')], {input: JSON.stringify(summary), encoding: 'utf8'});
 }
@@ -213,3 +213,56 @@ function createValidationServer(paths, currentFailure) {
     response.end(broken === 'body' ? 'wrong' : negative ? 'Method not allowed' : 'Hello, World!');
   });
 }
+
+test('reference pairs binary requests with their own replies and rejects stale bytes',
+  {skip: !binary}, async t => {
+    const directory = temporary(t);
+    const seen = new Set();
+    let stale = false;
+    const bodies = Array.from({length: 6}, (_, i) => Buffer.from([0, i, 255]));
+    for (const [index, bytes] of bodies.entries()) {
+      writeFileSync(join(directory, index + '.meta'), 'POST /echo application/octet-stream');
+      writeFileSync(join(directory, index + '.in'), bytes);
+      writeFileSync(join(directory, index + '.out'), bytes);
+    }
+    const server = createServer(async (request, response) => {
+      const chunks = [];
+      for await (const chunk of request) chunks.push(chunk);
+      const body = Buffer.concat(chunks);
+      seen.add(body[1]);
+      response.setHeader('Content-Type', 'application/octet-stream');
+      response.end(stale ? bodies[2] : body);
+    });
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    t.after(() => { server.closeAllConnections(); server.close(); });
+
+    async function replay(phase) {
+      const child = spawn(binary, ['-t4', '-c4', '-d1s', '-R100', '--script',
+        join(support, 'http.lua'), '--format', 'json',
+        'http://127.0.0.1:' + server.address().port, 'reference', directory, phase, 'dynamic']);
+      let log = '';
+      child.stderr.on('data', data => { log += data; });
+      child.stdout.resume();
+      const [status] = await once(child, 'close');
+      return {status, log};
+    }
+    assert.equal((await replay('warm')).status, 0);
+    assert.deepEqual(seen, new Set([0, 1]));
+    seen.clear();
+    assert.equal((await replay('measure')).status, 0);
+    assert.deepEqual(seen, new Set([2, 3, 4, 5]));
+    stale = true;
+    const failed = await replay('measure');
+    assert.notEqual(failed.status, 0);
+    assert.match(failed.log, /unexpected body/);
+  });
+
+test('closed mode requires opt-in and still rejects incomplete responses', () => {
+  const report = summary();
+  report.config.closed = true;
+  assert.notEqual(check(report).status, 0);
+  assert.equal(check(report, '2xx', true).status, 0);
+  report.workload.response.calls--;
+  assert.notEqual(check(report, '2xx', true).status, 0);
+});

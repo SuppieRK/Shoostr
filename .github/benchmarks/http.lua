@@ -21,6 +21,33 @@ fixtures["sse-burst"] = {200, table.concat(events), "text/event-stream;charset=u
 fixtures["sse-paced"] = fixtures["sse-burst"]
 local selected, expected, groups, files, iteration
 local threads = 0
+local corpus, pending
+
+-- One HTTP/1.1 connection per worker keeps the request and its expectation together.
+local function reference(directory, phase, dynamic)
+  assert(phase == "warm" or phase == "measure", "unknown phase")
+  local first, last = 0, 0
+  if dynamic then
+    first, last = 0, 1
+    if phase == "measure" then first, last = 2, 5 end
+  end
+  local result = {}
+  for index = first, last do
+    local function read(suffix)
+      local file = assert(io.open(directory .. "/" .. index .. suffix, "rb"))
+      local data = file:read("*a")
+      file:close()
+      return data
+    end
+    local method, path, media = string.match(read(".meta"), "^(%S+) (%S+) (%S+)$")
+    assert(method and path and media, "bad fixture")
+    local body = read(".in")
+    local headers = method == "POST" and {["Content-Type"] = media} or {}
+    local wire = wrk.format(method, path, headers, method == "POST" and body or nil)
+    result[#result + 1] = {200, read(".out"), media, wire}
+  end
+  return result
+end
 
 function setup(thread)
   threads = threads + 1
@@ -29,6 +56,11 @@ end
 
 function init(args)
   selected = args[1] or "plaintext"
+  if selected == "reference" then
+    corpus = reference(args[2], args[3], args[4] == "dynamic")
+    iteration = id - 1
+    return
+  end
   expected = assert(fixtures[selected], "unknown workload")
   groups, files = tonumber(args[2] or "1000"), tonumber(args[3] or "1")
   assert(groups and groups >= 1 and groups % 1 == 0, "invalid route groups")
@@ -40,6 +72,11 @@ function request()
   local index = iteration
   iteration = iteration + 1
 
+  if corpus then
+    assert(not pending, "use one connection per zrk worker")
+    pending = corpus[index % #corpus + 1]
+    return pending[4]
+  end
   if selected == "echo" then
     return wrk.format("POST", "/echo", {["Content-Type"] = "application/octet-stream"}, chunk)
   end
@@ -58,6 +95,10 @@ function request()
 end
 
 function response(status, headers, body)
+  if corpus then
+    expected = assert(pending, "response without request")
+    pending = nil
+  end
   assert(status == expected[1], "unexpected status: " .. status)
   assert(body == expected[2], "unexpected body")
 
