@@ -229,6 +229,64 @@ for elapsed, user and system seconds over the whole client process. Aggregate CP
 usage can hide a saturated worker. Inspect zrk’s script time and schedule lag too.
 Treat sparse p99.9 samples and differences that reverse with run order as uncertain.
 
+**Acceptance measurements.** Use the short matrix above to check the fixtures. To
+assess a change, select one workload and load per run. Build the unchanged revision
+with the same benchmark sources and Jetty dependencies. Save its installed
+distribution outside the checkout before building the candidate. Verify that both
+builds use the same JDK and only the intended change differs. For example, run
+the first three commands on the unchanged revision. Run the remaining commands
+after applying the change in the same shell.
+
+```sh
+cmdshape ./gradlew :microbenchmarks:installDist
+before=$(cmdshape --raw mktemp -d)
+cmdshape cp -R microbenchmarks/build/install/microbenchmarks/lib "$before/lib"
+
+cmdshape ./gradlew :microbenchmarks:installDist
+cmdshape python3 .github/benchmarks/reference.py --zrk /tmp/shoostr-g1-zrk/zrk \
+  --server-cpus 0,2 --client-cpus 4,6,8,10,12,14 --baseline-lib "$before/lib" \
+  --accept largeEcho benchmark-results/echo
+cmdshape python3 .github/benchmarks/reference.py \
+  --server-cpus 0,2 --client-cpus 4,6,8,10,12,14 --baseline-lib "$before/lib" \
+  --accept ws-managed --size 16384 --load closed-4 benchmark-results/managed
+```
+
+Choose `plain`, `smallEcho`, `largeEcho`, `receipt`, `smallFile` or `largeFile` for HTTP.
+The default fixed load uses four connections at 1,000 requests/s total.
+Use `--load closed-1` or `--load closed-4` for closed-loop comparisons.
+For `ws-native` and `ws-managed`, specify `--size 64` or `--size 16384`.
+WebSocket uses closed load only and defaults to four connections.
+
+Allow at least 25 minutes per invocation. Each of five blocks uses a new seed
+(starting at `--seed`, default 70625) and varies server order. Each block starts
+three fresh server JVMs, one at a time. Jetty and the candidate use the current
+distribution. Only unchanged Shoostr uses the saved distribution. The client
+always uses the current tools. The runner compares HTTP inputs and expected
+responses within each block and stops on a mismatch. Each server gets at least
+40 seconds of warmup and 60 seconds of measurement. WebSocket starts a new
+client for each phase. Both clients also warm each connection with 2,000 messages.
+
+Check for stability before interpreting the measurements. The filenames identify
+block, position, arm, workload and load. The `.timing` file records the seed,
+server classpath and phase bounds in nanoseconds since just before server launch.
+These bounds include client setup and validation. Cross-check GNU time's
+`.cpu` elapsed seconds against the monotonic phase span and client duration.
+Wall-clock adjustments can distort elapsed time. If the values conflict, rerun
+the affected block before using elapsed time to assess client headroom.
+
+Compare the phase bounds approximately
+with the JVM uptime in the `.gc` log of collections and safepoints. Inspect HTTP
+one-second `.ndjson` intervals for trends. Intervals can lag completions. Use
+final measurement JSON for percentiles. WebSocket reports whole windows only.
+If pauses or latency still change with warmup, repeat all arms with a longer
+`--warmup`. Use `--seconds` to extend sparse measurements. Both options take seconds.
+
+Report startup separately. Keep every block, identify failed or client-limited
+trials and rerun affected blocks under matched conditions. Compare p50, p99,
+p99.9 and throughput within each block before summarizing variation and the
+median of each metric across runs. Report both Shoostr gaps relative to Jetty.
+A change of direction across blocks warrants investigation before claiming a gain.
+
 ## Local static-file selection diagnostic
 
 The [HTTP fixture](src/main/java/io/github/suppierk/shoostr/bench/ServerMain.java) accepts
