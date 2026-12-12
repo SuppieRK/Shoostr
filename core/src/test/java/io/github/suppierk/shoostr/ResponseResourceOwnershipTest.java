@@ -65,7 +65,17 @@ class ResponseResourceOwnershipTest {
 
   @Test
   void closesSelectedStaticFileDescriptorWhenFlushHookFailsFatally() throws Exception {
+    Files.write(directory.resolve("file.txt"), new byte[1024 * 1024 + 1]);
+    verifyFatalFlush(true);
+  }
+
+  @Test
+  void abortsCachedFileTransferWhenFlushHookFailsFatally() throws Exception {
     Files.writeString(directory.resolve("file.txt"), "file");
+    verifyFatalFlush(false);
+  }
+
+  private void verifyFatalFlush(boolean channelTransfer) throws Exception {
     var descriptor = new AtomicReference<SeekableByteChannel>();
     var completed = new CompletableFuture<RequestOutcome>();
     var failure = new LinkageError("Flush failed");
@@ -73,7 +83,10 @@ class ResponseResourceOwnershipTest {
 
     try (Closeable appCleanup = app::close) {
       app.beforeResponseFlush((request, response) -> {
-        captureDescriptor(response, descriptor);
+        if (channelTransfer) {
+          captureDescriptor(response, descriptor);
+        }
+
         throw failure;
       });
       app.afterRequest(completed::complete);
@@ -92,10 +105,11 @@ class ResponseResourceOwnershipTest {
         assertSame(failure, outcome.applicationFailure());
         assertNotNull(outcome.transportFailure());
 
-        var selected = descriptor.get();
-
-        assertNotNull(selected);
-        assertFalse(selected.isOpen());
+        if (channelTransfer) {
+          var selected = descriptor.get();
+          assertNotNull(selected);
+          assertFalse(selected.isOpen());
+        }
       }
     }
   }

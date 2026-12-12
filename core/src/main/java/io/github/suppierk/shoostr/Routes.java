@@ -1965,7 +1965,8 @@ public final class Routes {
 
   /**
    * Mounts a filesystem directory below this scope. Explicit endpoint routes always take
-   * precedence, and only existing regular GET or HEAD resources are selected.
+   * precedence, and only existing regular GET or HEAD resources are selected. See {@link
+   * #staticFiles(String, Path, StaticOptions)} for file cache behavior.
    *
    * @param path relative mounted path
    * @param directory source directory
@@ -1980,6 +1981,12 @@ public final class Routes {
   /**
    * Mounts a filesystem directory with optional welcome-file and SPA fallback behavior. Explicit
    * endpoints retain precedence over this mount.
+   *
+   * <p>Each mount can cache up to 16 MiB of file content, with a limit of 1 MiB per file. Requests
+   * recheck the path after admission. The cache identifies files by relative name, size and last
+   * modification time. Publish changed content under a new name or change its modification time.
+   * Reusing the same name, size and timestamp can serve earlier bytes until eviction or application
+   * shutdown.
    *
    * @param path relative mounted path
    * @param directory source directory

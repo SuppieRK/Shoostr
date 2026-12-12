@@ -108,7 +108,7 @@ public sealed class Response implements AutoCloseable {
   private boolean encodingRejected;
   private boolean fileSelected;
   private long headContentLength;
-  private @Nullable ResourceHttpContent resourceContent;
+  private @Nullable HttpContent resourceContent;
   private @Nullable SeekableByteChannel resourceChannel;
   private long resourceOffset;
   private long resourceLength;
@@ -1177,6 +1177,49 @@ public sealed class Response implements AutoCloseable {
 
     fileSelected = true;
     resourceChannel = channel;
+    fileHeaders(length, lastModified, contentType);
+    return this;
+  }
+
+  /**
+   * Avoids reading a cold file in full for partial or potentially bodyless responses.
+   *
+   * @return whether this request can populate the filesystem cache
+   */
+  boolean canLoadFile() {
+    final var headers = nativeRequest().getHeaders();
+    return !head
+        && !headers.contains(HttpHeader.RANGE)
+        && !headers.contains(HttpHeader.IF_MATCH)
+        && !headers.contains(HttpHeader.IF_NONE_MATCH)
+        && !headers.contains(HttpHeader.IF_MODIFIED_SINCE)
+        && !headers.contains(HttpHeader.IF_UNMODIFIED_SINCE);
+  }
+
+  /**
+   * Stages immutable bytes with the original file's validators, even after cache eviction.
+   *
+   * @param content selected memory-backed content
+   * @param lastModified source modification time
+   * @param contentType selected media type
+   */
+  void cachedFile(HttpContent content, Instant lastModified, String contentType) {
+    requireFileSelection();
+    fileSelected = true;
+    if (fileHeaders(content.getContentLengthValue(), lastModified, contentType)) {
+      resourceContent = content;
+    }
+  }
+
+  /**
+   * Applies the same metadata and preconditions to open channels and cached bytes.
+   *
+   * @param length full representation length
+   * @param lastModified source modification time
+   * @param contentType selected media type
+   * @return whether to retain the representation for transfer
+   */
+  private boolean fileHeaders(long length, Instant lastModified, String contentType) {
     contentType(contentType);
     final var effectiveLastModified =
         Objects.requireNonNull(effectiveLastModified(lastModified, responseDate()));
@@ -1188,8 +1231,7 @@ public sealed class Response implements AutoCloseable {
     delegate.getHeaders().put(HttpHeaders.ACCEPT_RANGES.value(), BYTES_RANGES);
     delegate.getHeaders().put(HttpHeader.CONTENT_LENGTH, length);
 
-    selectResourceInterval(length, tag, effectiveLastModified);
-    return this;
+    return selectResourceInterval(length, tag, effectiveLastModified);
   }
 
   /**
