@@ -82,7 +82,13 @@ public class BufferedRequestBenchmark {
    */
   @Benchmark
   public byte[] bodyBytes() throws IOException {
-    return request(payload).bodyBytes();
+    var current = request(payload);
+
+    try {
+      return current.bodyBytes();
+    } finally {
+      current.finish();
+    }
   }
 
   /**
@@ -93,7 +99,13 @@ public class BufferedRequestBenchmark {
    */
   @Benchmark
   public String bodyText() throws IOException {
-    return request(textPayload).bodyText(textCharset);
+    var current = request(textPayload);
+
+    try {
+      return current.bodyText(textCharset);
+    } finally {
+      current.finish();
+    }
   }
 
   /**
@@ -137,6 +149,7 @@ public class BufferedRequestBenchmark {
     }
 
     var inboundHeaders = fields.asImmutable();
+    var components = FiniteResponseBenchmark.components();
 
     delegate =
         (Request)
@@ -145,6 +158,7 @@ public class BufferedRequestBenchmark {
                 new Class<?>[] {Request.class},
                 (ignored, method, arguments) ->
                     switch (method.getName()) {
+                      case "getComponents" -> components;
                       case "getHeaders" -> inboundHeaders;
                       case "getMethod" -> "GET";
                       case "getLength" -> "known".equals(length) ? (long) contentLength : -1L;
@@ -166,11 +180,14 @@ public class BufferedRequestBenchmark {
                   throw new UnsupportedOperationException(method.getName());
                 });
 
-    if (io.github.suppierk.shoostr.Request.create(delegate, sink, options, Callback.NOOP)
-            .headerMap()
-            .size()
-        != headers) {
-      throw new IllegalStateException("Unexpected header fixture size");
+    var current = request(payload);
+
+    try {
+      if (current.headerMap().size() != headers) {
+        throw new IllegalStateException("Unexpected header fixture size");
+      }
+    } finally {
+      current.finish();
     }
   }
 

@@ -1071,8 +1071,9 @@ public sealed class Response implements AutoCloseable {
   final void discardBody() {
     body = EMPTY;
     if (snapshot != null) {
-      snapshot.release();
+      final var discarded = snapshot;
       snapshot = null;
+      discarded.release();
     }
   }
 
@@ -2294,9 +2295,9 @@ public sealed class Response implements AutoCloseable {
    * bytes.
    */
   void fail() {
+    state = State.FAILED;
     closeResourceChannel();
     discardBody();
-    state = State.FAILED;
   }
 
   /**

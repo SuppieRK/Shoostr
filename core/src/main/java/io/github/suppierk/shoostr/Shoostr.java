@@ -1589,7 +1589,14 @@ public final class Shoostr {
           failure = finishManagedWebSocketDispatch(failure);
           failure = closeStaticResources(failure);
           failure = closeOwnedVirtualThreads(failure);
-          failure = cancelPendingMatches(failure);
+
+          try {
+            failure = cancelPendingMatches(failure);
+          } catch (Error cancellation) {
+            // Cancellation already retained the ordinary aggregate.
+            failure = null;
+            fatal = (Error) mergeCloseFailure(fatal, cancellation);
+          }
 
           removeShutdownHook();
           failure = closeExtensions(failure);
@@ -1749,9 +1756,19 @@ public final class Shoostr {
       final var pending =
           Objects.requireNonNull(
               getUnderLock(pendingMatchesLock, () -> List.copyOf(pendingMatches)));
+      Error first = null;
       for (final var task : pending) {
-        failure = cancelPendingMatch(task, failure);
+        try {
+          failure = cancelPendingMatch(task, failure);
+        } catch (Error cancellation) {
+          first = (Error) mergeCloseFailure(first, cancellation);
+        }
       }
+
+      if (first != null) {
+        throw first;
+      }
+
       return failure;
     } catch (Error fatal) {
       throw failure == null ? fatal : (Error) mergeCloseFailure(fatal, failure);
@@ -2508,31 +2525,40 @@ public final class Shoostr {
         Callback callback,
         @Nullable Throwable applicationFailure,
         @Nullable Throwable terminalFailure) {
-      response.discardBody();
-      final var postFlushFailure = response.afterFlushFailure();
-      if (postFlushFailure != null) {
-        final var originalPostFlushFailure = flushFailure(postFlushFailure);
-        if (applicationFailure == null) {
-          applicationFailure = originalPostFlushFailure;
-        } else if (applicationFailure != originalPostFlushFailure) {
-          applicationFailure.addSuppressed(originalPostFlushFailure);
-        }
-      }
-
-      final var routePattern = observation == null ? null : request.routePattern().orElse(null);
-      if (observation != null) {
-        observation.closeScopes();
-      }
-
-      request.finish();
+      final @Nullable String routePattern;
 
       try {
-        if (terminalFailure != null) {
-          callback.failed(new AbortException(terminalFailure));
+        response.discardBody();
+        final var postFlushFailure = response.afterFlushFailure();
+        if (postFlushFailure != null) {
+          final var originalPostFlushFailure = flushFailure(postFlushFailure);
+          if (applicationFailure == null) {
+            applicationFailure = originalPostFlushFailure;
+          } else if (applicationFailure != originalPostFlushFailure) {
+            applicationFailure.addSuppressed(originalPostFlushFailure);
+          }
         }
-      } finally {
+
+        routePattern = observation == null ? null : request.routePattern().orElse(null);
         if (observation != null) {
-          observation.finish(routePattern, applicationFailure);
+          observation.closeScopes();
+        }
+      } catch (RuntimeException | Error failure) {
+        request.finish(failure);
+        throw failure;
+      }
+
+      try {
+        request.finish();
+      } finally {
+        try {
+          if (terminalFailure != null) {
+            callback.failed(new AbortException(terminalFailure));
+          }
+        } finally {
+          if (observation != null) {
+            observation.finish(routePattern, applicationFailure);
+          }
         }
       }
     }
@@ -3094,18 +3120,36 @@ public final class Shoostr {
         activeRequest.acquireOwnership();
         final var failure = new RejectedExecutionException("Application stopped");
 
-        try {
-          activeResponse.fail();
+        Throwable cleanup = null;
 
-          activeOwner.finishRequest(
-              activeRequest,
-              activeResponse,
-              activeObservation,
-              completionCallback,
-              failure,
-              failure);
+        try {
+          try {
+            activeResponse.fail();
+          } catch (RuntimeException | Error responseFailure) {
+            cleanup = responseFailure;
+          }
+
+          try {
+            activeOwner.finishRequest(
+                activeRequest,
+                activeResponse,
+                activeObservation,
+                completionCallback,
+                failure,
+                failure);
+          } catch (RuntimeException | Error requestFailure) {
+            cleanup = mergeCloseFailure(cleanup, requestFailure);
+          }
         } finally {
           discard(activeOwner);
+        }
+
+        if (cleanup instanceof Error fatal) {
+          throw fatal;
+        }
+
+        if (cleanup instanceof RuntimeException ordinary) {
+          throw ordinary;
         }
       }
 

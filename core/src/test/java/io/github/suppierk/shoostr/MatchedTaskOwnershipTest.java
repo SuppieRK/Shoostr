@@ -1,16 +1,22 @@
 package io.github.suppierk.shoostr;
 
 import static io.github.suppierk.shoostr.Locks.getUnderLock;
+import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.suppierk.shoostr.testing.TestServer;
 import java.io.Closeable;
+import java.io.IOException;
+import java.lang.reflect.Proxy;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -28,6 +34,9 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Consumer;
+import org.eclipse.jetty.io.ByteBufferPool;
+import org.eclipse.jetty.io.RetainableByteBuffer;
+import org.eclipse.jetty.server.Components;
 import org.eclipse.jetty.server.Handler;
 import org.eclipse.jetty.server.Handler.Wrapper;
 import org.eclipse.jetty.server.Request;
@@ -334,6 +343,159 @@ class MatchedTaskOwnershipTest {
         releaseClose.countDown();
       }
     }
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {true, false})
+  void cancelsEveryQueuedExchangeWhenSnapshotReleaseFails(boolean failResponse) throws Exception {
+    var releaseWorker = new CountDownLatch(1);
+    var requests = new AtomicInteger();
+    var responses = new AtomicInteger();
+    var aborts = new AtomicInteger();
+    var invoked = new AtomicInteger();
+    var completed = new AtomicInteger();
+    var closed = new AtomicInteger();
+    var app = new Shoostr();
+
+    try (var workers = Executors.newSingleThreadExecutor();
+        Closeable cleanup = app::close;
+        var drivers = Executors.newVirtualThreadPerTaskExecutor()) {
+      var buffers = throwingBuffers(failResponse, requests, responses);
+      app.modifyServer(server -> {
+        server.setStopTimeout(0);
+        server.setHandler(countAborts(server.getHandler(), buffers, aborts));
+      });
+      app.withExtension(countCleanup(closed));
+      app.onRequestHeaders((request, response) -> {
+        assertEquals(30000, request.bodyBytes().length);
+        response.body("application/octet-stream", new byte[16384]);
+      });
+      app.afterRequest(outcome -> completed.incrementAndGet());
+      app.routes().post("/queued", workers, (request, response) -> invoked.incrementAndGet());
+
+      try (var test = TestServer.start(app)) {
+        occupyWorker(workers, releaseWorker);
+
+        var clients = new ArrayList<Future<?>>();
+
+        try {
+          for (int i = 0; i < 2; i++) {
+            clients.add(
+                drivers.submit(() ->
+                    test.send(
+                        request -> request.path("/queued").method("POST").body(new byte[30000]))));
+          }
+          await().atMost(Duration.ofSeconds(5)).until(() -> pendingMatches(app) == 2);
+
+          if (failResponse) {
+            var failure = assertThrows(IOException.class, app::close);
+            assertInstanceOf(IllegalStateException.class, failure.getCause());
+          } else {
+            var fatal = assertThrows(LinkageError.class, app::close);
+            assertEquals("request page 1", fatal.getMessage());
+            assertEquals("request page 2", fatal.getSuppressed()[0].getMessage());
+            assertEquals("request page 3", fatal.getSuppressed()[1].getMessage());
+            assertEquals(
+                "request page 4", fatal.getSuppressed()[1].getSuppressed()[0].getMessage());
+          }
+
+          assertEquals(0, pendingMatches(app));
+          assertEquals(2, aborts.get());
+          assertEquals(2, completed.get());
+          assertEquals(2, responses.get());
+          assertEquals(4, requests.get());
+          assertEquals(1, closed.get());
+        } finally {
+          clients.forEach(client -> client.cancel(true));
+          releaseWorker.countDown();
+        }
+
+        workers.submit(() -> {}).get(3, TimeUnit.SECONDS);
+        assertEquals(0, invoked.get());
+      }
+    }
+  }
+
+  private static ApplicationExtension<Object> countCleanup(AtomicInteger closed) {
+    return new ApplicationExtension<>() {
+      @Override
+      public Object configure(Lifecycle lifecycle, Object inherited) {
+        return new Object();
+      }
+
+      @Override
+      public void close() {
+        closed.incrementAndGet();
+      }
+    };
+  }
+
+  private static ByteBufferPool throwingBuffers(
+      boolean failResponse, AtomicInteger requests, AtomicInteger responses) {
+    return new ByteBufferPool.Wrapper(ByteBufferPool.NON_POOLING) {
+      @Override
+      public RetainableByteBuffer.Mutable acquire(int size, boolean direct) {
+        var page = super.acquire(size, direct);
+        return RetainableByteBuffer.wrap(
+            page.getByteBuffer(),
+            () -> {
+              page.release();
+              if (direct) {
+                responses.incrementAndGet();
+                if (failResponse) {
+                  throw new IllegalStateException("response snapshot");
+                }
+              } else {
+                int released = requests.incrementAndGet();
+                if (!failResponse) {
+                  throw new LinkageError("request page " + released);
+                }
+              }
+            });
+      }
+    };
+  }
+
+  private static Handler countAborts(
+      Handler delegate, ByteBufferPool buffers, AtomicInteger aborts) {
+    return new Wrapper(delegate) {
+      @Override
+      public boolean handle(Request request, Response response, Callback callback)
+          throws Exception {
+        return super.handle(
+            withBuffers(request, buffers),
+            response,
+            Callback.from(
+                callback::succeeded,
+                failure -> {
+                  if (failure instanceof Request.Handler.AbortException
+                      && failure.getCause() instanceof RejectedExecutionException) {
+                    aborts.incrementAndGet();
+                  }
+
+                  callback.failed(failure);
+                }));
+      }
+    };
+  }
+
+  private static Request withBuffers(Request request, ByteBufferPool buffers) {
+    return new Request.Wrapper(request) {
+      @Override
+      public Components getComponents() {
+        return (Components)
+            Proxy.newProxyInstance(
+                Components.class.getClassLoader(),
+                new Class<?>[] {Components.class},
+                (proxy, method, args) -> {
+                  if ("getByteBufferPool".equals(method.getName())) {
+                    return buffers;
+                  }
+
+                  return method.invoke(request.getComponents(), args);
+                });
+      }
+    };
   }
 
   private Future<HttpResponse<String>> submitRequest(TestServer test, ExecutorService drivers) {

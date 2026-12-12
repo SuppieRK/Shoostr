@@ -129,12 +129,12 @@ public class FiniteResponseBenchmark {
    *
    * @return request components
    */
-  private Components components() {
+  static Components components() {
     var pool = new ArrayByteBufferPool();
 
     return (Components)
         Proxy.newProxyInstance(
-            getClass().getClassLoader(),
+            FiniteResponseBenchmark.class.getClassLoader(),
             new Class<?>[] {Components.class},
             (ignored, method, arguments) -> {
               if ("getByteBufferPool".equals(method.getName())) {

@@ -24,7 +24,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.security.Principal;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -44,9 +43,12 @@ import org.eclipse.jetty.http.HttpURI;
 import org.eclipse.jetty.http.MultiPart;
 import org.eclipse.jetty.http.MultiPartConfig;
 import org.eclipse.jetty.http.MultiPartFormData;
+import org.eclipse.jetty.io.ByteBufferPool;
 import org.eclipse.jetty.io.Content;
+import org.eclipse.jetty.io.RetainableByteBuffer;
 import org.eclipse.jetty.server.Session;
 import org.eclipse.jetty.util.Callback;
+import org.eclipse.jetty.util.ExceptionUtil;
 import org.eclipse.jetty.util.Promise;
 import org.eclipse.jetty.util.UrlEncoded;
 import org.jspecify.annotations.Nullable;
@@ -61,6 +63,8 @@ import org.jspecify.annotations.Nullable;
 public sealed class Request {
   // Read small known bodies into their final storage instead of a temporary readNBytes buffer.
   private static final int DIRECT_BODY_READ_LIMIT = 16_384;
+  // Keep short snapshots on heap where borrowing a page costs more than it saves.
+  private static final int MIN_POOLED_BODY_BYTES = 8192;
   static final String CHARSET_PARAMETER = "charset";
 
   private final org.eclipse.jetty.server.Request delegate;
@@ -81,6 +85,8 @@ public sealed class Request {
 
   private boolean finished;
   private byte @Nullable [] body;
+  private @Nullable List<RetainableByteBuffer> bodyPages;
+  private int pagedBytes;
   private @Nullable InputStream input;
   private RadixRoutes.@Nullable Endpoint endpoint;
   private @Nullable Map<String, List<String>> query;
@@ -788,7 +794,7 @@ public sealed class Request {
               parameters(
                   StandardCharsets.UTF_8
                       .newDecoder()
-                      .decode(ByteBuffer.wrap(bodyBytes()))
+                      .decode(ByteBuffer.wrap(bufferedBody(false)))
                       .toString());
         } catch (CharacterCodingException failure) {
           throw new BadRequestException("Malformed UTF-8 form body", failure);
@@ -1021,7 +1027,7 @@ public sealed class Request {
   public String bodyText(Charset charset) throws IOException {
     Objects.requireNonNull(charset);
 
-    return new String(isStandardCharset(charset) ? bufferedBody() : bodyBytes(), charset);
+    return new String(bufferedBody(!isStandardCharset(charset)), charset);
   }
 
   /**
@@ -1032,78 +1038,228 @@ public sealed class Request {
    * @throws ContentTooLargeException if the body exceeds the configured limit
    */
   public byte[] bodyBytes() throws IOException {
-    final var bytes = bufferedBody();
-
-    return Arrays.copyOf(bytes, bytes.length);
+    return bufferedBody(true);
   }
 
   /**
-   * Selects buffered access and returns the private bounded cache for trusted internal use.
+   * Selects buffered access. Only trusted decoders may share the private contiguous cache.
    *
-   * @return private cached bytes, never exposed to application code
-   * @throws IOException if input fails
-   * @throws ContentTooLargeException if the cached or incoming body exceeds its byte limit
+   * @param copy whether the consumer requires independent bytes
+   * @return bounded body bytes
+   * @throws IOException if reading the body fails
+   * @throws ContentTooLargeException if the body exceeds its byte limit
    */
-  private byte[] bufferedBody() throws IOException {
+  private byte[] bufferedBody(boolean copy) throws IOException {
     checkThreadOwner();
     claim(BodyRepresentation.BUFFERED);
-    if (body == null) {
-      body = readBody();
-    }
-
-    if (body.length > limit) {
+    if (pagedBytes > limit) {
       throw new ContentTooLargeException();
     }
 
-    return body;
+    if (body == null && bodyPages == null) {
+      readBody(copy);
+    }
+
+    if (body != null) {
+      return copy ? body.clone() : body;
+    }
+
+    final var bytes = new byte[pagedBytes];
+    var offset = 0;
+    for (final var page : Objects.requireNonNull(bodyPages)) {
+      final var buffer = page.getByteBuffer();
+      buffer.get(0, bytes, offset, buffer.remaining());
+      offset += buffer.remaining();
+    }
+
+    if (!copy) {
+      body = bytes;
+      releaseBodyPages(null);
+    }
+
+    return bytes;
   }
 
   /**
-   * Reads a bounded body while avoiding an oversized temporary array for short declared lengths.
-   * Closes its adapter on every exit; Jetty handles unread content and connection reuse.
+   * Pools short declared bodies only when the caller already needs a separate array. Larger and
+   * undeclared bodies grow only as input arrives. Publishes the cache after the input adapter
+   * closes successfully.
    *
-   * @return valid buffered body
-   * @throws IOException if content ends prematurely or input fails
+   * @param copy whether the first consumer requires independent bytes
+   * @throws IOException if reading or closing fails
    * @throws ContentTooLargeException if the body exceeds the configured limit
    * @throws EOFException if the body ends before its declared length
    * @throws BadRequestException if the body exceeds its declared length
    */
-  private byte[] readBody() throws IOException {
+  private void readBody(boolean copy) throws IOException {
     final var declaredLength = delegate.getLength();
     if (declaredLength > limit) {
       throw new ContentTooLargeException();
     }
 
+    final var exact = declaredLength >= 0 && declaredLength <= DIRECT_BODY_READ_LIMIT;
+    if (exact && (!copy || declaredLength < MIN_POOLED_BODY_BYTES)) {
+      final var bytes = new byte[(int) declaredLength];
+
+      try (final var source = bufferedInput()) {
+        readExactBody(source, bytes, 0, bytes.length);
+      }
+
+      body = bytes;
+      return;
+    }
+
+    final var pages = new ArrayList<RetainableByteBuffer>();
+    final int size;
+
     try (final var source = bufferedInput()) {
-      if (declaredLength >= 0 && declaredLength <= Math.min(limit, DIRECT_BODY_READ_LIMIT)) {
-        final var exact = new byte[(int) declaredLength];
-        if (source.readNBytes(exact, 0, exact.length) != exact.length) {
+      if (exact) {
+        size = (int) declaredLength;
+        final var page = acquirePage(delegate.getComponents().getByteBufferPool(), pages, size);
+        readExactBody(source, page.array(), page.arrayOffset(), size);
+        page.limit(size);
+      } else {
+        size = readPages(source, pages);
+        if (declaredLength >= 0 && size < declaredLength) {
           throw new EOFException("Request body ended before its declared length");
         }
 
-        if (source.read() != -1) {
+        if (declaredLength >= 0 && size > declaredLength) {
           throw new BadRequestException("Request body exceeds its declared length");
         }
+      }
+    } catch (IOException | RuntimeException | Error failure) {
+      releasePages(pages, failure);
+      throw failure;
+    }
 
-        return exact;
+    pagedBytes = size;
+    bodyPages = pages;
+  }
+
+  /**
+   * Reads a small declared body and checks for trailing content or failure.
+   *
+   * @param source request input
+   * @param target writable storage
+   * @param start first writable byte
+   * @param length admitted byte count
+   * @throws EOFException if input ends before its declared length
+   * @throws IOException if the input read fails
+   * @throws BadRequestException if input exceeds its declared length
+   */
+  private static void readExactBody(InputStream source, byte[] target, int start, int length)
+      throws IOException {
+    if (source.readNBytes(target, start, length) != length) {
+      throw new EOFException("Request body ended before its declared length");
+    }
+
+    if (source.read() != -1) {
+      throw new BadRequestException("Request body exceeds its declared length");
+    }
+  }
+
+  /**
+   * Fills bounded pages and checks the configured limit before a large declaration mismatch.
+   *
+   * @param source buffered input
+   * @param pages owner of all acquired storage
+   * @return total bytes read
+   * @throws IOException if transport input fails
+   * @throws ContentTooLargeException if the input exceeds the limit
+   */
+  private int readPages(InputStream source, List<RetainableByteBuffer> pages) throws IOException {
+    final var pool = delegate.getComponents().getByteBufferPool();
+    var size = 0;
+    while (true) {
+      final var first = source.read();
+      if (first < 0) {
+        return size;
       }
 
-      final var result = source.readNBytes(limit + 1);
-      if (result.length > limit) {
-        // Retain rejection before closing so cleanup cannot replace it or permit a repeated read.
-        body = result;
+      if (size == limit) {
+        // Remember rejection even if closing unread content fails.
+        pagedBytes = limit + 1;
         throw new ContentTooLargeException();
       }
 
-      if (declaredLength >= 0 && result.length < declaredLength) {
-        throw new EOFException("Request body ended before its declared length");
+      final var capacity = Math.min(DIRECT_BODY_READ_LIMIT, limit - size);
+      final var buffer = acquirePage(pool, pages, capacity);
+      final var start = buffer.arrayOffset();
+      buffer.array()[start] = (byte) first;
+      final var count = 1 + source.readNBytes(buffer.array(), start + 1, capacity - 1);
+      buffer.limit(count);
+      size += count;
+      if (count < capacity) {
+        return size;
       }
+    }
+  }
 
-      if (declaredLength >= 0 && result.length > declaredLength) {
-        throw new BadRequestException("Request body exceeds its declared length");
+  /**
+   * Obtains writable heap storage even when a custom pool supplies a non-array buffer.
+   *
+   * @param pool request buffer pool
+   * @param pages cleanup owner
+   * @param capacity requested bytes
+   * @return array-backed page
+   */
+  private static ByteBuffer acquirePage(
+      ByteBufferPool pool, List<RetainableByteBuffer> pages, int capacity) {
+    final var page = pool.acquire(capacity, false);
+
+    try {
+      final var buffer = page.getByteBuffer();
+      if (buffer.hasArray()) {
+        pages.add(page);
+        return buffer;
       }
+    } catch (RuntimeException | Error failure) {
+      releasePages(List.of(page), failure);
+      throw failure;
+    }
 
-      return result;
+    page.release();
+    final var fallback = ByteBuffer.allocate(capacity);
+    pages.add(RetainableByteBuffer.wrap(fallback));
+    return fallback;
+  }
+
+  /**
+   * Detaches published pages before returning them to Jetty.
+   *
+   * @param failure earlier failure that must remain primary
+   */
+  private void releaseBodyPages(@Nullable Throwable failure) {
+    final var pages = bodyPages;
+    if (pages != null) {
+      bodyPages = null;
+      releasePages(pages, failure);
+    }
+  }
+
+  /**
+   * Returns every page while preserving the original failure.
+   *
+   * @param pages acquired storage
+   * @param failure earlier failure, if any
+   */
+  private static void releasePages(List<RetainableByteBuffer> pages, @Nullable Throwable failure) {
+    var primary = failure;
+    for (final var page : pages) {
+      try {
+        page.release();
+      } catch (RuntimeException | Error cleanup) {
+        // A fatal release must escape even if an earlier page failed with an ordinary exception.
+        if (failure == null && cleanup instanceof Error && primary instanceof RuntimeException) {
+          primary = ExceptionUtil.combine(cleanup, primary);
+        } else {
+          primary = ExceptionUtil.combine(primary, cleanup);
+        }
+      }
+    }
+    if (failure == null && primary != null) {
+      ExceptionUtil.ifExceptionThrowUnchecked(primary);
     }
   }
 
@@ -1509,10 +1665,26 @@ public sealed class Request {
 
   /** Revokes access and releases local application state without closing transport-owned input. */
   void finish() {
+    finish(null);
+  }
+
+  /**
+   * Retires the cache even when a previous cleanup step failed.
+   *
+   * @param failure pending cleanup failure, if any
+   */
+  void finish(@Nullable Throwable failure) {
     finished = true;
     closeInput();
     attributes = null;
     principal = null;
+
+    try {
+      releaseBodyPages(failure);
+    } catch (RuntimeException cleanup) {
+      System.getLogger(Request.class.getName())
+          .log(System.Logger.Level.ERROR, "Request buffer release failed", cleanup);
+    }
   }
 
   /**
