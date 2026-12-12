@@ -7,6 +7,8 @@ import java.nio.charset.StandardCharsets;
 import java.util.concurrent.TimeUnit;
 import org.eclipse.jetty.http.HttpFields;
 import org.eclipse.jetty.http.HttpFields.Mutable;
+import org.eclipse.jetty.io.ArrayByteBufferPool;
+import org.eclipse.jetty.server.Components;
 import org.eclipse.jetty.server.Request;
 import org.eclipse.jetty.util.Callback;
 import org.openjdk.jmh.annotations.Benchmark;
@@ -19,6 +21,7 @@ import org.openjdk.jmh.annotations.Param;
 import org.openjdk.jmh.annotations.Scope;
 import org.openjdk.jmh.annotations.Setup;
 import org.openjdk.jmh.annotations.State;
+import org.openjdk.jmh.annotations.TearDown;
 import org.openjdk.jmh.annotations.Threads;
 import org.openjdk.jmh.annotations.Warmup;
 
@@ -52,11 +55,11 @@ public class FiniteResponseBenchmark {
   private Response response;
   private boolean textMode;
   private boolean written;
-  private ByteBuffer submitted;
+  private byte[] submitted;
 
   /** Initializes the fixture's empty transport capture before trial setup. */
   public FiniteResponseBenchmark() {
-    this.submitted = ByteBuffer.allocate(0);
+    this.submitted = new byte[0];
   }
 
   /**
@@ -104,18 +107,42 @@ public class FiniteResponseBenchmark {
    * @return native request fixture
    */
   private Request nativeRequest() {
+    var components = components();
+
     return (Request)
         Proxy.newProxyInstance(
             getClass().getClassLoader(),
             new Class<?>[] {Request.class},
             (ignored, method, ignoredObjectValues) ->
                 switch (method.getName()) {
+                  case "getComponents" -> components;
                   case "getMethod" -> "GET";
                   case "getHeaders" -> HttpFields.EMPTY;
                   case "consumeAvailable" -> true;
                   case "addHttpStreamWrapper" -> null;
                   default -> throw new UnsupportedOperationException(method.getName());
                 });
+  }
+
+  /**
+   * Supplies a real Jetty buffer pool for the lifetime of the trial.
+   *
+   * @return request components
+   */
+  private Components components() {
+    var pool = new ArrayByteBufferPool();
+
+    return (Components)
+        Proxy.newProxyInstance(
+            getClass().getClassLoader(),
+            new Class<?>[] {Components.class},
+            (ignored, method, arguments) -> {
+              if ("getByteBufferPool".equals(method.getName())) {
+                return pool;
+              }
+
+              throw new UnsupportedOperationException(method.getName());
+            });
   }
 
   /**
@@ -136,7 +163,9 @@ public class FiniteResponseBenchmark {
                   case "isCommitted" -> written;
                   case "write" -> {
                     written = true;
-                    submitted = (ByteBuffer) arguments[1];
+                    var bytes = (ByteBuffer) arguments[1];
+                    submitted = new byte[bytes.remaining()];
+                    bytes.get(submitted);
 
                     ((Callback) arguments[2]).succeeded();
                     yield null;
@@ -154,9 +183,12 @@ public class FiniteResponseBenchmark {
   byte[] complete() throws IOException {
     response.complete();
 
-    var bytes = new byte[submitted.remaining()];
-    submitted.duplicate().get(bytes);
+    return submitted;
+  }
 
-    return bytes;
+  /** Releases the final unsubmitted snapshot outside the measured operation. */
+  @TearDown
+  public void tearDown() {
+    response.discardBody();
   }
 }

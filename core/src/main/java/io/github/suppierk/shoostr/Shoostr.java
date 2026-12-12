@@ -2508,6 +2508,7 @@ public final class Shoostr {
         Callback callback,
         @Nullable Throwable applicationFailure,
         @Nullable Throwable terminalFailure) {
+      response.discardBody();
       final var postFlushFailure = response.afterFlushFailure();
       if (postFlushFailure != null) {
         final var originalPostFlushFailure = flushFailure(postFlushFailure);

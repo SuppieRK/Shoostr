@@ -238,13 +238,13 @@ public sealed class Request {
   }
 
   /**
-   * Identifies JDK decoders that can safely read the private body cache.
+   * Identifies trusted JDK charsets for private request and response bytes.
    *
-   * @param charset selected decoder
-   * @return whether the decoder is an exact trusted JDK instance
+   * @param charset selected charset
+   * @return whether the charset is an exact trusted JDK instance
    */
   @SuppressWarnings("ReferenceEquality") // Charset names do not identify trusted JDK instances.
-  private static boolean isStandardCharset(Charset charset) {
+  static boolean isStandardCharset(Charset charset) {
     return charset == StandardCharsets.UTF_8
         || charset == StandardCharsets.ISO_8859_1
         || charset == StandardCharsets.US_ASCII
