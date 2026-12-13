@@ -37,6 +37,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.Consumer;
 import org.eclipse.jetty.http.HttpField;
 import org.eclipse.jetty.http.HttpFields;
 import org.eclipse.jetty.http.HttpURI;
@@ -72,6 +73,7 @@ public sealed class Request {
   private final int limit;
   private final int maxParameters;
   private final MultipartOptions multipartOptions;
+  private final boolean multipartRequest;
   private final List<Upload> uploads;
   private final HttpFields nativeHeaders;
   private final Map<String, List<String>> cookies;
@@ -134,7 +136,7 @@ public sealed class Request {
     this.cookies =
         nativeHeaders.contains(HttpHeaders.COOKIE.value()) ? parseCookies(delegate) : Map.of();
     this.requestLock = new ReentrantLock();
-    boolean multipartRequest = isMultipart();
+    this.multipartRequest = isMultipart();
     this.uploads = multipartRequest ? new ArrayList<>() : List.of();
     this.response =
         codec == null
@@ -151,10 +153,6 @@ public sealed class Request {
                 HttpMethods.HEAD.value().equals(delegate.getMethod()),
                 this,
                 codec);
-    if (multipartRequest) {
-      org.eclipse.jetty.server.Request.addCompletionListener(
-          delegate, ignoredFailure -> closeMultipart());
-    }
   }
 
   /**
@@ -173,7 +171,7 @@ public sealed class Request {
       org.eclipse.jetty.server.Response nativeResponse,
       Options options,
       Callback completion) {
-    return create(delegate, nativeResponse, options, completion, null);
+    return create(delegate, nativeResponse, options, completion, null, null);
   }
 
   /**
@@ -184,6 +182,7 @@ public sealed class Request {
    * @param options validated configuration for both peers
    * @param completion callback ending the native exchange
    * @param codec optional application conversion
+   * @param observer optional terminal observer, including when construction fails
    * @return request whose response is fully initialized
    * @throws NullPointerException if a required construction input is null
    * @throws org.eclipse.jetty.http.HttpException.RuntimeException if cookie validation fails
@@ -193,10 +192,32 @@ public sealed class Request {
       org.eclipse.jetty.server.Response nativeResponse,
       Options options,
       Callback completion,
-      @Nullable Codec codec) {
-    return codec == null
-        ? new Request(delegate, nativeResponse, options, completion, null)
-        : new Typed(delegate, nativeResponse, options, completion, codec);
+      @Nullable Codec codec,
+      @Nullable Consumer<@Nullable Throwable> observer) {
+    final Request request;
+
+    try {
+      request =
+          codec == null
+              ? new Request(delegate, nativeResponse, options, completion, null)
+              : new Typed(delegate, nativeResponse, options, completion, codec);
+    } catch (RuntimeException | Error failure) {
+      if (observer != null) {
+        org.eclipse.jetty.server.Request.addCompletionListener(delegate, observer);
+      }
+
+      throw failure;
+    }
+
+    // GracefulHandler tracks each registration separately. Keep cleanup ahead of observation.
+    if (request.multipartRequest) {
+      org.eclipse.jetty.server.Request.addCompletionListener(
+          delegate, failure -> request.completeMultipart(failure, observer));
+    } else if (observer != null) {
+      org.eclipse.jetty.server.Request.addCompletionListener(delegate, observer);
+    }
+
+    return request;
   }
 
   /**
@@ -784,7 +805,7 @@ public sealed class Request {
   public Map<String, List<String>> formParamMap() throws IOException {
     checkThreadOwner();
     if (form == null) {
-      if (isMultipart()) {
+      if (multipartRequest) {
         form = multipartFields();
       } else {
         checkFormType();
@@ -1415,7 +1436,7 @@ public sealed class Request {
   public Map<String, List<Upload>> files() throws IOException {
     checkThreadOwner();
     if (files == null) {
-      if (!isMultipart()) {
+      if (!multipartRequest) {
         files = Map.of();
 
         return files;
@@ -1627,6 +1648,27 @@ public sealed class Request {
         .maxMemoryPartSize(multipartOptions.getMaxMemoryPartBytes());
   }
 
+  /**
+   * Isolates cleanup failures as Jetty does for separate completion listeners.
+   *
+   * @param failure original stream failure, if any
+   * @param observer optional terminal observer
+   */
+  private void completeMultipart(
+      @Nullable Throwable failure, @Nullable Consumer<@Nullable Throwable> observer) {
+    try {
+      closeMultipart();
+    } catch (RuntimeException | Error cleanup) {
+      ExceptionUtil.addSuppressedIfNotAssociated(failure, cleanup);
+      System.getLogger(Request.class.getName())
+          .log(System.Logger.Level.WARNING, "Multipart cleanup failed", cleanup);
+    } finally {
+      if (observer != null) {
+        observer.accept(failure);
+      }
+    }
+  }
+
   /** Closes multipart temporary resources after Jetty completes the request exchange. */
   private void closeMultipart() {
     runUnderLock(
@@ -1660,7 +1702,9 @@ public sealed class Request {
    * @return buffered-body or multipart aggregate limit
    */
   long maxBodyBytes() {
-    return isMultipart() ? multipartOptions.getMaxBytes() : limit;
+    checkThreadOwner();
+
+    return multipartRequest ? multipartOptions.getMaxBytes() : limit;
   }
 
   /** Revokes access and releases local application state without closing transport-owned input. */

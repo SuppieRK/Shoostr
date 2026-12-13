@@ -401,6 +401,7 @@ class RequestMetadataTest {
     app.onRequestHeaders((ignoredRequest, ignoredResponse) -> {
       transportHeaders.get().put("X-Snapshot", "changed");
       transportHeaders.get().put("Cookie", "token=changed");
+      transportHeaders.get().put("Content-Type", "multipart/form-data");
     });
     app.routes()
         .get(
@@ -414,13 +415,14 @@ class RequestMetadataTest {
                         Objects.toString(request.headerMap().get("X-SNAPSHOT")),
                         request.cookie("token").map(Object::toString).orElse("null"),
                         request.cookies("token").toString(),
-                        Objects.toString(request.cookieMap().get("token")))));
+                        Objects.toString(request.cookieMap().get("token")),
+                        request.files().toString())));
 
     try (var test = openTestForCapturesHeadersAndCookiesBeforeAdmissionHooks()) {
       var result = sendResultForCapturesHeadersAndCookiesBeforeAdmissionHooks(test);
 
       assertEquals(200, result.statusCode());
-      assertEquals("original;[original];[original];first;[first];[first]", result.body());
+      assertEquals("original;[original];[original];first;[first];[first];{}", result.body());
     }
   }
 

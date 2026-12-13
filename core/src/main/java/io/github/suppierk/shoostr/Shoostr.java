@@ -2304,14 +2304,6 @@ public final class Shoostr {
         Callback callback,
         Selection selection) {
       final var observation = createCompletion(rawRequest);
-      if (observation != null) {
-        org.eclipse.jetty.server.Request.addCompletionListener(
-            rawRequest,
-            failure ->
-                observation.complete(
-                    rawResponse.isCommitted() ? rawResponse.getStatus() : 0, failure));
-      }
-
       final var responseCallback =
           observation == null
               ? callback
@@ -2471,7 +2463,17 @@ public final class Shoostr {
         Callback callback,
         @Nullable Completion observation) {
       try {
-        return Request.create(rawRequest, rawResponse, options, callback, codec);
+        return Request.create(
+            rawRequest,
+            rawResponse,
+            options,
+            callback,
+            codec,
+            observation == null
+                ? null
+                : failure ->
+                    observation.complete(
+                        rawResponse.isCommitted() ? rawResponse.getStatus() : 0, failure));
       } catch (RuntimeException | Error failure) {
         if (observation != null) {
           observation.finish(null, failure);

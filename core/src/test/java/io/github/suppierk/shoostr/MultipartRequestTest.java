@@ -736,7 +736,7 @@ class MultipartRequestTest {
     multipart.setMaxPartHeadersBytes(8192);
     multipart.setMaxMemoryPartBytes(1024L);
     multipart.setTemporaryDirectory(directory);
-    var completed = new CompletableFuture<Void>();
+    var storageEmptyAtObservation = new CompletableFuture<Boolean>();
 
     var configuredOptions = new Options();
     configuredOptions.setMultipart(multipart);
@@ -745,7 +745,13 @@ class MultipartRequestTest {
       var app = new Shoostr(configuredOptions);
 
       try (Closeable appCleanup9 = app::close) {
-        app.afterRequest(ignoredRequestOutcome -> completed.complete(null));
+        app.afterRequest(ignoredRequestOutcome -> {
+          try (var files = Files.list(directory)) {
+            storageEmptyAtObservation.complete(files.findAny().isEmpty());
+          } catch (IOException failure) {
+            storageEmptyAtObservation.completeExceptionally(failure);
+          }
+        });
         app.routes()
             .post(
                 "/upload",
@@ -778,8 +784,7 @@ class MultipartRequestTest {
           assertEquals(200, result.statusCode());
           assertArrayEquals(content.getBytes(StandardCharsets.UTF_8), result.body());
 
-          completed.get(3, TimeUnit.SECONDS);
-          awaitFile(directory, false);
+          assertTrue(storageEmptyAtObservation.get(3, TimeUnit.SECONDS));
         }
       }
     }
