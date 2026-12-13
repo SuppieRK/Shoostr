@@ -32,7 +32,7 @@ class StreamBufferBenchmarkTest {
   void writesSixteenExplicitlyFlushedKilobyteChunks() throws Exception {
     assertEquals(16384, benchmark.repeatedExplicitFlush());
     assertEquals(18, benchmark.writes());
-    assertTrue(benchmark.submitted().capacity() >= 1024);
+    assertTrue(benchmark.largestWriteCapacity() >= 1024);
   }
 
   @Test

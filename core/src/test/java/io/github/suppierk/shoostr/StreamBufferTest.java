@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -26,11 +27,207 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiConsumer;
 import org.eclipse.jetty.http.HttpFields;
 import org.eclipse.jetty.http.HttpFields.Mutable;
+import org.eclipse.jetty.io.ArrayByteBufferPool;
+import org.eclipse.jetty.server.Components;
 import org.eclipse.jetty.server.Request;
 import org.eclipse.jetty.util.Callback;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class StreamBufferTest {
+  private final ArrayByteBufferPool pool;
+
+  StreamBufferTest() {
+    this.pool = new ArrayByteBufferPool();
+  }
+
+  @Test
+  void returnsStreamStorageAfterEachWriteWithoutLosingPendingBytes() throws Exception {
+    var writes = new ArrayList<Write>();
+    var response = response(8192, writes, -1);
+    var stream = response.startStream("application/octet-stream");
+    var bytes = new byte[8192];
+    Arrays.fill(bytes, (byte) 7);
+    pool.acquire(8192, true).release();
+
+    stream.write(new byte[] {1});
+    assertEquals(0, leasedBytes());
+    stream.write(Arrays.copyOfRange(bytes, 1, 8191));
+    assertEquals(8192, leasedBytes());
+    assertEquals(1, writes.size());
+
+    stream.write(new byte[] {7});
+    assertEquals(0, leasedBytes());
+    bytes[0] = 1;
+    assertArrayEquals(bytes, writes.get(1).bytes());
+
+    stream.write(Arrays.copyOf(bytes, 6000));
+    assertEquals(8192, leasedBytes());
+    response.complete();
+    assertEquals(0, leasedBytes());
+    assertArrayEquals(Arrays.copyOf(bytes, 6000), writes.getLast().bytes());
+  }
+
+  @Test
+  void leavesHalfFullStreamsOnHeapUntilTheWriteNeedsTheLargerBuffer() throws Exception {
+    var writes = new ArrayList<Write>();
+    var response = response(8192, writes, -1);
+    var stream = response.startStream("application/octet-stream");
+    pool.acquire(8192, true).release();
+    var prefix = new byte[4096];
+    Arrays.fill(prefix, (byte) 3);
+
+    stream.write(prefix);
+    assertEquals(0, leasedBytes());
+
+    stream.write(new byte[] {4});
+    prefix[0] = 9;
+    assertEquals(8192, leasedBytes());
+    stream.flush();
+
+    assertEquals(0, leasedBytes());
+    var expected = new byte[4097];
+    Arrays.fill(expected, (byte) 3);
+    expected[4096] = 4;
+    assertArrayEquals(expected, writes.get(1).bytes());
+    response.complete();
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void releasesStorageWhenSubmissionThrowsEvenAfterInlineCompletion(boolean completeFirst)
+      throws Exception {
+    pool.acquire(8192, true).release();
+    var writes = new ArrayList<Write>();
+    var response = throwingTransport(writes, completeFirst);
+    var stream = response.startStream("application/octet-stream");
+
+    stream.write(new byte[6000]);
+    assertEquals(8192, leasedBytes());
+    assertThrows(IllegalArgumentException.class, stream::flush);
+    assertEquals(0, leasedBytes());
+    assertThrows(IllegalStateException.class, stream::flush);
+  }
+
+  private Response throwingTransport(List<Write> writes, boolean completeFirst) {
+    return response(
+        8192,
+        writes,
+        -1,
+        (index, callback) -> {
+          if (index == 1 || completeFirst) {
+            callback.succeeded();
+          }
+
+          if (index == 2) {
+            throw new IllegalArgumentException("write failed");
+          }
+        });
+  }
+
+  @Test
+  void preservesThePendingBatchWhenTheBeforeFlushHookFailsOnce() throws Exception {
+    pool.acquire(8192, true).release();
+    var writes = new ArrayList<Write>();
+    var response = response(8192, writes, -1);
+    var stream = response.startStream("application/octet-stream");
+    var bytes = new byte[6000];
+    Arrays.fill(bytes, (byte) 5);
+    stream.write(bytes);
+
+    var calls = new AtomicInteger();
+    response.flushHooks(
+        () -> {
+          if (calls.incrementAndGet() == 1) {
+            throw new IllegalArgumentException("preflight");
+          }
+        },
+        null);
+
+    assertThrows(IllegalArgumentException.class, stream::flush);
+    assertEquals(8192, leasedBytes());
+    assertEquals(1, writes.size());
+    stream.flush();
+    assertArrayEquals(bytes, writes.get(1).bytes());
+    assertEquals(0, leasedBytes());
+    response.complete();
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void abortsTheCommittedWriteOnTransportOrAfterFlushError(boolean afterFlush) throws Exception {
+    pool.acquire(8192, true).release();
+    var failure = new AssertionError("committed write failed");
+    var response = failingWrite(afterFlush, failure);
+    var stream = response.startStream("application/octet-stream");
+    if (afterFlush) {
+      response.flushHooks(
+          null,
+          () -> {
+            throw failure;
+          });
+    }
+
+    stream.write(new byte[6000]);
+    assertSame(failure, assertThrows(AssertionError.class, stream::flush));
+    assertEquals(0, leasedBytes());
+    assertThrows(IllegalStateException.class, () -> stream.write(new byte[] {1}));
+  }
+
+  private Response failingWrite(boolean afterFlush, AssertionError failure) {
+    return response(
+        8192,
+        new ArrayList<>(),
+        -1,
+        (index, callback) -> {
+          if (!afterFlush && index == 2) {
+            throw failure;
+          }
+
+          callback.succeeded();
+        });
+  }
+
+  @Test
+  void capsHeapGrowthBeforePromotingAnUnevenBatch() throws Exception {
+    pool.acquire(8192, true).release();
+    var capacity = new AtomicInteger();
+    var response = captureSecondWriteCapacity(capacity);
+    var stream = response.startStream("application/octet-stream");
+
+    stream.write(new byte[4095]).write(new byte[1]);
+    stream.flush();
+    assertEquals(4096, capacity.get());
+
+    stream.write(new byte[4095]).write(new byte[1]).write(new byte[1]);
+    assertEquals(8192, leasedBytes());
+    response.complete();
+    assertEquals(0, leasedBytes());
+  }
+
+  private Response captureSecondWriteCapacity(AtomicInteger capacity) {
+    var writes = new ArrayList<Write>();
+    return response(
+        8192,
+        writes,
+        -1,
+        (index, callback) -> callback.succeeded(),
+        2,
+        (source, callback) -> {
+          capacity.set(source.capacity());
+          var payload = new byte[source.remaining()];
+          source.get(payload);
+          writes.add(new Write(false, payload));
+          callback.succeeded();
+        });
+  }
+
+  private long leasedBytes() {
+    return pool.getDirectMemory() - pool.getAvailableDirectMemory();
+  }
+
   @Test
   void multilineEventsAndCommentsPreserveUtf8AndFlushBoundaries() throws Exception {
     var writes = new ArrayList<Write>();
@@ -365,13 +562,18 @@ class StreamBufferTest {
         });
   }
 
-  @Test
-  void interruptedTransportWaitMakesStreamTerminalEvenIfCallbackLaterSucceeds() throws Exception {
+  @ParameterizedTest
+  @CsvSource({"3, true", "6000, true", "6000, false"})
+  void interruptedFlushKeepsSubmittedBytesUntilTheTransportCompletes(int size, boolean success)
+      throws Exception {
+    pool.acquire(8192, true).release();
+    var expected = new byte[size];
+    Arrays.fill(expected, (byte) 7);
     var writes = new ArrayList<Write>();
     var pending = new ArrayBlockingQueue<Callback>(1);
     var submitted = new ArrayBlockingQueue<ByteBuffer>(1);
     var outcome = new CompletableFuture<Throwable>();
-    final var writer = startInterruptedWriter(writes, submitted, pending, outcome);
+    final var writer = startInterruptedWriter(writes, submitted, pending, outcome, expected);
 
     var source = submitted.poll(3, TimeUnit.SECONDS);
     var callback = pending.poll(3, TimeUnit.SECONDS);
@@ -382,7 +584,7 @@ class StreamBufferTest {
 
     final int position = source.position();
     final int limit = source.limit();
-    var expected = new byte[] {1, 2, 3};
+    assertEquals(size == 3 ? 0 : 8192, leasedBytes());
     var before = new byte[source.remaining()];
     source.duplicate().get(before);
 
@@ -391,6 +593,7 @@ class StreamBufferTest {
     writer.interrupt();
 
     assertInstanceOf(IOException.class, outcome.get(3, TimeUnit.SECONDS));
+    assertEquals(size == 3 ? 0 : 8192, leasedBytes());
     assertEquals(position, source.position());
     assertEquals(limit, source.limit());
 
@@ -402,7 +605,13 @@ class StreamBufferTest {
     var consumed = new byte[source.remaining()];
     source.get(consumed);
     writes.add(new Write(false, consumed));
-    callback.succeeded();
+    if (success) {
+      callback.succeeded();
+    } else {
+      callback.failed(new IOException("late failure"));
+    }
+
+    assertEquals(0, leasedBytes());
 
     assertArrayEquals(expected, writes.get(1).bytes());
   }
@@ -411,13 +620,14 @@ class StreamBufferTest {
       List<Write> writes,
       ArrayBlockingQueue<ByteBuffer> submitted,
       ArrayBlockingQueue<Callback> pending,
-      CompletableFuture<Throwable> outcome) {
+      CompletableFuture<Throwable> outcome,
+      byte[] input) {
     return Thread.ofVirtual()
         .start(() -> {
           try {
             var response = sendResponseForInterruptedTransport(writes, submitted, pending);
             var stream = response.startStream("application/octet-stream");
-            stream.write(new byte[] {1, 2, 3});
+            stream.write(input);
 
             var failure = assertThrows(IOException.class, stream::flush);
             assertThrows(IllegalStateException.class, () -> stream.write(new byte[] {4}));
@@ -434,7 +644,7 @@ class StreamBufferTest {
       ArrayBlockingQueue<ByteBuffer> submitted,
       ArrayBlockingQueue<Callback> pending) {
     return response(
-        128,
+        8192,
         writes,
         -1,
         (ignored, callback) -> callback.succeeded(),
@@ -587,6 +797,8 @@ class StreamBufferTest {
   }
 
   private Request createNativeRequestForResponse() {
+    var components = components();
+
     return (Request)
         Proxy.newProxyInstance(
             StreamBufferTest.class.getClassLoader(),
@@ -594,6 +806,7 @@ class StreamBufferTest {
             (ignoredObject, method, ignoredObjectValues) ->
                 switch (method.getName()) {
                   case "getMethod" -> "GET";
+                  case "getComponents" -> components;
                   case "getHeaders" -> HttpFields.EMPTY;
                   case "addHttpStreamWrapper" -> null;
                   default -> throw new UnsupportedOperationException(method.getName());
@@ -616,5 +829,19 @@ class StreamBufferTest {
     private byte[] bytes() {
       return bytes;
     }
+  }
+
+  private Components components() {
+    return (Components)
+        Proxy.newProxyInstance(
+            getClass().getClassLoader(),
+            new Class<?>[] {Components.class},
+            (ignored, method, arguments) -> {
+              if ("getByteBufferPool".equals(method.getName())) {
+                return pool;
+              }
+
+              throw new UnsupportedOperationException(method.getName());
+            });
   }
 }

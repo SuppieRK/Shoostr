@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import io.github.suppierk.shoostr.testing.TestServer;
 import java.io.ByteArrayInputStream;
 import java.io.Closeable;
+import java.io.IOException;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -157,8 +158,10 @@ class ResponseSnapshotTest {
     }
   }
 
-  @Test
-  void releasesTheSnapshotWhenTheClientDisconnectsBeforeSubmission() throws Exception {
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void releasesPendingBytesWhenTheClientDisconnectsBeforeSubmission(boolean streaming)
+      throws Exception {
     var server = new AtomicReference<Server>();
     var staged = new CountDownLatch(1);
     var disconnected = new CountDownLatch(1);
@@ -171,8 +174,13 @@ class ResponseSnapshotTest {
           .get(
               "/body",
               (request, response) -> {
-                buffers(server.get()).acquire(65536, true).release();
-                response.body("application/octet-stream", new byte[65536]);
+                buffers(server.get()).acquire(streaming ? 8192 : 65536, true).release();
+                if (streaming) {
+                  response.startStream("application/octet-stream").write(new byte[6000]);
+                } else {
+                  response.body("application/octet-stream", new byte[65536]);
+                }
+
                 staged.countDown();
                 assertTrue(disconnected.await(5, TimeUnit.SECONDS));
               });
@@ -190,6 +198,34 @@ class ResponseSnapshotTest {
         }
 
         assertTrue(completed.await(5, TimeUnit.SECONDS));
+        assertReleased(server.get());
+      }
+    }
+  }
+
+  @Test
+  void releasesPendingStreamStorageWhenTheHandlerFails() throws Exception {
+    var server = new AtomicReference<Server>();
+    var staged = new AtomicLong();
+    var app = new Shoostr().modifyServer(server::set);
+
+    try (Closeable cleanup = app::close) {
+      app.routes()
+          .get(
+              "/fail",
+              (request, response) -> {
+                var stream = response.startStream("application/octet-stream");
+                var pool = buffers(server.get());
+                pool.acquire(8192, true).release();
+                var before = inUse(pool);
+                stream.write(new byte[6000]);
+                staged.set(inUse(pool) - before);
+                throw new IOException("abandon pending bytes");
+              });
+
+      try (var test = TestServer.start(app)) {
+        assertThrows(IOException.class, () -> test.send(request -> request.path("/fail")));
+        assertEquals(8192, staged.get());
         assertReleased(server.get());
       }
     }

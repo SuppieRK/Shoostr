@@ -53,6 +53,7 @@ import org.eclipse.jetty.io.RetainableByteBuffer;
 import org.eclipse.jetty.server.Session;
 import org.eclipse.jetty.session.AbstractSessionManager;
 import org.eclipse.jetty.session.ManagedSession;
+import org.eclipse.jetty.util.Blocker;
 import org.eclipse.jetty.util.Callback;
 import org.eclipse.jetty.util.resource.Resource;
 import org.eclipse.jetty.util.resource.ResourceFactory;
@@ -99,7 +100,8 @@ public sealed class Response implements AutoCloseable {
   private @Nullable Runnable afterFlush;
   private State state;
   private byte[] body;
-  private @Nullable RetainableByteBuffer snapshot;
+  // Finite bodies and pending stream batches are mutually exclusive.
+  private RetainableByteBuffer.@Nullable Mutable snapshot;
   private @Nullable Stream stream;
   private boolean frameworkClosing;
   private boolean flushCallback;
@@ -1024,7 +1026,7 @@ public sealed class Response implements AutoCloseable {
     contentType(contentType);
 
     if (!owned && !head && value.length >= MIN_POOLED_BYTES && value.length <= MAX_POOLED_BYTES) {
-      final var copied = copySnapshot(value);
+      final var copied = copySnapshot(value, value.length, value.length);
 
       discardBody();
       snapshot = copied;
@@ -1042,15 +1044,16 @@ public sealed class Response implements AutoCloseable {
   /**
    * Copies borrowed bytes into the request's Jetty pool before publishing a new selection.
    *
-   * @param value caller or encoder bytes
+   * @param value source bytes
+   * @param length prefix to preserve
+   * @param capacity space for the entire pending write
    * @return the staged buffer owned by this response
    */
-  private RetainableByteBuffer copySnapshot(byte[] value) {
-    final var buffer =
-        nativeRequest().getComponents().getByteBufferPool().acquire(value.length, true);
+  private RetainableByteBuffer.Mutable copySnapshot(byte[] value, int length, int capacity) {
+    final var buffer = nativeRequest().getComponents().getByteBufferPool().acquire(capacity, true);
 
     try {
-      buffer.put(value);
+      buffer.put(value, 0, length);
       return buffer;
     } catch (RuntimeException | Error failure) {
       buffer.release();
@@ -2162,12 +2165,23 @@ public sealed class Response implements AutoCloseable {
       return;
     }
 
-    final var bytes = snapshot.getByteBuffer();
-    final var write = new SnapshotCompletion(snapshot, callback);
+    submitSnapshot(true, callback);
+  }
+
+  /**
+   * Transfers the pending buffer to the callback, even if the submitting thread stops waiting.
+   *
+   * @param last whether the write completes the response
+   * @param callback downstream completion
+   */
+  private void submitSnapshot(boolean last, Callback callback) {
+    final var pending = Objects.requireNonNull(snapshot);
+    final var bytes = pending.getByteBuffer();
+    final var write = new SnapshotCompletion(pending, callback);
     snapshot = null;
 
     try {
-      delegate.write(true, bytes, write);
+      delegate.write(last, bytes, write);
     } catch (RuntimeException | Error failure) {
       write.release();
       throw failure;
@@ -2374,9 +2388,17 @@ public sealed class Response implements AutoCloseable {
     try {
       protectRequiredHeaders();
 
-      Content.Sink.write(delegate, last, activeStream.view(length));
+      if (snapshot == null) {
+        Content.Sink.write(delegate, last, activeStream.view(length));
+      } else {
+        try (var callback = Blocker.callback()) {
+          submitSnapshot(last, callback);
+          callback.block();
+        }
+      }
+
       notifyAfterFlush();
-    } catch (IOException | RuntimeException failure) {
+    } catch (IOException | RuntimeException | Error failure) {
       state = State.FAILED;
       activeStream.view = null;
       throw failure;
@@ -2783,6 +2805,7 @@ public sealed class Response implements AutoCloseable {
   /** Bounded writes emit when the configured capacity fills or the handler flushes explicitly. */
   public final class Stream {
     private static final int INITIAL_BUFFER_BYTES = 256;
+    private static final int POOLED_BATCH_BYTES = 8192;
     private byte[] buffer;
     private @Nullable ByteBuffer view;
     private int used;
@@ -2821,8 +2844,7 @@ public sealed class Response implements AutoCloseable {
       var offset = 0;
       while (offset < bytes.length) {
         final var count = Math.min(options.getStreamBufferBytes() - used, bytes.length - offset);
-        ensureStorage(used + count);
-        System.arraycopy(bytes, offset, buffer, used, count);
+        append(bytes, offset, count);
         used += count;
         offset += count;
         if (used == options.getStreamBufferBytes()) {
@@ -2867,6 +2889,29 @@ public sealed class Response implements AutoCloseable {
     }
 
     /**
+     * Keeps small batches on heap and promotes the pending prefix only once per pooled write.
+     *
+     * @param bytes caller input
+     * @param offset first byte to copy
+     * @param count bytes fitting before the next flush
+     */
+    private void append(byte[] bytes, int offset, int count) {
+      final var required = used + count;
+      // Lease a full batch only when more than half of it will be used.
+      if (required > POOLED_BATCH_BYTES / 2
+          && options.getStreamBufferBytes() == POOLED_BATCH_BYTES) {
+        if (snapshot == null) {
+          snapshot = copySnapshot(buffer, used, POOLED_BATCH_BYTES);
+        }
+
+        snapshot.put(bytes, offset, count);
+      } else {
+        ensureStorage(required);
+        System.arraycopy(bytes, offset, buffer, used, count);
+      }
+    }
+
+    /**
      * Grows physical storage without changing the configured automatic-flush boundary.
      *
      * @param required bytes that must fit before the next copy
@@ -2876,7 +2921,8 @@ public sealed class Response implements AutoCloseable {
         return;
       }
 
-      final var limit = (int) options.getStreamBufferBytes();
+      final var configured = (int) options.getStreamBufferBytes();
+      final var limit = configured == POOLED_BATCH_BYTES ? POOLED_BATCH_BYTES / 2 : configured;
       final var doubled = buffer.length > limit / 2 ? limit : buffer.length * 2;
       final var capacity = Math.clamp(Math.max(INITIAL_BUFFER_BYTES, doubled), required, limit);
       var grown = new byte[capacity];
