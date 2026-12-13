@@ -3078,7 +3078,16 @@ public final class Shoostr {
 
     /** One selected exchange; canceled queue tombstones retain no app or request references. */
     private static final class MatchedTask implements Runnable {
-      private final ReentrantLock lock;
+      private static final VarHandle ADMISSION;
+
+      static {
+        try {
+          ADMISSION =
+              MethodHandles.lookup().findVarHandle(MatchedTask.class, "admission", Thread.class);
+        } catch (ReflectiveOperationException failure) {
+          throw new ExceptionInInitializerError(failure);
+        }
+      }
 
       private @Nullable ApplicationHandler owner;
       private RadixRoutes.@Nullable Endpoint endpoint;
@@ -3086,8 +3095,8 @@ public final class Shoostr {
       private @Nullable Response response;
       private @Nullable Callback callback;
       private @Nullable Completion observation;
-      private @Nullable Thread admission;
-      private boolean claimed;
+      // Null once execution, submission recovery or shutdown has claimed the exchange.
+      private volatile @Nullable Thread admission;
 
       /**
        * Retains the exchange only until worker processing or queued cancellation finishes.
@@ -3106,7 +3115,6 @@ public final class Shoostr {
           Response response,
           Callback callback,
           @Nullable Completion observation) {
-        this.lock = new ReentrantLock();
         this.owner = owner;
         this.endpoint = endpoint;
         this.request = request;
@@ -3228,23 +3236,17 @@ public final class Shoostr {
        * @throws RejectedExecutionException if work runs inline on the submitting thread
        */
       private boolean claim(boolean running) {
-        return Objects.requireNonNull(
-            getUnderLock(
-                lock,
-                () -> {
-                  if (claimed) {
-                    return false;
-                  }
+        final var submitter = admission;
+        if (submitter == null) {
+          return false;
+        }
 
-                  if (running && Thread.currentThread() == admission) {
-                    throw new RejectedExecutionException(
-                        "Endpoint executor must not run on the submitting thread");
-                  }
+        if (running && Thread.currentThread() == submitter) {
+          throw new RejectedExecutionException(
+              "Endpoint executor must not run on the submitting thread");
+        }
 
-                  claimed = true;
-
-                  return true;
-                }));
+        return ADMISSION.compareAndSet(this, submitter, null);
       }
 
       /**
@@ -3253,18 +3255,13 @@ public final class Shoostr {
        * @param owner dispatch implementation whose task registry must release this exchange
        */
       private void discard(ApplicationHandler owner) {
-        runUnderLock(
-            lock,
-            () -> {
-              owner.forgetTask(this);
-              this.owner = null;
-              endpoint = null;
-              request = null;
-              response = null;
-              callback = null;
-              observation = null;
-              admission = null;
-            });
+        owner.forgetTask(this);
+        this.owner = null;
+        endpoint = null;
+        request = null;
+        response = null;
+        callback = null;
+        observation = null;
       }
     }
   }

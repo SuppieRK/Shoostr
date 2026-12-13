@@ -110,11 +110,11 @@ class MatchedTaskOwnershipTest {
     var terminal = new CompletableFuture<RequestOutcome>();
     var completions = new AtomicInteger();
     var invoked = new AtomicInteger();
-    var submissionFailure = new LinkageError("executor hook failed after delegation");
+    var replayReturned = new CompletableFuture<Void>();
 
     try (var workers = Executors.newSingleThreadExecutor()) {
       var executor =
-          new TrackingExecutor(workers, true, startThenFail(workers, entered, submissionFailure));
+          new TrackingExecutor(workers, true, startThenFail(workers, entered, replayReturned));
       var app = new Shoostr();
 
       try (Closeable appCleanup = app::close;
@@ -144,9 +144,12 @@ class MatchedTaskOwnershipTest {
           try {
             final var task = executor.submitted.get(3, TimeUnit.SECONDS);
             assertNull(admissionFinished.get(3, TimeUnit.SECONDS));
+            assertTrue(replayReturned.isDone());
             assertEquals(1L, releaseHandler.getCount());
             assertEquals(0, nativeCompletions.get());
-            retiredReferences(task).forEach((field, retired) -> assertFalse(retired, field));
+            retiredReferences(task)
+                .forEach(
+                    (field, retired) -> assertEquals("admission".equals(field), retired, field));
             assertEquals(1, pendingMatches(app));
 
             releaseHandler.countDown();
@@ -173,11 +176,14 @@ class MatchedTaskOwnershipTest {
   }
 
   private Consumer<Runnable> startThenFail(
-      ExecutorService workers, CountDownLatch entered, Error failure) {
+      ExecutorService workers, CountDownLatch entered, CompletableFuture<Void> replayReturned) {
     return command -> {
       workers.execute(command);
       awaitRelease(entered);
-      throw failure;
+
+      command.run();
+      replayReturned.complete(null);
+      throw new LinkageError("executor hook failed after delegation");
     };
   }
 
@@ -271,6 +277,59 @@ class MatchedTaskOwnershipTest {
             assertFalse(workers.isShutdown());
           } finally {
             releaseWorker.countDown();
+            response.cancel(true);
+          }
+        }
+      } finally {
+        releaseWorker.countDown();
+      }
+    }
+  }
+
+  @Test
+  void shutdownRacingWorkerEntryFinalizesOnceAndIgnoresLaterExecution() throws Exception {
+    var releaseWorker = new CountDownLatch(1);
+    var terminal = new CompletableFuture<RequestOutcome>();
+    var completions = new AtomicInteger();
+    var admissionFinished = new CompletableFuture<Throwable>();
+    var nativeCompletions = new AtomicInteger();
+    var invoked = new AtomicInteger();
+
+    try (var workers = Executors.newSingleThreadExecutor()) {
+      var executor = new TrackingExecutor(workers, false);
+      var app = new Shoostr();
+
+      try (Closeable appCleanup = app::close;
+          var drivers = Executors.newVirtualThreadPerTaskExecutor()) {
+        configureApplication(app, executor, "success", terminal, completions, invoked);
+        app.beforeClose(releaseWorker::countDown);
+        app.modifyServer(server ->
+            server.setHandler(
+                trackNativeCompletion(server.getHandler(), nativeCompletions, admissionFinished)));
+        occupyWorker(workers, releaseWorker);
+
+        try (var test = TestServer.start(app)) {
+          var response = submitRequest(test, drivers);
+
+          try {
+            final var task = executor.submitted.get(3, TimeUnit.SECONDS);
+            assertNull(admissionFinished.get(3, TimeUnit.SECONDS));
+
+            app.close();
+
+            assertNull(executor.executed.get(5, TimeUnit.SECONDS));
+            var outcome = terminal.get(5, TimeUnit.SECONDS);
+            workers.submit(task).get(3, TimeUnit.SECONDS);
+
+            if (invoked.get() == 0) {
+              assertInstanceOf(RejectedExecutionException.class, outcome.applicationFailure());
+            } else {
+              assertEquals(1, invoked.get());
+            }
+
+            assertEquals(1, nativeCompletions.get());
+            assertEquals(1, completions.get());
+          } finally {
             response.cancel(true);
           }
         }
@@ -570,14 +629,7 @@ class MatchedTaskOwnershipTest {
 
   private Map<String, Boolean> retiredReferences(Runnable task)
       throws ReflectiveOperationException {
-    var field = task.getClass().getDeclaredField("lock");
-    field.setAccessible(true);
-    var lock = (ReentrantLock) field.get(task);
-    return Objects.requireNonNull(getUnderLock(lock, () -> lockedRetiredReferences(task)));
-  }
-
-  private Map<String, Boolean> lockedRetiredReferences(Runnable task)
-      throws ReflectiveOperationException {
+    // Callers hold the worker at a known phase or await the owner's cleanup before reading.
     var result = new LinkedHashMap<String, Boolean>();
     for (var name :
         List.of(
