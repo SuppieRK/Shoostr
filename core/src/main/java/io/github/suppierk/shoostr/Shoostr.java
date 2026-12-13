@@ -330,7 +330,7 @@ public final class Shoostr {
             }
 
             try {
-              renderFailure(errors, failure, request, response, observation);
+              renderFailure(errors, failure, request, response, observation != null);
             } catch (Throwable writeFailure) {
               if (observation != null && writeFailure != failure) {
                 failure.addSuppressed(writeFailure);
@@ -360,7 +360,7 @@ public final class Shoostr {
    * @param failure initiating application failure
    * @param request live request for custom handlers
    * @param response uncommitted response to complete
-   * @param observation optional terminal observation for mapper failures
+   * @param retainFailures whether to retain secondary failures for diagnostics
    * @throws Throwable if error response submission fails after commitment
    */
   @SuppressWarnings("java:S112") // Transport aborts preserve the original failure, including Error.
@@ -369,7 +369,7 @@ public final class Shoostr {
       Throwable failure,
       Request request,
       Response response,
-      @Nullable Completion observation)
+      boolean retainFailures)
       throws Throwable {
     final var status =
         failure instanceof HttpException httpFailure
@@ -397,7 +397,7 @@ public final class Shoostr {
     }
 
     response.reset(status);
-    renderCustomFailure(errorHandler, failure, request, response, observation);
+    renderCustomFailure(errorHandler, failure, request, response, retainFailures);
   }
 
   /**
@@ -409,7 +409,7 @@ public final class Shoostr {
    * @param failure initiating application failure
    * @param request live request
    * @param response uncommitted response
-   * @param observation optional terminal observation
+   * @param retainFailures whether to retain secondary failures for diagnostics
    * @throws Throwable if error response submission fails after commitment
    */
   @SuppressWarnings({
@@ -421,7 +421,7 @@ public final class Shoostr {
       Throwable failure,
       Request request,
       Response response,
-      @Nullable Completion observation)
+      boolean retainFailures)
       throws Throwable {
     try {
       errorHandler.handle((Exception) failure, request, response);
@@ -433,7 +433,7 @@ public final class Shoostr {
         throw originalHandlerFailure;
       }
 
-      if (observation != null && originalHandlerFailure != failure) {
+      if (retainFailures && originalHandlerFailure != failure) {
         failure.addSuppressed(originalHandlerFailure);
       }
 
@@ -1927,12 +1927,12 @@ public final class Shoostr {
   /**
    * Coordinates application finalization with transport termination without retaining live input.
    */
-  private static final class Completion {
+  private static final class Completion implements Consumer<@Nullable Throwable> {
     private final ReentrantLock lock;
     private final String method;
     private final long started;
     private final List<Consumer<RequestOutcome>> observers;
-    private final List<RequestObservation> scopes;
+    private List<RequestObservation> scopes;
 
     private List<Consumer<RequestOutcome>> localObservers;
     private @Nullable List<AutoCloseable> attachedScopes;
@@ -1956,7 +1956,7 @@ public final class Shoostr {
       this.method = method;
       this.observers = observers;
       this.localObservers = List.of();
-      this.scopes = new ArrayList<>();
+      this.scopes = List.of();
       this.started = System.nanoTime();
     }
 
@@ -1968,14 +1968,34 @@ public final class Shoostr {
      * @param factories instrumentation snapshot
      */
     private void begin(Request request, List<Function<Request, RequestObservation>> factories) {
-      for (final var factory : factories) {
+      for (var index = 0; index < factories.size(); index++) {
         try {
-          scopes.add(Objects.requireNonNull(factory.apply(request)));
+          addScope(Objects.requireNonNull(factories.get(index).apply(request)));
         } catch (RuntimeException failure) {
           System.getLogger(Shoostr.class.getName())
               .log(System.Logger.Level.ERROR, "Request instrumentation failed", failure);
         }
       }
+    }
+
+    /**
+     * Keeps a single scope compact across the admission and matched phases.
+     *
+     * @param scope newly opened scope in registration order
+     */
+    private void addScope(RequestObservation scope) {
+      if (scopes.isEmpty()) {
+        scopes = List.of(scope);
+        return;
+      }
+
+      if (scopes.size() == 1) {
+        final var first = scopes.getFirst();
+        scopes = new ArrayList<>(2);
+        scopes.add(first);
+      }
+
+      scopes.add(scope);
     }
 
     /** Closes context scopes on the invocation thread in reverse nesting order. */
@@ -1999,9 +2019,9 @@ public final class Shoostr {
 
       final var attached = new ArrayList<AutoCloseable>(scopes.size());
       attachedScopes = attached;
-      for (final var scope : scopes) {
+      for (var index = 0; index < scopes.size(); index++) {
         try {
-          attached.add(Objects.requireNonNull(scope.attach()));
+          attached.add(Objects.requireNonNull(scopes.get(index).attach()));
         } catch (RuntimeException failure) {
           System.getLogger(Shoostr.class.getName())
               .log(System.Logger.Level.ERROR, "Request instrumentation attachment failed", failure);
@@ -2091,9 +2111,14 @@ public final class Shoostr {
     /**
      * Retains an asynchronous response failure until the transport reports terminal completion.
      *
-     * @param failure response callback failure
+     * @param failure response callback failure, or null on success
      */
-    private void recordTransportFailure(Throwable failure) {
+    @Override
+    public void accept(@Nullable Throwable failure) {
+      if (failure == null) {
+        return;
+      }
+
       runUnderLock(
           lock,
           () -> {
@@ -2134,9 +2159,9 @@ public final class Shoostr {
         return;
       }
 
-      for (final var scope : scopes) {
+      for (var index = 0; index < scopes.size(); index++) {
         try {
-          scope.complete(outcome);
+          scopes.get(index).complete(outcome);
         } catch (RuntimeException failure) {
           System.getLogger(Shoostr.class.getName())
               .log(System.Logger.Level.ERROR, "Request instrumentation completion failed", failure);
@@ -2154,9 +2179,9 @@ public final class Shoostr {
      * @param outcome immutable final outcome
      */
     private void notifyTerminal(List<Consumer<RequestOutcome>> callbacks, RequestOutcome outcome) {
-      for (final var observer : callbacks) {
+      for (var index = 0; index < callbacks.size(); index++) {
         try {
-          observer.accept(outcome);
+          callbacks.get(index).accept(outcome);
         } catch (RuntimeException failure) {
           System.getLogger(Shoostr.class.getName())
               .log(System.Logger.Level.ERROR, "Request completion observer failed", failure);
@@ -2167,6 +2192,10 @@ public final class Shoostr {
 
   /** Request dispatcher with one immutable startup snapshot and no registration locks. */
   private final class ApplicationHandler extends Wrapper {
+    // A sibling's observation still participates in native drain and callback failure handling.
+    @SuppressWarnings("UnnecessaryLambda") // One consumer for both Jetty registrations.
+    private static final Consumer<@Nullable Throwable> IGNORE_COMPLETION = ignored -> {};
+
     private static final String SELECTION = ApplicationHandler.class.getName() + ".selection";
 
     private final DispatchConfiguration dispatch;
@@ -2303,11 +2332,8 @@ public final class Shoostr {
         org.eclipse.jetty.server.Response rawResponse,
         Callback callback,
         Selection selection) {
-      final var observation = createCompletion(rawRequest);
-      final var responseCallback =
-          observation == null
-              ? callback
-              : Callback.from(callback, observation::recordTransportFailure);
+      final var observation = createCompletion(rawRequest, selection.endpoint());
+      final var responseCallback = responseCallback(callback, observation);
       final var request = createRequest(rawRequest, rawResponse, responseCallback, observation);
 
       final var response = request.response();
@@ -2345,19 +2371,45 @@ public final class Shoostr {
     }
 
     /**
-     * Creates a completion coordinator only when application or route observation requires it.
+     * Coordinates application or route observation. With observation configured anywhere, a
+     * WebSocket selection also needs this coordinator to combine factory and flush failures.
      *
      * @param rawRequest transport request whose method is captured when observation is enabled
-     * @return coordinator, or null when no observation is configured
+     * @param endpoint selected route, or null on a miss
+     * @return coordinator, or null when neither purpose requires coordination
      */
-    private @Nullable Completion createCompletion(org.eclipse.jetty.server.Request rawRequest) {
-      if (dispatch.observers().isEmpty()
-          && dispatch.instrumentation().isEmpty()
-          && !dispatch.localObservers()) {
-        return null;
+    private @Nullable Completion createCompletion(
+        org.eclipse.jetty.server.Request rawRequest, RadixRoutes.@Nullable Endpoint endpoint) {
+      if (dispatch.observers().isEmpty() && dispatch.instrumentation().isEmpty()) {
+        if (!dispatch.localObservers() || endpoint == null) {
+          return null;
+        }
+
+        // WebSocket factory and flush failures are combined by the coordinator.
+        final var local = endpoint.behavior();
+        if (endpoint.websocketFactory() == null
+            && (local == null
+                || (local.observers().isEmpty() && local.instrumentation().isEmpty()))) {
+          return null;
+        }
       }
 
       return new Completion(rawRequest.getMethod(), dispatch.observers());
+    }
+
+    /**
+     * Preserves Jetty callback forwarding even when no selected observer needs the failure.
+     *
+     * @param callback original transport callback
+     * @param observation coordinator for the selected request, if any
+     * @return callback for response writes
+     */
+    private Callback responseCallback(Callback callback, @Nullable Completion observation) {
+      if (observation != null) {
+        return Callback.from(callback, observation);
+      }
+
+      return dispatch.localObservers() ? Callback.from(callback, IGNORE_COMPLETION) : callback;
     }
 
     /**
@@ -2462,6 +2514,16 @@ public final class Shoostr {
         org.eclipse.jetty.server.Response rawResponse,
         Callback callback,
         @Nullable Completion observation) {
+      if (observation == null) {
+        return Request.create(
+            rawRequest,
+            rawResponse,
+            options,
+            callback,
+            codec,
+            dispatch.localObservers() ? IGNORE_COMPLETION : null);
+      }
+
       try {
         return Request.create(
             rawRequest,
@@ -2469,15 +2531,11 @@ public final class Shoostr {
             options,
             callback,
             codec,
-            observation == null
-                ? null
-                : failure ->
-                    observation.complete(
-                        rawResponse.isCommitted() ? rawResponse.getStatus() : 0, failure));
+            failure ->
+                observation.complete(
+                    rawResponse.isCommitted() ? rawResponse.getStatus() : 0, failure));
       } catch (RuntimeException | Error failure) {
-        if (observation != null) {
-          observation.finish(null, failure);
-        }
+        observation.finish(null, failure);
 
         throw failure;
       }
@@ -2504,12 +2562,14 @@ public final class Shoostr {
         return failure;
       }
 
+      final var retainFailures = observation != null || dispatch.localObservers();
+
       try {
-        renderFailure(dispatch.errors(), failure, request, response, observation);
+        renderFailure(dispatch.errors(), failure, request, response, retainFailures);
 
         return null;
       } catch (Throwable writeFailure) {
-        if (observation != null && writeFailure != failure) {
+        if (retainFailures && writeFailure != failure) {
           failure.addSuppressed(writeFailure);
         }
 

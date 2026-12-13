@@ -1908,9 +1908,11 @@ class WebSocketRoutesTest {
                 .get(3, TimeUnit.SECONDS));
   }
 
-  @Test
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
   @Timeout(10)
-  void retainsFactoryFailureWhenTheErrorResponseFlushHookAlsoFails() throws Exception {
+  void retainsFactoryFailureWhenTheErrorResponseFlushHookAlsoFails(boolean siblingOnly)
+      throws Exception {
     var original = new BadRequestException();
     var postFlush = new IOException("after flush");
     var outcome = new CompletableFuture<RequestOutcome>();
@@ -1923,10 +1925,19 @@ class WebSocketRoutesTest {
 
       try (Closeable appCleanup22 = app::close;
           var client = HttpClient.newHttpClient()) {
-        app.afterRequest(result -> {
-          notifications.incrementAndGet();
-          outcome.complete(result);
-        });
+        if (siblingOnly) {
+          app.routes()
+              .get(
+                  "/other",
+                  (request, response) -> response.text("ok"),
+                  lifecycle -> lifecycle.afterRequest(ignored -> notifications.incrementAndGet()));
+        } else {
+          app.afterRequest(result -> {
+            notifications.incrementAndGet();
+            outcome.complete(result);
+          });
+        }
+
         app.afterResponseFlush((ignoredRequest, ignoredResponse) -> {
           throw postFlush;
         });
@@ -1950,9 +1961,14 @@ class WebSocketRoutesTest {
             assertInstanceOf(WebSocketHandshakeException.class, failure.getCause())
                 .getResponse()
                 .statusCode());
-        assertSame(original, outcome.get(3, TimeUnit.SECONDS).applicationFailure());
+        if (siblingOnly) {
+          await().atMost(Duration.ofSeconds(3)).until(() -> original.getSuppressed().length > 0);
+        } else {
+          assertSame(original, outcome.get(3, TimeUnit.SECONDS).applicationFailure());
+        }
+
         assertArrayEquals(new Throwable[] {postFlush}, original.getSuppressed());
-        assertEquals(1, notifications.get());
+        assertEquals(siblingOnly ? 0 : 1, notifications.get());
       }
     }
   }

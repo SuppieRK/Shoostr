@@ -4,7 +4,7 @@ import io.github.suppierk.shoostr.opentelemetry.OpenTelemetryTracing;
 import io.opentelemetry.sdk.OpenTelemetrySdk;
 import io.opentelemetry.sdk.OpenTelemetrySdkBuilder;
 import io.opentelemetry.sdk.trace.SdkTracerProvider;
-import io.opentelemetry.sdk.trace.SdkTracerProviderBuilder;
+import io.opentelemetry.sdk.trace.samplers.Sampler;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
@@ -53,6 +53,7 @@ public class ExtensionRequestBenchmark {
     "localInstrumentation",
     "unselectedInstrumentation",
     "appInstrumentation",
+    "otelInstalled",
     "otelSelected",
     "otelUnselected",
     "otelAppWide"
@@ -197,7 +198,7 @@ public class ExtensionRequestBenchmark {
      */
     public static void register(ExtensionRequestBenchmark benchmark) {
       switch (benchmark.configuration) {
-        case "otelSelected", "otelUnselected", "otelAppWide" -> {
+        case "otelInstalled", "otelSelected", "otelUnselected", "otelAppWide" -> {
           registerTracing(benchmark);
           return;
         }
@@ -259,14 +260,21 @@ public class ExtensionRequestBenchmark {
      * Installs a real recording SDK without an exporter; all allocations are SDK/dispatch work.
      *
      * @param benchmark owning trial
+     * @throws IllegalStateException if the SDK or route selection does not match the trial
      */
     private static void registerTracing(ExtensionRequestBenchmark benchmark) {
-      var provider = createTracerProvider();
+      var provider = BenchmarkSpanProcessor.provider(Sampler.alwaysOn());
 
       benchmark.resources.add(provider);
+      verifyRecording(provider);
 
       var tracing = new OpenTelemetryTracing(createTelemetry(provider));
-      if ("otelAppWide".equals(benchmark.configuration)) {
+      if ("otelInstalled".equals(benchmark.configuration)) {
+        benchmark
+            .app
+            .routes()
+            .path("/unused", unused -> {}, lifecycle -> lifecycle.withExtension(tracing));
+      } else if ("otelAppWide".equals(benchmark.configuration)) {
         benchmark.app.withExtension(tracing);
       }
 
@@ -282,24 +290,31 @@ public class ExtensionRequestBenchmark {
           }
         }
       }
+
+      var routes = benchmark.app.routes();
+      if (!routes.installed(tracing)
+          || routes.localObservers() == "otelInstalled".equals(benchmark.configuration)) {
+        throw new IllegalStateException(
+            "Unexpected tracing selection for " + benchmark.configuration);
+      }
     }
 
     /**
-     * Acquires the recording provider before the trial registers its cleanup ownership.
+     * Fails setup if the SDK supplies a no-op tracer instead of the recording provider.
      *
-     * @return fresh recording provider
+     * @param provider trial-owned recording provider
+     * @throws IllegalStateException if the provider cannot record sampled spans
      */
-    private static SdkTracerProvider createTracerProvider() {
-      return tracerProviderProperties().build();
-    }
+    private static void verifyRecording(SdkTracerProvider provider) {
+      var span = provider.get("benchmark").spanBuilder("probe").setNoParent().startSpan();
 
-    /**
-     * Configures the benchmark's exporter-free recording provider.
-     *
-     * @return native provider builder
-     */
-    private static SdkTracerProviderBuilder tracerProviderProperties() {
-      return SdkTracerProvider.builder();
+      try {
+        if (!span.isRecording() || !span.getSpanContext().isSampled()) {
+          throw new IllegalStateException("Expected a recording SDK span");
+        }
+      } finally {
+        span.end();
+      }
     }
 
     /**
@@ -346,6 +361,7 @@ public class ExtensionRequestBenchmark {
      * @param endpoint local registration
      * @param authentication identity source
      * @param configuration selected mode
+     * @throws IllegalArgumentException if the fixture mode is unknown
      */
     private static void configure(
         Lifecycle endpoint, Identity authentication, String configuration) {
@@ -354,12 +370,13 @@ public class ExtensionRequestBenchmark {
         case "localObserver" -> endpoint.afterRequest(ignoredRequestOutcome -> {});
         case "localInstrumentation", "unselectedInstrumentation" ->
             endpoint.observe(ignoredRequest -> ignoredRequestOutcome -> {});
-        default -> {
+        case "callbacks" -> {
           endpoint.beforeRouteHandler(
               (request, ignoredResponse) -> request.attribute("admitted", Boolean.TRUE));
           endpoint.afterRouteHandler(
               (request, ignoredResponse) -> request.attribute("admitted", null));
         }
+        default -> throw new IllegalArgumentException("Unknown configuration: " + configuration);
       }
     }
   }

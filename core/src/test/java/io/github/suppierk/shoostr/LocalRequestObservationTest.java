@@ -2,18 +2,22 @@ package io.github.suppierk.shoostr;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import io.github.suppierk.shoostr.testing.TestServer;
 import java.io.Closeable;
 import java.net.http.HttpResponse;
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class LocalRequestObservationTest {
@@ -23,6 +27,106 @@ class LocalRequestObservationTest {
     return new Shoostr(options)
         .onRequestHeaders((request, response) ->
             assertEquals(virtualApplication, Thread.currentThread().isVirtual()));
+  }
+
+  @Test
+  void completesSuccessfulScopesInOrderAcrossApplicationAndRouteFactories() throws Exception {
+    var events = new CopyOnWriteArrayList<String>();
+    var done = new CompletableFuture<Void>();
+    var app = new Shoostr();
+
+    try (Closeable cleanup = app::close) {
+      app.observe(request -> {
+        throw new IllegalStateException("factory");
+      });
+      app.observe(request -> recordingScope(events, "app"));
+      app.afterRequest(outcome -> {
+        events.add("app observer");
+        done.complete(null);
+      });
+      app.routes()
+          .get(
+              "/scopes",
+              (request, response) -> response.text("ok"),
+              lifecycle -> {
+                lifecycle.observe(request -> recordingScope(events, "first"));
+                lifecycle.observe(request -> recordingScope(events, "second"));
+                lifecycle.afterRequest(outcome -> events.add("local observer"));
+              });
+
+      try (var test = TestServer.start(app)) {
+        assertEquals(200, test.send(request -> request.path("/scopes")).statusCode());
+        done.get(3, TimeUnit.SECONDS);
+        assertEquals(
+            List.of(
+                "close second",
+                "close first",
+                "close app",
+                "complete app",
+                "complete first",
+                "complete second",
+                "local observer",
+                "app observer"),
+            events);
+      }
+    }
+  }
+
+  private static RequestObservation recordingScope(List<String> events, String name) {
+    return new RequestObservation() {
+      @Override
+      public void close() {
+        events.add("close " + name);
+      }
+
+      @Override
+      public void complete(RequestOutcome outcome) {
+        events.add("complete " + name);
+      }
+    };
+  }
+
+  @ParameterizedTest
+  @CsvSource({"false,false", "false,true", "true,false"})
+  void preservesErrorHandlerFailureWhenObservationIsConfigured(boolean global, boolean sibling)
+      throws Exception {
+    var original = new IllegalArgumentException("handler");
+    var rendering = new IllegalStateException("renderer");
+    var app = new Shoostr();
+
+    try (Closeable cleanup = app::close) {
+      if (global) {
+        app.afterRequest(ignored -> {});
+      }
+
+      if (sibling) {
+        app.routes()
+            .post(
+                "/error",
+                (request, response) -> response.text("unused"),
+                lifecycle -> lifecycle.observe(request -> outcome -> {}));
+      }
+
+      app.exception(
+          IllegalArgumentException.class,
+          (failure, request, response) -> {
+            throw rendering;
+          });
+      app.routes()
+          .get(
+              "/error",
+              (request, response) -> {
+                throw original;
+              });
+
+      try (var test = TestServer.start(app)) {
+        assertEquals(500, test.send(request -> request.path("/error")).statusCode());
+        assertEquals(global || sibling ? 1 : 0, original.getSuppressed().length);
+        if (global || sibling) {
+          assertSame(rendering, original.getSuppressed()[0]);
+        }
+      }
+    }
   }
 
   @ParameterizedTest

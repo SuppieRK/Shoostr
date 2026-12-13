@@ -4,10 +4,10 @@ import io.github.suppierk.shoostr.micrometer.MicrometerMetrics;
 import io.github.suppierk.shoostr.opentelemetry.OpenTelemetryTracing;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import io.opentelemetry.api.OpenTelemetry;
+import io.opentelemetry.api.trace.Span;
 import io.opentelemetry.api.trace.propagation.W3CTraceContextPropagator;
 import io.opentelemetry.context.propagation.ContextPropagators;
 import io.opentelemetry.sdk.OpenTelemetrySdk;
-import io.opentelemetry.sdk.trace.SdkTracerProvider;
 import io.opentelemetry.sdk.trace.samplers.Sampler;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
@@ -108,7 +108,38 @@ public class TelemetryObservationBenchmark {
 
     observer = configureObserver();
 
-    observe();
+    var observation = observer.apply(request);
+
+    try {
+      verifySpan();
+    } finally {
+      observation.close();
+      observation.complete(terminal);
+    }
+  }
+
+  /**
+   * Checks the selected SDK path before timing, including dropped spans with a remote parent.
+   *
+   * @throws IllegalStateException if the span does not match the selected SDK mode
+   */
+  private void verifySpan() {
+    var span = Span.current();
+    var context = span.getSpanContext();
+    if ("otelNoop".equals(configuration)) {
+      var remote = "remote".equals(parent);
+      if (span.isRecording() || context.isValid() != remote || context.isRemote() != remote) {
+        throw new IllegalStateException("Unexpected no-op span context");
+      }
+    } else if ("otelRecording".equals(configuration) || "otelDropped".equals(configuration)) {
+      var recording = "otelRecording".equals(configuration);
+      if (!context.isValid()
+          || context.isRemote()
+          || context.isSampled() != recording
+          || span.isRecording() != recording) {
+        throw new IllegalStateException("Unexpected SDK span for " + configuration);
+      }
+    }
   }
 
   /**
@@ -177,11 +208,9 @@ public class TelemetryObservationBenchmark {
       case "otelNoop":
         return new OpenTelemetryTracing(OpenTelemetry.propagating(propagators));
       case "otelDropped", "otelRecording":
-        var provider =
-            SdkTracerProvider.builder()
-                .setSampler(
-                    "otelDropped".equals(configuration) ? Sampler.alwaysOff() : Sampler.alwaysOn())
-                .build();
+        var sampler =
+            "otelDropped".equals(configuration) ? Sampler.alwaysOff() : Sampler.alwaysOn();
+        var provider = BenchmarkSpanProcessor.provider(sampler);
         resources.add(provider);
         return new OpenTelemetryTracing(
             OpenTelemetrySdk.builder()

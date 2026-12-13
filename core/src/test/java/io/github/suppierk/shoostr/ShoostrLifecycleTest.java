@@ -321,9 +321,12 @@ class ShoostrLifecycleTest {
   }
 
   @ParameterizedTest
-  @CsvSource({"false,false", "false,true", "true,false", "true,true"})
+  @CsvSource({
+    "false,false,false", "false,true,false", "true,false,false", "true,true,false",
+    "false,false,true", "false,true,true", "true,false,true", "true,true,true"
+  })
   void shutdownWaitsForObservedStreamCompletionAfterTheRequestCallback(
-      boolean fail, boolean multipart) throws Exception {
+      boolean fail, boolean multipart, boolean siblingOnly) throws Exception {
     var nativeServer = new AtomicReference<Server>();
     var outcomes = new LinkedBlockingQueue<RequestOutcome>();
     var dispatched = new CompletableFuture<Void>();
@@ -338,7 +341,16 @@ class ShoostrLifecycleTest {
         ((ServerConnector) server.getConnectors()[0]).setPort(0);
         server.setHandler(deferCompletion(server.getHandler(), dispatched, release));
       });
-      app.afterRequest(outcomes::add);
+      if (siblingOnly) {
+        app.routes()
+            .get(
+                "/observed",
+                (request, response) -> response.text("unused"),
+                lifecycle -> lifecycle.afterRequest(outcomes::add));
+      } else {
+        app.afterRequest(outcomes::add);
+      }
+
       app.routes()
           .post(
               "/observed",
@@ -373,12 +385,15 @@ class ShoostrLifecycleTest {
         release.complete(null);
         drain.get(3, TimeUnit.SECONDS);
         assertEquals(0, graceful.getCurrentStreamWrapperCount());
-        var outcome = outcomes.poll(3, TimeUnit.SECONDS);
-        assertNotNull(outcome);
-        assertEquals("/observed", outcome.routePattern());
-        assertEquals(200, outcome.statusCode());
-        assertSame(fail ? expectedFailure : null, outcome.applicationFailure());
-        assertEquals(fail, outcome.transportFailure() != null);
+        if (!siblingOnly) {
+          var outcome = outcomes.poll(3, TimeUnit.SECONDS);
+          assertNotNull(outcome);
+          assertEquals("/observed", outcome.routePattern());
+          assertEquals(200, outcome.statusCode());
+          assertSame(fail ? expectedFailure : null, outcome.applicationFailure());
+          assertEquals(fail, outcome.transportFailure() != null);
+        }
+
         assertTrue(outcomes.isEmpty());
         if (!fail) {
           assertEquals("ok", pending.get(3, TimeUnit.SECONDS).body());
