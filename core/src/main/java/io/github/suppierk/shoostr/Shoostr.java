@@ -2208,7 +2208,7 @@ public final class Shoostr {
                 org.eclipse.jetty.server.Request input,
                 org.eclipse.jetty.server.Response output,
                 Callback completion) {
-              return dispatch(input, output, completion);
+              return dispatch(input, output, completion, (Selection) input.getAttribute(SELECTION));
             }
           };
       if (sessionConfiguration == null) {
@@ -2257,8 +2257,12 @@ public final class Shoostr {
           endpoint != null && endpoint.websocketFactory() == null && behavior != null
               ? behavior.cors()
               : null;
-      rawRequest.setAttribute(SELECTION, new Selection(endpoint, preflight, cors));
+      final var selection = new Selection(endpoint, preflight, cors);
+
       if (!preflight && applicationSessions != null) {
+        // Only Jetty's session continuation needs to recover the selection from the request.
+        rawRequest.setAttribute(SELECTION, selection);
+
         try {
           return applicationSessions.handle(rawRequest, rawResponse, callback);
         } catch (Exception failure) {
@@ -2268,7 +2272,7 @@ public final class Shoostr {
         }
       }
 
-      return dispatch(rawRequest, rawResponse, callback);
+      return dispatch(rawRequest, rawResponse, callback, selection);
     }
 
     /**
@@ -2290,13 +2294,15 @@ public final class Shoostr {
      * @param rawRequest selected wrapped input
      * @param rawResponse same native output
      * @param callback same completion owner
+     * @param selection endpoint and CORS policy selected before session handling
      * @return whether this dispatcher owns the exchange
      */
     @SuppressWarnings({"java:S1181", "java:S3516"})
     private boolean dispatch(
         org.eclipse.jetty.server.Request rawRequest,
         org.eclipse.jetty.server.Response rawResponse,
-        Callback callback) {
+        Callback callback,
+        Selection selection) {
       final var observation = createCompletion(rawRequest);
       if (observation != null) {
         org.eclipse.jetty.server.Request.addCompletionListener(
@@ -2326,7 +2332,13 @@ public final class Shoostr {
       try {
         delegated =
             processRequest(
-                rawRequest, rawResponse, responseCallback, request, response, observation);
+                rawRequest,
+                rawResponse,
+                responseCallback,
+                request,
+                response,
+                observation,
+                selection);
       } catch (Throwable failure) {
         applicationFailure = flushFailure(failure);
         terminalFailure = recoverFailure(applicationFailure, request, response, observation);
@@ -2572,6 +2584,7 @@ public final class Shoostr {
      * @param request live framework request
      * @param response live framework response
      * @param observation optional request observation
+     * @param selection endpoint and CORS policy selected before session handling
      * @return whether a worker owns subsequent processing and finalization
      * @throws Exception if application callbacks or output fail
      */
@@ -2582,16 +2595,17 @@ public final class Shoostr {
         Callback responseCallback,
         Request request,
         Response response,
-        @Nullable Completion observation)
+        @Nullable Completion observation,
+        Selection selection)
         throws Exception {
-      if (prepareRequest(request, response, observation)) {
+      if (prepareRequest(request, response, observation, selection)) {
         response.preflight();
         response.complete();
 
         return false;
       }
 
-      final var endpoint = ((Selection) rawRequest.getAttribute(SELECTION)).endpoint();
+      final var endpoint = selection.endpoint();
       if (endpoint != null && observation != null && endpoint.behavior() != null) {
         request.route(endpoint);
         observation.begin(request, endpoint.behavior().instrumentation());
@@ -2619,12 +2633,14 @@ public final class Shoostr {
      * @param request live request
      * @param response live response
      * @param observation optional terminal observation
+     * @param selection endpoint and CORS policy selected before session handling
      * @return whether an admitted preflight should finish without route handling
      * @throws Exception if a header hook fails
      */
     @SuppressWarnings("java:S112") // Header hooks retain their checked exception contracts.
     private boolean prepareRequest(
-        Request request, Response response, @Nullable Completion observation) throws Exception {
+        Request request, Response response, @Nullable Completion observation, Selection selection)
+        throws Exception {
       if (observation != null) {
         observation.begin(request, dispatch.instrumentation());
       }
@@ -2633,7 +2649,6 @@ public final class Shoostr {
         proxy.apply(request);
       }
 
-      final var selection = (Selection) request.nativeRequest().getAttribute(SELECTION);
       final var endpoint = selection.endpoint();
       final var cors = selection.cors();
       var preflight = false;
