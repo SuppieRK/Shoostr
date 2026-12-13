@@ -18,7 +18,8 @@ class ExtensionRequestBenchmarkTest {
             "appObserver",
             "localInstrumentation",
             "unselectedInstrumentation",
-            "appInstrumentation")
+            "appInstrumentation",
+            "appAndLocalInstrumentation")
         .flatMap(configuration ->
             Stream.of(1, 1000)
                 .flatMap(groups ->

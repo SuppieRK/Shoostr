@@ -50,6 +50,7 @@ class LocalRequestObservationTest {
               (request, response) -> response.text("ok"),
               lifecycle -> {
                 lifecycle.observe(request -> recordingScope(events, "first"));
+                lifecycle.observe(request -> null);
                 lifecycle.observe(request -> recordingScope(events, "second"));
                 lifecycle.afterRequest(outcome -> events.add("local observer"));
               });

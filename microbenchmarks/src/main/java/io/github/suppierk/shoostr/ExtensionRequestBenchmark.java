@@ -53,6 +53,7 @@ public class ExtensionRequestBenchmark {
     "localInstrumentation",
     "unselectedInstrumentation",
     "appInstrumentation",
+    "appAndLocalInstrumentation",
     "otelInstalled",
     "otelSelected",
     "otelUnselected",
@@ -212,6 +213,7 @@ public class ExtensionRequestBenchmark {
           benchmark.registerPlain();
           return;
         }
+        case "appAndLocalInstrumentation" -> benchmark.app.observe(request -> outcome -> {});
         case "appInstrumentation" -> {
           benchmark.app.observe(ignoredRequest -> ignoredRequestOutcome -> {});
           benchmark.registerPlain();
@@ -368,7 +370,7 @@ public class ExtensionRequestBenchmark {
       switch (configuration) {
         case "authentication" -> endpoint.withExtension(authentication);
         case "localObserver" -> endpoint.afterRequest(ignoredRequestOutcome -> {});
-        case "localInstrumentation", "unselectedInstrumentation" ->
+        case "localInstrumentation", "unselectedInstrumentation", "appAndLocalInstrumentation" ->
             endpoint.observe(ignoredRequest -> ignoredRequestOutcome -> {});
         case "callbacks" -> {
           endpoint.beforeRouteHandler(

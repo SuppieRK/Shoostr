@@ -93,6 +93,7 @@ class ObservationHandoffTest {
       var app = withExecutionMode(new Options(), virtualApplication);
 
       try (Closeable appCleanup = app::close) {
+        app.observe(ignored -> null);
         for (var value : List.of("alpha", "beta")) {
           app.observe(ignored -> {
             var original = context.get();

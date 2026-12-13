@@ -1928,11 +1928,13 @@ public final class Shoostr {
    * Coordinates application finalization with transport termination without retaining live input.
    */
   private static final class Completion implements Consumer<@Nullable Throwable> {
+    private static final RequestObservation[] NO_SCOPES = new RequestObservation[0];
+
     private final ReentrantLock lock;
     private final String method;
     private final long started;
     private final List<Consumer<RequestOutcome>> observers;
-    private List<RequestObservation> scopes;
+    private final @Nullable RequestObservation[] scopes;
 
     private List<Consumer<RequestOutcome>> localObservers;
     private @Nullable List<AutoCloseable> attachedScopes;
@@ -1950,13 +1952,14 @@ public final class Shoostr {
      *
      * @param method wire method
      * @param observers immutable registration snapshot
+     * @param scopeCapacity maximum scopes across admission and the selected route
      */
-    private Completion(String method, List<Consumer<RequestOutcome>> observers) {
+    private Completion(String method, List<Consumer<RequestOutcome>> observers, int scopeCapacity) {
       this.lock = new ReentrantLock();
       this.method = method;
       this.observers = observers;
       this.localObservers = List.of();
-      this.scopes = List.of();
+      this.scopes = scopeCapacity == 0 ? NO_SCOPES : new RequestObservation[scopeCapacity];
       this.started = System.nanoTime();
     }
 
@@ -1966,62 +1969,58 @@ public final class Shoostr {
      *
      * @param request invocation input, not retained
      * @param factories instrumentation snapshot
+     * @param offset first slot reserved for this phase
      */
-    private void begin(Request request, List<Function<Request, RequestObservation>> factories) {
+    private void begin(
+        Request request, List<Function<Request, RequestObservation>> factories, int offset) {
       for (var index = 0; index < factories.size(); index++) {
+        final RequestObservation scope;
+
         try {
-          addScope(Objects.requireNonNull(factories.get(index).apply(request)));
+          scope = Objects.requireNonNull(factories.get(index).apply(request));
         } catch (RuntimeException failure) {
           System.getLogger(Shoostr.class.getName())
               .log(System.Logger.Level.ERROR, "Request instrumentation failed", failure);
+          continue;
         }
-      }
-    }
 
-    /**
-     * Keeps a single scope compact across the admission and matched phases.
-     *
-     * @param scope newly opened scope in registration order
-     */
-    private void addScope(RequestObservation scope) {
-      if (scopes.isEmpty()) {
-        scopes = List.of(scope);
-        return;
+        scopes[offset + index] = scope;
       }
-
-      if (scopes.size() == 1) {
-        final var first = scopes.getFirst();
-        scopes = new ArrayList<>(2);
-        scopes.add(first);
-      }
-
-      scopes.add(scope);
     }
 
     /** Closes context scopes on the invocation thread in reverse nesting order. */
     private void closeScopes() {
       if (attachedScopes != null) {
-        closeActiveScopes(attachedScopes);
+        for (var index = attachedScopes.size() - 1; index >= 0; index--) {
+          closeScope(attachedScopes.get(index));
+        }
         attachedScopes = null;
       }
 
       if (!scopesClosed) {
         scopesClosed = true;
-        closeActiveScopes(scopes);
+        for (var index = scopes.length - 1; index >= 0; index--) {
+          final var scope = scopes[index];
+          if (scope != null) {
+            closeScope(scope);
+          }
+        }
       }
     }
 
     /** Attaches explicitly retained context only after admission scope restoration. */
     private void attachScopes() {
-      if (scopes.isEmpty()) {
-        return;
-      }
+      for (final var scope : scopes) {
+        if (scope == null) {
+          continue;
+        }
 
-      final var attached = new ArrayList<AutoCloseable>(scopes.size());
-      attachedScopes = attached;
-      for (var index = 0; index < scopes.size(); index++) {
+        if (attachedScopes == null) {
+          attachedScopes = new ArrayList<>(scopes.length);
+        }
+
         try {
-          attached.add(Objects.requireNonNull(scopes.get(index).attach()));
+          attachedScopes.add(Objects.requireNonNull(scope.attach()));
         } catch (RuntimeException failure) {
           System.getLogger(Shoostr.class.getName())
               .log(System.Logger.Level.ERROR, "Request instrumentation attachment failed", failure);
@@ -2032,23 +2031,19 @@ public final class Shoostr {
     /**
      * Restores context in reverse nesting order without suppressing later normal cleanup.
      *
-     * @param activeScopes scopes belonging to the calling thread
+     * @param scope context belonging to the calling thread
      */
-    private void closeActiveScopes(List<? extends AutoCloseable> activeScopes) {
-      for (var index = activeScopes.size() - 1; index >= 0; index--) {
-        try {
-          activeScopes.get(index).close();
-        } catch (Exception failure) {
-          if (failure instanceof InterruptedException) {
-            Thread.currentThread().interrupt();
-          }
-
-          System.getLogger(Shoostr.class.getName())
-              .log(
-                  System.Logger.Level.ERROR,
-                  "Request instrumentation scope cleanup failed",
-                  failure);
+    private static void closeScope(AutoCloseable scope) {
+      try {
+        scope.close();
+      } catch (Exception failure) {
+        if (failure instanceof InterruptedException) {
+          Thread.currentThread().interrupt();
         }
+
+        System.getLogger(Shoostr.class.getName())
+            .log(
+                System.Logger.Level.ERROR, "Request instrumentation scope cleanup failed", failure);
       }
     }
 
@@ -2159,9 +2154,13 @@ public final class Shoostr {
         return;
       }
 
-      for (var index = 0; index < scopes.size(); index++) {
+      for (final var scope : scopes) {
+        if (scope == null) {
+          continue;
+        }
+
         try {
-          scopes.get(index).complete(outcome);
+          scope.complete(outcome);
         } catch (RuntimeException failure) {
           System.getLogger(Shoostr.class.getName())
               .log(System.Logger.Level.ERROR, "Request instrumentation completion failed", failure);
@@ -2380,13 +2379,13 @@ public final class Shoostr {
      */
     private @Nullable Completion createCompletion(
         org.eclipse.jetty.server.Request rawRequest, RadixRoutes.@Nullable Endpoint endpoint) {
+      final var local = endpoint == null ? null : endpoint.behavior();
       if (dispatch.observers().isEmpty() && dispatch.instrumentation().isEmpty()) {
         if (!dispatch.localObservers() || endpoint == null) {
           return null;
         }
 
         // WebSocket factory and flush failures are combined by the coordinator.
-        final var local = endpoint.behavior();
         if (endpoint.websocketFactory() == null
             && (local == null
                 || (local.observers().isEmpty() && local.instrumentation().isEmpty()))) {
@@ -2394,7 +2393,9 @@ public final class Shoostr {
         }
       }
 
-      return new Completion(rawRequest.getMethod(), dispatch.observers());
+      final var scopeCapacity =
+          dispatch.instrumentation().size() + (local == null ? 0 : local.instrumentation().size());
+      return new Completion(rawRequest.getMethod(), dispatch.observers(), scopeCapacity);
     }
 
     /**
@@ -2670,7 +2671,8 @@ public final class Shoostr {
       final var endpoint = selection.endpoint();
       if (endpoint != null && observation != null && endpoint.behavior() != null) {
         request.route(endpoint);
-        observation.begin(request, endpoint.behavior().instrumentation());
+        observation.begin(
+            request, endpoint.behavior().instrumentation(), dispatch.instrumentation().size());
       }
 
       if (endpoint == null) {
@@ -2704,7 +2706,7 @@ public final class Shoostr {
         Request request, Response response, @Nullable Completion observation, Selection selection)
         throws Exception {
       if (observation != null) {
-        observation.begin(request, dispatch.instrumentation());
+        observation.begin(request, dispatch.instrumentation(), 0);
       }
 
       if (proxy != null) {
