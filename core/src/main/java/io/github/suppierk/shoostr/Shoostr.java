@@ -16,8 +16,10 @@ import java.lang.invoke.MethodHandles;
 import java.lang.invoke.VarHandle;
 import java.net.InetAddress;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
-import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -71,9 +73,8 @@ public final class Shoostr {
   private static final String WEBSOCKET_PROTOCOL = "websocket";
 
   private final ReentrantLock lock;
-  private final ReentrantLock pendingMatchesLock;
   private final Options options;
-  private final Set<ApplicationHandler.MatchedTask> pendingMatches;
+  private final PendingTasks[] pendingMatches;
   private final Routes routes;
   private final List<Extension> extensions;
   private final Map<Class<? extends Exception>, ExceptionHandler<Exception>> exceptionHandlers;
@@ -91,7 +92,7 @@ public final class Shoostr {
   private final List<Runnable> beforeCloseCallbacks;
   private final List<Runnable> afterCloseCallbacks;
 
-  private boolean stoppingMatches;
+  private volatile boolean stoppingMatches;
   private @Nullable Codec codec;
   private boolean installing;
   private @Nullable TrustedProxy trustedProxy;
@@ -126,9 +127,9 @@ public final class Shoostr {
    */
   public Shoostr(Options options) {
     this.lock = new ReentrantLock();
-    this.pendingMatchesLock = new ReentrantLock();
     this.options = new Options(Objects.requireNonNull(options));
-    this.pendingMatches = new HashSet<>();
+    this.pendingMatches = new PendingTasks[8];
+    Arrays.setAll(pendingMatches, ignored -> new PendingTasks());
     this.routes = new Routes(this::ensureExtension);
     this.extensions = new ArrayList<>();
     this.exceptionHandlers = new HashMap<>();
@@ -1478,7 +1479,7 @@ public final class Shoostr {
           }
 
           closed = true;
-          runUnderLock(pendingMatchesLock, () -> stoppingMatches = true);
+          stoppingMatches = true;
           Throwable failure = null;
 
           try {
@@ -1755,11 +1756,8 @@ public final class Shoostr {
   @SuppressWarnings("java:S1181") // Retain ordinary failures before propagating Error.
   private @Nullable IOException cancelPendingMatches(@Nullable IOException failure) {
     try {
-      final var pending =
-          Objects.requireNonNull(
-              getUnderLock(pendingMatchesLock, () -> List.copyOf(pendingMatches)));
       Error first = null;
-      for (final var task : pending) {
+      for (final var task : pendingTasks()) {
         try {
           failure = cancelPendingMatch(task, failure);
         } catch (Error cancellation) {
@@ -1774,6 +1772,32 @@ public final class Shoostr {
       return failure;
     } catch (Error fatal) {
       throw failure == null ? fatal : (Error) mergeCloseFailure(fatal, failure);
+    }
+  }
+
+  /**
+   * Collects pending work before cancellation. Taking each lock after stopping admission covers
+   * insertions that already observed an open application. Only claimed tasks can disappear.
+   *
+   * @return detached tasks for cancellation outside the registry locks
+   */
+  private List<ApplicationHandler.MatchedTask> pendingTasks() {
+    var tasks = new ArrayList<ApplicationHandler.MatchedTask>();
+    for (var stripe : pendingMatches) {
+      runUnderLock(stripe.lock, () -> tasks.addAll(stripe.tasks));
+    }
+    return tasks;
+  }
+
+  /** One independently locked subset of the application's pending executor work. */
+  private static final class PendingTasks {
+    private final ReentrantLock lock;
+    private final Set<ApplicationHandler.MatchedTask> tasks;
+
+    /** Creates an empty identity set without per-entry nodes. */
+    private PendingTasks() {
+      this.lock = new ReentrantLock();
+      this.tasks = Collections.newSetFromMap(new IdentityHashMap<>());
     }
   }
 
@@ -3043,17 +3067,9 @@ public final class Shoostr {
      * @return whether submission is still allowed
      */
     private boolean admitTask(MatchedTask task) {
+      var stripe = stripeFor(task);
       return Objects.requireNonNull(
-          getUnderLock(
-              pendingMatchesLock,
-              () -> {
-                final var accepting = !stoppingMatches;
-                if (accepting) {
-                  pendingMatches.add(task);
-                }
-
-                return accepting;
-              }));
+          getUnderLock(stripe.lock, () -> !stoppingMatches && stripe.tasks.add(task)));
     }
 
     /**
@@ -3063,7 +3079,18 @@ public final class Shoostr {
      * @param task finalized matched exchange
      */
     private void forgetTask(MatchedTask task) {
-      runUnderLock(pendingMatchesLock, () -> pendingMatches.remove(task));
+      var stripe = stripeFor(task);
+      runUnderLock(stripe.lock, () -> stripe.tasks.remove(task));
+    }
+
+    /**
+     * Uses higher hash bits so tasks in one stripe can still spread across identity set buckets.
+     *
+     * @param task registered or retiring exchange
+     * @return the same stripe throughout the lifetime of the task
+     */
+    private PendingTasks stripeFor(MatchedTask task) {
+      return pendingMatches[(System.identityHashCode(task) >>> 16) & (pendingMatches.length - 1)];
     }
 
     /**

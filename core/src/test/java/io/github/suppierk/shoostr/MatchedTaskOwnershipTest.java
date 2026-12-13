@@ -1,6 +1,5 @@
 package io.github.suppierk.shoostr;
 
-import static io.github.suppierk.shoostr.Locks.getUnderLock;
 import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -17,12 +16,12 @@ import java.lang.reflect.Proxy;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.AbstractExecutorService;
+import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
@@ -30,9 +29,9 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Consumer;
 import org.eclipse.jetty.io.ByteBufferPool;
 import org.eclipse.jetty.io.RetainableByteBuffer;
@@ -278,6 +277,66 @@ class MatchedTaskOwnershipTest {
           } finally {
             releaseWorker.countDown();
             response.cancel(true);
+          }
+        }
+      } finally {
+        releaseWorker.countDown();
+      }
+    }
+  }
+
+  @Test
+  void shutdownCancelsEveryQueuedExchangeAfterConcurrentAdmissionAndOverflow() throws Exception {
+    var releaseWorker = new CountDownLatch(1);
+    var completed = new AtomicInteger();
+    var invoked = new AtomicInteger();
+    var nativeCompletions = new AtomicInteger();
+    var queue = new ArrayBlockingQueue<Runnable>(12);
+
+    try (var workers = new ThreadPoolExecutor(1, 1, 0, TimeUnit.SECONDS, queue)) {
+      var app = new Shoostr();
+
+      try (Closeable appCleanup = app::close;
+          var drivers = Executors.newVirtualThreadPerTaskExecutor()) {
+        configureApplication(
+            app, workers, "success", new CompletableFuture<>(), completed, invoked);
+        app.routes().post("/queued", workers, (request, response) -> invoked.incrementAndGet());
+        app.modifyServer(server ->
+            server.setHandler(
+                trackNativeCompletion(
+                    server.getHandler(), nativeCompletions, new CompletableFuture<>())));
+        occupyWorker(workers, releaseWorker);
+
+        try (var test = TestServer.start(app)) {
+          var requests = new ArrayList<Future<HttpResponse<String>>>();
+
+          try {
+            for (int i = 0; i < 12; i++) {
+              requests.add(
+                  drivers.submit(() ->
+                      test.send(
+                          request -> request.path("/queued").method("POST"),
+                          HttpResponse.BodyHandlers.ofString())));
+            }
+            await().atMost(Duration.ofSeconds(3)).until(() -> queue.remainingCapacity() == 0);
+
+            var overflow = submitRequest(test, drivers).get(3, TimeUnit.SECONDS);
+            assertEquals(503, overflow.statusCode());
+            assertEquals("rejected", overflow.body());
+
+            app.close();
+            assertEquals(13, completed.get());
+            assertEquals(13, nativeCompletions.get());
+
+            releaseWorker.countDown();
+            await().atMost(Duration.ofSeconds(3)).until(queue::isEmpty);
+            workers.submit(() -> {}).get(3, TimeUnit.SECONDS);
+            assertEquals(0, invoked.get());
+            assertEquals(13, completed.get());
+            assertEquals(13, nativeCompletions.get());
+          } finally {
+            releaseWorker.countDown();
+            requests.forEach(request -> request.cancel(true));
           }
         }
       } finally {
@@ -642,18 +701,9 @@ class MatchedTaskOwnershipTest {
   }
 
   private int pendingMatches(Shoostr app) throws ReflectiveOperationException {
-    var lockField = Shoostr.class.getDeclaredField("pendingMatchesLock");
-    lockField.setAccessible(true);
-    var lock = (ReentrantLock) lockField.get(app);
-    var tasksField = Shoostr.class.getDeclaredField("pendingMatches");
-    tasksField.setAccessible(true);
-    return Objects.requireNonNull(
-        getUnderLock(
-            lock,
-            () -> {
-              var tasks = (Collection<?>) tasksField.get(app);
-              return tasks.size();
-            }));
+    var snapshot = Shoostr.class.getDeclaredMethod("pendingTasks");
+    snapshot.setAccessible(true);
+    return ((List<?>) snapshot.invoke(app)).size();
   }
 
   private static final class TrackingExecutor extends AbstractExecutorService {
