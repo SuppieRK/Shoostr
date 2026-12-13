@@ -20,6 +20,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.ByteBuffer;
 import java.nio.channels.ServerSocketChannel;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -41,6 +42,7 @@ import java.util.stream.Stream;
 import org.eclipse.jetty.server.Connector;
 import org.eclipse.jetty.server.Handler;
 import org.eclipse.jetty.server.HttpConnectionFactory;
+import org.eclipse.jetty.server.HttpStream;
 import org.eclipse.jetty.server.Request;
 import org.eclipse.jetty.server.Response;
 import org.eclipse.jetty.server.Server;
@@ -415,6 +417,79 @@ class ShoostrLifecycleTest {
         .header("Content-Type", "multipart/form-data; boundary=b2")
         .POST(HttpRequest.BodyPublishers.ofString(body))
         .build();
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void retainsWriteFailureUnlessStreamTerminationReportsAnotherFailure(boolean terminalFails)
+      throws Exception {
+    var writeFailure = new IOException("write");
+    var terminalFailure = new IOException("stream");
+    var outcomes = new LinkedBlockingQueue<RequestOutcome>();
+    var app = new Shoostr();
+
+    try (Closeable cleanup = app::close) {
+      app.modifyServer(server ->
+          server.setHandler(
+              separateCompletions(
+                  server.getHandler(), writeFailure, terminalFails ? terminalFailure : null)));
+      app.afterRequest(outcomes::add);
+      app.routes().get("/result", (request, response) -> response.text("ok"));
+
+      try (var test = TestServer.start(app)) {
+        assertEquals(200, test.send(request -> request.path("/result")).statusCode());
+        var outcome = outcomes.poll(3, TimeUnit.SECONDS);
+
+        assertNotNull(outcome);
+        assertSame(terminalFails ? terminalFailure : writeFailure, outcome.transportFailure());
+      }
+    }
+
+    assertTrue(outcomes.isEmpty());
+  }
+
+  private static Handler separateCompletions(
+      Handler handler, IOException writeFailure, IOException terminalFailure) {
+    return new Handler.Wrapper(handler) {
+      @Override
+      public boolean handle(Request request, Response response, Callback callback)
+          throws Exception {
+        var wrapped = failWriteBeforeTermination(response, callback, writeFailure, terminalFailure);
+
+        return super.handle(request, wrapped, Callback.NOOP);
+      }
+    };
+  }
+
+  private static Response failWriteBeforeTermination(
+      Response response, Callback terminal, IOException writeFailure, IOException terminalFailure) {
+    return new Response.Wrapper(response.getRequest(), response) {
+      @Override
+      public void write(boolean last, ByteBuffer content, Callback write) {
+        if (terminalFailure != null) {
+          response.getRequest().addHttpStreamWrapper(stream -> failStream(stream, terminalFailure));
+        }
+
+        super.write(
+            last,
+            content,
+            Callback.from(
+                () -> {
+                  write.failed(writeFailure);
+                  terminal.succeeded();
+                },
+                terminal::failed));
+      }
+    };
+  }
+
+  private static HttpStream failStream(HttpStream stream, IOException failure) {
+    return new HttpStream.Wrapper(stream) {
+      @Override
+      public void succeeded() {
+        super.failed(failure);
+      }
+    };
   }
 
   private static Handler deferCompletion(

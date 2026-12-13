@@ -1,7 +1,5 @@
 package io.github.suppierk.shoostr;
 
-import static io.github.suppierk.shoostr.Locks.runUnderLock;
-
 import io.github.suppierk.shoostr.http.Cookie;
 import io.github.suppierk.shoostr.http.HttpCharacters;
 import io.github.suppierk.shoostr.http.HttpHeaders;
@@ -13,6 +11,8 @@ import io.github.suppierk.shoostr.http.exceptions.AuthorizationDeniedException;
 import io.github.suppierk.shoostr.http.exceptions.NotAcceptableException;
 import java.io.IOException;
 import java.io.InputStream;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.VarHandle;
 import java.net.URI;
 import java.nio.ByteBuffer;
 import java.nio.channels.SeekableByteChannel;
@@ -31,7 +31,6 @@ import java.util.Objects;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.concurrent.locks.ReentrantLock;
 import org.eclipse.jetty.compression.Compression;
 import org.eclipse.jetty.compression.server.CompressionConfig;
 import org.eclipse.jetty.compression.server.CompressionHandler;
@@ -2719,21 +2718,30 @@ public sealed class Response implements AutoCloseable {
 
   /** Coordinates transport completion with the post-flush callback exactly once. */
   private final class FlushCompletion implements Callback {
-    private final ReentrantLock completionLock;
-    private CompletionProgress progress;
-    private @Nullable Throwable afterFailure;
-    private @Nullable Throwable transportFailure;
+    private static final VarHandle PROGRESS;
 
-    /** Creates an independent lock for this submission's completion state. */
-    private FlushCompletion() {
-      this.completionLock = new ReentrantLock();
-      this.progress = CompletionProgress.WAITING_FOR_BOTH;
+    static {
+      try {
+        PROGRESS =
+            MethodHandles.lookup().findVarHandle(FlushCompletion.class, "progress", Object.class);
+      } catch (ReflectiveOperationException failure) {
+        throw new ExceptionInInitializerError(failure);
+      }
     }
 
-    /** Marks the response submission as successful from the transport's perspective. */
+    // While the hook runs, a Throwable represents the latest failed transport arrival.
+    private volatile Object progress;
+    private @Nullable Throwable afterFailure;
+
+    /** Starts with both the write and the hook pending. */
+    private FlushCompletion() {
+      this.progress = CompletionProgress.PENDING;
+    }
+
+    /** Records a successful write without erasing a pending transport failure. */
     @Override
     public void succeeded() {
-      runUnderLock(completionLock, () -> complete(CompletionProgress.WAITING_FOR_AFTER_FLUSH));
+      transport(CompletionProgress.SUCCEEDED);
     }
 
     /**
@@ -2743,49 +2751,58 @@ public sealed class Response implements AutoCloseable {
      */
     @Override
     public void failed(Throwable failure) {
-      runUnderLock(
-          completionLock,
-          () -> {
-            transportFailure = failure;
-            complete(CompletionProgress.WAITING_FOR_AFTER_FLUSH);
-          });
-    }
-
-    /** Runs post-flush observation and releases the terminal callback once both sides finish. */
-    private void afterFlush() {
-      runUnderLock(
-          completionLock,
-          () -> {
-            try {
-              notifyAfterFlush();
-            } catch (RuntimeException failure) {
-              afterFailure = failure;
-              afterFlushFailure = failure;
-            }
-
-            complete(CompletionProgress.WAITING_FOR_TRANSPORT);
-          });
+      transport(failure);
     }
 
     /**
-     * Records an arrival and completes when the other event has already finished.
+     * Returns immediately when the hook is still running. Once it finishes, exactly one transport
+     * callback can claim the terminal signal.
      *
-     * @param waitingFor remaining event after this arrival
+     * @param result successful write marker or transport failure
      */
-    private void complete(CompletionProgress waitingFor) {
-      if (progress == CompletionProgress.COMPLETED || progress == waitingFor) {
-        return;
+    private void transport(Object result) {
+      while (true) {
+        final var current = progress;
+        if (current == CompletionProgress.COMPLETED
+            || (result == CompletionProgress.SUCCEEDED && current instanceof Throwable)) {
+          return;
+        }
+
+        final var ready = current == CompletionProgress.AFTER_FLUSH;
+        if (PROGRESS.compareAndSet(this, current, ready ? CompletionProgress.COMPLETED : result)) {
+          if (ready) {
+            complete(result);
+          }
+
+          return;
+        }
+      }
+    }
+
+    /** Publishes the hook result or claims the pending write after the hook returns. */
+    private void afterFlush() {
+      try {
+        notifyAfterFlush();
+      } catch (RuntimeException failure) {
+        afterFailure = failure;
+        afterFlushFailure = failure;
       }
 
-      if (progress == CompletionProgress.WAITING_FOR_BOTH) {
-        progress = waitingFor;
-        return;
+      if (!PROGRESS.compareAndSet(
+          this, CompletionProgress.PENDING, CompletionProgress.AFTER_FLUSH)) {
+        // Only this invocation can publish AFTER_FLUSH, so the pending write is ours to claim.
+        complete(PROGRESS.getAndSet(this, CompletionProgress.COMPLETED));
       }
+    }
 
-      progress = CompletionProgress.COMPLETED;
-
-      if (transportFailure != null) {
-        completion.failed(transportFailure);
+    /**
+     * Forwards a claimed result, giving the transport failure precedence over the hook failure.
+     *
+     * @param result successful write marker or transport failure
+     */
+    private void complete(Object result) {
+      if (result instanceof Throwable failure) {
+        completion.failed(failure);
       } else if (afterFailure != null) {
         completion.failed(afterFailure);
       } else {
@@ -2793,11 +2810,11 @@ public sealed class Response implements AutoCloseable {
       }
     }
 
-    /** Tracks the two independent arrivals and the terminal callback claim. */
+    /** A pending failure occupies the same slot as SUCCEEDED until the hook finishes. */
     private enum CompletionProgress {
-      WAITING_FOR_BOTH,
-      WAITING_FOR_TRANSPORT,
-      WAITING_FOR_AFTER_FLUSH,
+      PENDING,
+      AFTER_FLUSH,
+      SUCCEEDED,
       COMPLETED
     }
   }

@@ -10,6 +10,8 @@ import java.io.IOException;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import org.eclipse.jetty.http.HttpFields;
 import org.eclipse.jetty.server.Request;
@@ -57,6 +59,30 @@ class ResponseCompletionTest {
     response.complete();
 
     assertEquals(List.of("success"), completed);
+  }
+
+  @Test
+  void acceptsTransportFailureOnAnotherThreadWhileTheFlushHookIsRunning() throws Exception {
+    var completed = new ArrayList<Object>();
+    var transport = new ArrayList<Callback>();
+    var failure = new IOException("Transport failed");
+    var response =
+        response(
+            transport::add,
+            () -> failDuringHook(transport.getFirst(), failure, completed),
+            completion(completed));
+
+    response.complete();
+
+    assertEquals(List.of(failure), completed);
+    assertNull(response.afterFlushFailure());
+  }
+
+  private void failDuringHook(Callback transport, IOException failure, List<Object> completed) {
+    CompletableFuture.runAsync(() -> transport.failed(failure))
+        .orTimeout(3, TimeUnit.SECONDS)
+        .join();
+    assertTrue(completed.isEmpty());
   }
 
   @Test

@@ -12,6 +12,8 @@ import io.github.suppierk.shoostr.http.exceptions.ContentTooLargeException;
 import io.github.suppierk.shoostr.http.exceptions.ForbiddenException;
 import io.github.suppierk.shoostr.http.exceptions.HttpException;
 import java.io.IOException;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.VarHandle;
 import java.net.InetAddress;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -1929,8 +1931,22 @@ public final class Shoostr {
    */
   private static final class Completion implements Consumer<@Nullable Throwable> {
     private static final RequestObservation[] NO_SCOPES = new RequestObservation[0];
+    private static final int APPLICATION = 1;
+    private static final int TRANSPORT = 2;
+    private static final VarHandle ARRIVALS;
+    private static final VarHandle TRANSPORT_FAILURE;
 
-    private final ReentrantLock lock;
+    static {
+      try {
+        final var lookup = MethodHandles.lookup();
+        ARRIVALS = lookup.findVarHandle(Completion.class, "arrivals", int.class);
+        TRANSPORT_FAILURE =
+            lookup.findVarHandle(Completion.class, "transportFailure", Throwable.class);
+      } catch (ReflectiveOperationException failure) {
+        throw new ExceptionInInitializerError(failure);
+      }
+    }
+
     private final String method;
     private final long started;
     private final List<Consumer<RequestOutcome>> observers;
@@ -1941,11 +1957,9 @@ public final class Shoostr {
     private boolean scopesClosed;
     private @Nullable String routePattern;
     private int status;
-    private @Nullable Throwable transportFailure;
+    private volatile @Nullable Throwable transportFailure;
     private @Nullable Throwable applicationFailure;
-    private boolean applicationFinished;
-    private boolean transportFinished;
-    private boolean notified;
+    private int arrivals;
 
     /**
      * Starts timing only when completion observers are configured.
@@ -1955,7 +1969,6 @@ public final class Shoostr {
      * @param scopeCapacity maximum scopes across admission and the selected route
      */
     private Completion(String method, List<Consumer<RequestOutcome>> observers, int scopeCapacity) {
-      this.lock = new ReentrantLock();
       this.method = method;
       this.observers = observers;
       this.localObservers = List.of();
@@ -2057,20 +2070,14 @@ public final class Shoostr {
      */
     @SuppressWarnings("ReferenceEquality")
     private void finish(@Nullable String routePattern, @Nullable Throwable failure) {
-      notifyObservers(
-          getUnderLock(
-              lock,
-              () -> {
-                this.routePattern = routePattern;
-                if (applicationFailure == null) {
-                  applicationFailure = failure;
-                } else if (failure != null && failure != applicationFailure) {
-                  applicationFailure.addSuppressed(failure);
-                }
+      this.routePattern = routePattern;
+      if (applicationFailure == null) {
+        applicationFailure = failure;
+      } else if (failure != null && failure != applicationFailure) {
+        applicationFailure.addSuppressed(failure);
+      }
 
-                applicationFinished = true;
-                return outcome();
-              }));
+      arrive(APPLICATION);
     }
 
     /**
@@ -2079,7 +2086,7 @@ public final class Shoostr {
      * @param failure initiating factory exception
      */
     private void recordApplicationFailure(Throwable failure) {
-      runUnderLock(lock, () -> applicationFailure = failure);
+      applicationFailure = failure;
     }
 
     /**
@@ -2089,18 +2096,12 @@ public final class Shoostr {
      * @param failure terminal transport outcome, including application-triggered aborts
      */
     private void complete(int status, @Nullable Throwable failure) {
-      notifyObservers(
-          getUnderLock(
-              lock,
-              () -> {
-                this.status = status;
-                if (failure != null || transportFailure == null) {
-                  transportFailure = failure;
-                }
+      this.status = status;
+      if (failure != null) {
+        transportFailure = failure;
+      }
 
-                transportFinished = true;
-                return outcome();
-              }));
+      arrive(TRANSPORT);
     }
 
     /**
@@ -2110,50 +2111,37 @@ public final class Shoostr {
      */
     @Override
     public void accept(@Nullable Throwable failure) {
-      if (failure == null) {
-        return;
+      if (failure != null) {
+        TRANSPORT_FAILURE.compareAndSet(this, null, failure);
       }
-
-      runUnderLock(
-          lock,
-          () -> {
-            if (transportFailure == null) {
-              transportFailure = failure;
-            }
-          });
     }
 
     /**
-     * Freezes one summary after both parties finish; caller holds this coordinator's lock.
+     * Publishes each owner's fields. Only the arrival that sees the opposite bit alone can read
+     * both results and notify observers.
      *
-     * @return summary to publish, or null while pending or already notified
+     * @param side application finalization or transport termination
      */
-    private @Nullable RequestOutcome outcome() {
-      if (!applicationFinished || !transportFinished || notified) {
-        return null;
+    private void arrive(int side) {
+      final var previous = (int) ARRIVALS.getAndBitwiseOr(this, side);
+      if (previous == ((APPLICATION | TRANSPORT) ^ side)) {
+        notifyObservers(
+            new RequestOutcome(
+                method,
+                routePattern,
+                status,
+                System.nanoTime() - started,
+                applicationFailure,
+                transportFailure));
       }
-
-      notified = true;
-
-      return new RequestOutcome(
-          method,
-          routePattern,
-          status,
-          System.nanoTime() - started,
-          applicationFailure,
-          transportFailure);
     }
 
     /**
-     * Dispatches outside the coordinator's lock in registration order.
+     * Dispatches the detached snapshot in registration order.
      *
-     * @param outcome terminal snapshot, or null when no notification is due
+     * @param outcome terminal snapshot
      */
-    private void notifyObservers(@Nullable RequestOutcome outcome) {
-      if (outcome == null) {
-        return;
-      }
-
+    private void notifyObservers(RequestOutcome outcome) {
       for (final var scope : scopes) {
         if (scope == null) {
           continue;
