@@ -304,7 +304,14 @@ class MultipartRequestTest {
 
   @ParameterizedTest
   @ValueSource(
-      strings = {"", "text/plain", "application/json", "application/x-www-form-urlencoded"})
+      strings = {
+        "",
+        "text/plain",
+        "application/json",
+        "application/x-www-form-urlencoded",
+        "multipart/mixed",
+        "multipart/form-data-extra"
+      })
   void preservesNonmultipartBodyBytesWhenFileAccessorsAreCalledFirst(String contentType)
       throws Exception {
     {
@@ -1144,8 +1151,9 @@ class MultipartRequestTest {
         HttpResponse.BodyHandlers.ofString());
   }
 
-  @Test
-  void preservesRepeatedMultipartTextFieldsInArrivalOrder() throws Exception {
+  @ParameterizedTest
+  @ValueSource(strings = {"multipart/form-data", "Multipart/Form-Data"})
+  void preservesRepeatedMultipartTextFieldsInArrivalOrder(String type) throws Exception {
     {
       var app = new Shoostr();
 
@@ -1163,7 +1171,7 @@ class MultipartRequestTest {
                 });
 
         try (var test = TestServer.start(app)) {
-          var result = sendResultForPreservesRepeatedMultipartTextFieldsInArrivalOrder(test);
+          var result = sendResultForPreservesRepeatedMultipartTextFieldsInArrivalOrder(test, type);
 
           assertEquals(200, result.statusCode());
           assertEquals("first,second", result.body());
@@ -1173,13 +1181,13 @@ class MultipartRequestTest {
   }
 
   private HttpResponse<String> sendResultForPreservesRepeatedMultipartTextFieldsInArrivalOrder(
-      TestServer test) throws IOException, InterruptedException {
+      TestServer test, String type) throws IOException, InterruptedException {
     return test.send(
         request ->
             request
                 .path("/upload")
                 .timeout(Duration.ofSeconds(3))
-                .header("Content-Type", "multipart/form-data; boundary=" + BOUNDARY)
+                .header("Content-Type", type + "; boundary=" + BOUNDARY)
                 .method("POST")
                 .body(repeatedTextBody()),
         HttpResponse.BodyHandlers.ofString());

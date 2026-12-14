@@ -1,6 +1,5 @@
 package io.github.suppierk.shoostr;
 
-import static io.github.suppierk.shoostr.Locks.getUnderLock;
 import static io.github.suppierk.shoostr.Locks.runUnderLock;
 
 import io.github.suppierk.shoostr.http.HttpCharacters;
@@ -73,11 +72,11 @@ public sealed class Request {
   private final int limit;
   private final int maxParameters;
   private final MultipartOptions multipartOptions;
-  private final boolean multipartRequest;
-  private final List<Upload> uploads;
   private final HttpFields nativeHeaders;
   private final Map<String, List<String>> cookies;
-  private final ReentrantLock requestLock;
+  // Only multipart parsing can publish parts concurrently with Jetty completion.
+  private final @Nullable ReentrantLock multipartLock;
+  private final List<Upload> uploads;
 
   @SuppressWarnings("java:S3077") // Identity token only; the referenced Thread state is never used.
   private volatile @Nullable Thread owner;
@@ -135,9 +134,8 @@ public sealed class Request {
     this.nativeHeaders = delegate.getHeaders().asImmutable();
     this.cookies =
         nativeHeaders.contains(HttpHeaders.COOKIE.value()) ? parseCookies(delegate) : Map.of();
-    this.requestLock = new ReentrantLock();
-    this.multipartRequest = isMultipart();
-    this.uploads = multipartRequest ? new ArrayList<>() : List.of();
+    this.multipartLock = isMultipart() ? new ReentrantLock() : null;
+    this.uploads = multipartLock != null ? new ArrayList<>() : List.of();
     this.response =
         codec == null
             ? new Response(
@@ -210,7 +208,7 @@ public sealed class Request {
     }
 
     // GracefulHandler tracks each registration separately. Keep cleanup ahead of observation.
-    if (request.multipartRequest) {
+    if (request.multipartLock != null) {
       org.eclipse.jetty.server.Request.addCompletionListener(
           delegate, failure -> request.completeMultipart(failure, observer));
     } else if (observer != null) {
@@ -805,7 +803,7 @@ public sealed class Request {
   public Map<String, List<String>> formParamMap() throws IOException {
     checkThreadOwner();
     if (form == null) {
-      if (multipartRequest) {
+      if (multipartLock != null) {
         form = multipartFields();
       } else {
         checkFormType();
@@ -885,29 +883,13 @@ public sealed class Request {
    */
   public Map<String, List<String>> headerMap() {
     checkThreadOwner();
-    final var snapshot = headers;
+    var snapshot = headers;
+    if (snapshot == null) {
+      snapshot = parseHeaders(nativeHeaders);
+      headers = snapshot;
+    }
 
-    return snapshot == null ? captureHeaderMap() : snapshot;
-  }
-
-  /**
-   * Publishes the grouped immutable header map after it has been fully initialized.
-   *
-   * @return the single cached header map
-   */
-  private Map<String, List<String>> captureHeaderMap() {
-    return Objects.requireNonNull(
-        getUnderLock(
-            requestLock,
-            () -> {
-              var snapshot = headers;
-              if (snapshot == null) {
-                snapshot = parseHeaders(nativeHeaders);
-                headers = snapshot;
-              }
-
-              return snapshot;
-            }));
+    return snapshot;
   }
 
   /**
@@ -1436,7 +1418,7 @@ public sealed class Request {
   public Map<String, List<Upload>> files() throws IOException {
     checkThreadOwner();
     if (files == null) {
-      if (!multipartRequest) {
+      if (multipartLock == null) {
         files = Map.of();
 
         return files;
@@ -1526,7 +1508,7 @@ public sealed class Request {
     try {
       final var parts = multipartPublished.get();
       runUnderLock(
-          requestLock,
+          Objects.requireNonNull(multipartLock),
           () -> {
             if (multipartClosed) {
               parts.close();
@@ -1552,7 +1534,7 @@ public sealed class Request {
    */
   private MultiPartFormData.Parts publishMultipart(MultiPartFormData.Parts parts) {
     runUnderLock(
-        requestLock,
+        Objects.requireNonNull(multipartLock),
         () -> {
           if (multipartClosed) {
             parts.close();
@@ -1672,7 +1654,7 @@ public sealed class Request {
   /** Closes multipart temporary resources after Jetty completes the request exchange. */
   private void closeMultipart() {
     runUnderLock(
-        requestLock,
+        Objects.requireNonNull(multipartLock),
         () -> {
           multipartClosed = true;
           for (final var upload : uploads) {
@@ -1704,7 +1686,7 @@ public sealed class Request {
   long maxBodyBytes() {
     checkThreadOwner();
 
-    return multipartRequest ? multipartOptions.getMaxBytes() : limit;
+    return multipartLock != null ? multipartOptions.getMaxBytes() : limit;
   }
 
   /** Revokes access and releases local application state without closing transport-owned input. */

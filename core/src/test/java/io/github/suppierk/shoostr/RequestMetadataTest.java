@@ -325,6 +325,39 @@ class RequestMetadataTest {
   }
 
   @Test
+  void preservesTheSameHeaderSnapshotWhenAnExecutorTakesOwnership() throws Exception {
+    final var admissionHeaders = new AtomicReference<Map<String, List<String>>>();
+    final var workerHeaders = new AtomicReference<Map<String, List<String>>>();
+
+    app.onRequestHeaders((request, ignored) -> admissionHeaders.set(request.headerMap()));
+
+    try (var workers = Executors.newSingleThreadExecutor()) {
+      app.routes()
+          .get(
+              "/handoff",
+              workers,
+              (request, response) -> {
+                workerHeaders.set(request.headerMap());
+
+                response.text(String.join("|", request.headers("x-values")));
+              });
+
+      try (var test = TestServer.start(app)) {
+        var result =
+            test.send(
+                request ->
+                    request.path("/handoff").header("X-Values", "a,b").header("x-values", "second"),
+                HttpResponse.BodyHandlers.ofString());
+
+        assertEquals(200, result.statusCode());
+        assertEquals("a,b|second", result.body());
+        assertSame(admissionHeaders.get(), workerHeaders.get());
+        assertEquals(List.of("a,b", "second"), workerHeaders.get().get("X-VALUES"));
+      }
+    }
+  }
+
+  @Test
   void exposesRawQueryAndRepeatedHeaderSnapshots() throws Exception {
     app.routes()
         .get(
