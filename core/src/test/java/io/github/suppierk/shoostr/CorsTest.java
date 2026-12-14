@@ -36,10 +36,12 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import org.eclipse.jetty.http.HttpField;
 import org.eclipse.jetty.http.HttpFields.Mutable;
 import org.eclipse.jetty.http.HttpURI;
 import org.eclipse.jetty.server.Request.Wrapper;
 import org.eclipse.jetty.server.ServerConnector;
+import org.eclipse.jetty.util.Callback;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -231,6 +233,48 @@ class CorsTest {
   }
 
   @Test
+  void equalRoutePoliciesRetainTheirOwnExposedHeaderSpelling() throws Exception {
+    var app = new Shoostr();
+
+    try (Closeable cleanup = app::close) {
+      var policy =
+          CorsPolicy.builder()
+              .origins("https://client.example")
+              .exposedHeaders(HttpHeaders.of("X-Report"))
+              .build();
+      var cors = new Cors(policy);
+      policy.setExposedHeaders(Set.of(HttpHeaders.of("x-report")));
+      assertEquals(cors.policy(), policy);
+
+      app.withExtension(cors);
+      app.routes()
+          .get("/parent", (request, response) -> response.text("ok"))
+          .get(
+              "/child",
+              (request, response) -> response.text("ok"),
+              scope -> scope.withExtension(cors).policy(policy));
+      policy.setExposedHeaders(Set.of(HttpHeaders.of("X-Other")));
+
+      try (var test = TestServer.start(app)) {
+        assertExposedHeader(test, "/parent", "X-Report");
+        assertExposedHeader(test, "/child", "x-report");
+        assertExposedHeader(test, "/parent", "X-Report");
+      }
+    }
+  }
+
+  private void assertExposedHeader(TestServer test, String path, String expected)
+      throws IOException, InterruptedException {
+    var result =
+        test.send(
+            request -> request.path(path).header("Origin", "https://client.example"),
+            HttpResponse.BodyHandlers.ofString());
+
+    assertEquals(200, result.statusCode());
+    assertEquals(List.of(expected), result.headers().allValues("Access-Control-Expose-Headers"));
+  }
+
+  @Test
   void sharesAnAllowedActualResponseAndPreservesItsVaryFields() throws Exception {
     {
       var app = new Shoostr();
@@ -389,6 +433,34 @@ class CorsTest {
                 .timeout(Duration.ofSeconds(5))
                 .header("Origin", "https://client.example"),
         HttpResponse.BodyHandlers.ofString());
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void preflightPreservesSeparateVaryLinesAndRespectsAnExistingWildcard(boolean wildcard)
+      throws Exception {
+    var app = new Shoostr();
+
+    try (Closeable cleanup = app::close) {
+      var second = wildcard ? "Accept, *" : "Accept, Access-Control-Request-Method";
+      app.onRequestHeaders((request, response) ->
+          response.setHeader("Vary", "Accept-Encoding, oRiGiN").addHeader("Vary", second));
+      app.routes()
+          .put(
+              "/data",
+              (request, response) -> response.text("unexpected"),
+              scope -> scope.withExtension(createCorsForCredentialedPreflight()));
+
+      try (var test = TestServer.start(app)) {
+        var result = sendResultForCredentialedPreflight(test);
+        assertEquals(204, result.statusCode());
+        var expected =
+            wildcard
+                ? List.of("Accept-Encoding, oRiGiN", second)
+                : List.of("Accept-Encoding, oRiGiN", second, "Access-Control-Request-Headers");
+        assertEquals(expected, result.headers().allValues("Vary"));
+      }
+    }
   }
 
   @Test
@@ -609,6 +681,45 @@ class CorsTest {
     }
   }
 
+  @ParameterizedTest
+  @ValueSource(strings = {"/data", "/excluded", "/missing"})
+  void malformedPreflightHeadersTakePrecedenceOverDeniedAndMissingTargets(String path)
+      throws Exception {
+    var app = new Shoostr();
+
+    try (Closeable cleanup = app::close) {
+      var cors = new Cors(CorsPolicy.builder().origins("https://client.example").build());
+      app.routes()
+          .get(
+              "/data",
+              (request, response) -> response.text("unexpected"),
+              scope -> scope.withExtension(cors));
+      app.routes().get("/excluded", (request, response) -> response.text("unexpected"));
+
+      try (var test = TestServer.start(app)) {
+        var result = malformedPreflight(test, path);
+        assertEquals(400, result.statusCode());
+        assertTrue(result.headers().allValues("Access-Control-Allow-Origin").isEmpty());
+        assertEquals(
+            List.of("Origin", "Access-Control-Request-Method", "Access-Control-Request-Headers"),
+            result.headers().allValues("Vary"));
+      }
+    }
+  }
+
+  private HttpResponse<String> malformedPreflight(TestServer test, String path)
+      throws IOException, InterruptedException {
+    return test.send(
+        request ->
+            request
+                .path(path)
+                .method("OPTIONS")
+                .header("Origin", "https://denied.example")
+                .header("Access-Control-Request-Method", "GET")
+                .header("Access-Control-Request-Headers", "not a token"),
+        HttpResponse.BodyHandlers.ofString());
+  }
+
   @Test
   void rejectsDuplicatePreflightMethodsBeforeUnmatchedRouteHandling() throws Exception {
     var calls = new AtomicInteger();
@@ -811,6 +922,45 @@ class CorsTest {
         }
       }
     }
+  }
+
+  @Test
+  void removesNativeGrantsWithoutJettyHeaderIdentifiers() throws Exception {
+    var app = new Shoostr();
+
+    try (Closeable cleanup = app::close) {
+      app.modifyServer(server -> server.setHandler(withUnapprovedGrant(server.getHandler())));
+      var cors = new Cors(CorsPolicy.builder().origins("https://client.example").build());
+      app.routes()
+          .get(
+              "/data",
+              (request, response) -> response.text("data"),
+              scope -> scope.withExtension(cors));
+
+      try (var test = TestServer.start(app)) {
+        var result = sendResultForSharesAnAllowedActualResponseAndPreservesItsVaryFields(test);
+        assertEquals(200, result.statusCode());
+        assertEquals(
+            List.of("https://client.example"),
+            result.headers().allValues("Access-Control-Allow-Origin"));
+        assertTrue(result.headers().allValues("Access-Control-Allow-Credentials").isEmpty());
+      }
+    }
+  }
+
+  private static org.eclipse.jetty.server.Handler withUnapprovedGrant(
+      org.eclipse.jetty.server.Handler handler) {
+    return new org.eclipse.jetty.server.Handler.Wrapper(handler) {
+      @Override
+      public boolean handle(
+          org.eclipse.jetty.server.Request request,
+          org.eclipse.jetty.server.Response response,
+          Callback callback)
+          throws Exception {
+        response.getHeaders().add(new HttpField(null, "access-control-allow-credentials", "true"));
+        return super.handle(request, response, callback);
+      }
+    };
   }
 
   @Test
@@ -1253,6 +1403,44 @@ class CorsTest {
                 .header("Origin", "https://one.example")
                 .header("Access-Control-Request-Method", "GET")
                 .header("Access-Control-Request-Headers", "Authorization"),
+        HttpResponse.BodyHandlers.ofString());
+  }
+
+  @Test
+  void comparesEffectiveHostsIgnoringCaseWithoutNormalizingAnAllowedOrigin() throws Exception {
+    var app = new Shoostr();
+
+    try (Closeable cleanup = app::close) {
+      app.trustedProxies(InetAddress::isLoopbackAddress);
+      var cors = new Cors(CorsPolicy.builder().origins("https://Client.example:443").build());
+      app.routes()
+          .get(
+              "/data",
+              (request, response) -> response.text("ok"),
+              scope -> scope.withExtension(cors));
+
+      try (var test = TestServer.start(app)) {
+        var same = requestFromMixedCaseOrigin(test, "client.example");
+        assertEquals(200, same.statusCode());
+        assertTrue(same.headers().allValues("Access-Control-Allow-Origin").isEmpty());
+
+        var cross = requestFromMixedCaseOrigin(test, "api.example");
+        assertEquals(200, cross.statusCode());
+        assertEquals(
+            List.of("https://Client.example:443"),
+            cross.headers().allValues("Access-Control-Allow-Origin"));
+      }
+    }
+  }
+
+  private HttpResponse<String> requestFromMixedCaseOrigin(TestServer test, String host)
+      throws IOException, InterruptedException {
+    return test.send(
+        request ->
+            request
+                .path("/data")
+                .header("Origin", "https://Client.example:443")
+                .header("Forwarded", "for=192.0.2.1;proto=https;host=" + host),
         HttpResponse.BodyHandlers.ofString());
   }
 

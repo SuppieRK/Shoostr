@@ -2731,10 +2731,10 @@ public final class Shoostr {
       HttpException corsFailure = null;
 
       try {
-        if (selection.preflight()) {
+        if (selection.preflight() && cors == null) {
           response.corsHeaders(Cors.OPTIONS_VARIATION);
           Cors.validatePreflight(request);
-          if (endpoint != null && cors == null) {
+          if (endpoint != null) {
             throw new ForbiddenException();
           }
         }

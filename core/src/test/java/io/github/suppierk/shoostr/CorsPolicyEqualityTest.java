@@ -8,6 +8,8 @@ class CorsPolicyEqualityTest {
   @Test
   void satisfiesEqualsAndHashCodeContract() {
     EqualsVerifier.forClass(CorsPolicy.class)
+        // The wire spelling is derived from exposedHeaders, whose equality ignores case.
+        .withIgnoredFields("exposedHeaderValue")
         .withNonnullFields("origins", "methods", "allowedHeaders", "exposedHeaders")
         .suppress(Warning.NONFINAL_FIELDS)
         .verify();

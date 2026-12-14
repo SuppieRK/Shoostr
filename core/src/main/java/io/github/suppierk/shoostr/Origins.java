@@ -36,11 +36,21 @@ final class Origins {
    * @return whether this is ordinary same-origin traffic
    */
   static boolean sameOrigin(String origin, String url) {
-    if ("null".equals(origin)) {
+    return sameOrigin("null".equals(origin) ? null : URI.create(origin), url);
+  }
+
+  /**
+   * Compares an already parsed source with the effective request origin.
+   *
+   * @param source validated HTTP(S) origin, or null for an opaque origin
+   * @param url effective request URL
+   * @return whether the scheme, host and effective port match
+   */
+  static boolean sameOrigin(@Nullable URI source, String url) {
+    if (source == null) {
       return false;
     }
 
-    final var source = URI.create(origin);
     final var target = effectiveOrigin(url);
     if (target == null) {
       return false;
@@ -98,11 +108,12 @@ final class Origins {
    * Checks origin tuple syntax without DNS lookups or URL repair; matching remains exact.
    *
    * @param origin configured origin or supported special value
+   * @return parsed tuple, or null for the opaque origin or wildcard
    * @throws IllegalArgumentException if origin is not an HTTP(S) tuple, null or wildcard
    */
-  static void validateOrigin(String origin) {
+  static @Nullable URI validateOrigin(String origin) {
     if ("null".equals(origin) || HttpCharacters.ASTERISK_STRING.equals(origin)) {
-      return;
+      return null;
     }
 
     var uri = URI.create(origin);
@@ -121,5 +132,7 @@ final class Origins {
                 + (uri.getPort() < 0 ? "" : HttpCharacters.COLON_SIGN_STRING + uri.getPort()))) {
       throw new IllegalArgumentException("Expected an exact HTTP(S) origin without a path");
     }
+
+    return uri;
   }
 }

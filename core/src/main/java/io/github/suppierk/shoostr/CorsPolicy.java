@@ -22,6 +22,7 @@ public final class CorsPolicy {
   private Set<HttpHeaders> allowedHeaders;
   private boolean credentials;
   private Set<HttpHeaders> exposedHeaders;
+  private String exposedHeaderValue;
   private long maxAgeSeconds;
 
   /** Creates standalone default permissions for JavaBean configuration loading. */
@@ -32,6 +33,7 @@ public final class CorsPolicy {
     this.allowedHeaders = Set.of();
     this.credentials = false;
     this.exposedHeaders = Set.of();
+    this.exposedHeaderValue = "";
     this.maxAgeSeconds = 5;
   }
 
@@ -47,6 +49,7 @@ public final class CorsPolicy {
     this.allowedHeaders = source.allowedHeaders;
     this.credentials = source.credentials;
     this.exposedHeaders = source.exposedHeaders;
+    this.exposedHeaderValue = source.exposedHeaderValue;
     this.maxAgeSeconds = source.maxAgeSeconds;
     validate();
   }
@@ -70,6 +73,7 @@ public final class CorsPolicy {
     this.credentials = builder.credentials;
     this.exposedHeaders =
         wildcard(builder.exposedHeaders, HttpHeaders.of(HttpCharacters.ASTERISK_STRING));
+    this.exposedHeaderValue = formatExposedHeaders(exposedHeaders);
     this.maxAgeSeconds = builder.maxAgeSeconds;
     validate();
   }
@@ -255,6 +259,7 @@ public final class CorsPolicy {
         wildcard(
             value == null ? Set.of() : Set.copyOf(value),
             HttpHeaders.of(HttpCharacters.ASTERISK_STRING));
+    exposedHeaderValue = formatExposedHeaders(exposedHeaders);
   }
 
   /**
@@ -264,6 +269,27 @@ public final class CorsPolicy {
    */
   public Set<HttpHeaders> exposedHeaders() {
     return exposedHeaders;
+  }
+
+  /**
+   * Returns the sorted wire spelling captured with these permissions.
+   *
+   * @return comma-separated names, or an empty string when no headers are exposed
+   */
+  String exposedHeaderValue() {
+    return exposedHeaderValue;
+  }
+
+  /**
+   * Formats the configured names once, preserving their case even for equal policies.
+   *
+   * @param headers exposed response headers
+   * @return names in stable wire order
+   */
+  private static String formatExposedHeaders(Set<HttpHeaders> headers) {
+    return headers.isEmpty()
+        ? ""
+        : String.join(", ", headers.stream().map(HttpHeaders::value).sorted().toList());
   }
 
   /**

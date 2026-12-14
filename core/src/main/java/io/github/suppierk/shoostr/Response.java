@@ -29,7 +29,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.TreeMap;
-import java.util.TreeSet;
 import java.util.concurrent.atomic.AtomicReference;
 import org.eclipse.jetty.compression.Compression;
 import org.eclipse.jetty.compression.server.CompressionConfig;
@@ -37,6 +36,7 @@ import org.eclipse.jetty.compression.server.CompressionHandler;
 import org.eclipse.jetty.compression.server.internal.CompressionResponse;
 import org.eclipse.jetty.http.HttpDateTime;
 import org.eclipse.jetty.http.HttpField;
+import org.eclipse.jetty.http.HttpFields;
 import org.eclipse.jetty.http.HttpHeader;
 import org.eclipse.jetty.http.HttpVersion;
 import org.eclipse.jetty.http.MimeTypes;
@@ -123,7 +123,7 @@ public sealed class Response implements AutoCloseable {
   private @Nullable String requiredAllow;
   private @Nullable String requiredChallenge;
   private int requiredChallengeStatus;
-  private @Nullable Map<String, String> requiredCorsHeaders;
+  private @Nullable HttpFields requiredCorsHeaders;
   private @Nullable Throwable afterFlushFailure;
 
   /**
@@ -808,7 +808,7 @@ public sealed class Response implements AutoCloseable {
    *
    * @param headers immutable policy-selected fields, including cache variation
    */
-  void corsHeaders(Map<String, String> headers) {
+  void corsHeaders(HttpFields headers) {
     requiredCorsHeaders = headers;
   }
 
@@ -833,43 +833,40 @@ public sealed class Response implements AutoCloseable {
    *
    * @param fields immutable CORS decision for this invocation
    */
-  private void protectCorsHeaders(Map<String, String> fields) {
+  private void protectCorsHeaders(HttpFields fields) {
     for (final var header : CORS_RESPONSE_HEADERS) {
       delegate.getHeaders().remove(header.value());
     }
 
-    for (final var entry : fields.entrySet()) {
-      if (HttpHeaders.VARY.equalsIgnoreCase(entry.getKey())) {
-        mergeVary(entry.getValue());
+    final var existing = delegate.getHeaders().getValuesList(HttpHeaders.VARY.value());
+    for (var index = 0; index < fields.size(); index++) {
+      final var field = fields.getField(index);
+      if (field.getHeader() == HttpHeader.VARY) {
+        mergeVary(existing, field);
       } else {
-        delegate.getHeaders().put(entry.getKey(), entry.getValue());
+        delegate.getHeaders().put(field);
       }
     }
   }
 
   /**
-   * Merges the required cache variation without weakening an existing wildcard.
+   * Appends a required field only if neither its name nor a wildcard is already present.
    *
-   * @param required comma-separated field names selected by policy
+   * @param existing original Vary lines
+   * @param required one required field
    */
-  private void mergeVary(String required) {
-    final var existing = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
-    for (final var value : delegate.getHeaders().getValuesList(HttpHeaders.VARY.value())) {
+  private void mergeVary(List<String> existing, HttpField required) {
+    for (final var value : existing) {
       for (final var token : value.split(HttpCharacters.COMMA_SIGN_STRING, -1)) {
-        existing.add(token.trim());
+        final var name = token.trim();
+        if (HttpCharacters.ASTERISK_STRING.equals(name)
+            || required.getValue().equalsIgnoreCase(name)) {
+          return;
+        }
       }
     }
 
-    if (existing.contains(HttpCharacters.ASTERISK_STRING)) {
-      return;
-    }
-
-    for (final var token : required.split(HttpCharacters.COMMA_SIGN_STRING, -1)) {
-      final var name = token.trim();
-      if (existing.add(name)) {
-        delegate.getHeaders().add(HttpHeaders.VARY.value(), name);
-      }
-    }
+    delegate.getHeaders().add(required);
   }
 
   /**
