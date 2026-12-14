@@ -2812,13 +2812,34 @@ public final class Shoostr {
         return;
       }
 
-      response.requiredAllow(String.join(", ", methods.stream().map(HttpMethods::value).toList()));
+      response.requiredAllow(allowHeader(methods));
       generated(
           dispatch.statuses(),
           HttpStatusCodes.METHOD_NOT_ALLOWED.value(),
           "Method not allowed",
           request,
           response);
+    }
+
+    /**
+     * Formats the complete method union in declaration order.
+     *
+     * @param methods nonempty methods supplied by the router
+     * @return the Allow field value
+     */
+    private static String allowHeader(Set<HttpMethods> methods) {
+      final var iterator = methods.iterator();
+      final var first = iterator.next().value();
+      if (!iterator.hasNext()) {
+        return first;
+      }
+
+      final var value = new StringBuilder(first);
+      while (iterator.hasNext()) {
+        value.append(", ").append(iterator.next().value());
+      }
+
+      return value.toString();
     }
 
     /**

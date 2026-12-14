@@ -163,6 +163,12 @@ class RouteCompositionTest {
 
               response.text("checked");
             });
+    app.routes().route(HttpMethods.VERSION_CONTROL, "/items/{*rest}", (request, response) -> {});
+    app.routes().post("/items/{id}", (request, response) -> {});
+    app.routes().get("/items/42", (request, response) -> {});
+    app.routes()
+        .when(
+            () -> false, routes -> routes.delete("/items/{id:[0-9]+}", (request, response) -> {}));
     test = TestServer.start(app);
   }
 
@@ -330,6 +336,25 @@ class RouteCompositionTest {
                 request -> request.path("/properties").method(HttpMethods.PROPFIND),
                 HttpResponse.BodyHandlers.ofString())
             .body());
+  }
+
+  @Test
+  void ordersAllowedMethodsAcrossOverlappingRoutesIncludingUnavailableEndpoints() throws Exception {
+    var denied = test.send(request -> request.path("/items/42").method(HttpMethods.DELETE));
+
+    assertEquals(404, denied.statusCode());
+    assertTrue(denied.headers().firstValue("Allow").isEmpty());
+
+    var numeric = test.send(request -> request.path("/items/42").method(HttpMethods.PUT));
+
+    assertEquals(405, numeric.statusCode());
+    assertEquals(
+        "DELETE, GET, POST, VERSION-CONTROL", numeric.headers().firstValue("Allow").orElseThrow());
+
+    var other = test.send(request -> request.path("/items/book").method(HttpMethods.PUT));
+
+    assertEquals(405, other.statusCode());
+    assertEquals("POST, VERSION-CONTROL", other.headers().firstValue("Allow").orElseThrow());
   }
 
   @Test

@@ -334,6 +334,27 @@ class StaticResourcesTest {
   }
 
   @Test
+  void includesNewlyAvailableStaticMethodsAlongsideRegisteredMethodsAfterHeaderHooks()
+      throws Exception {
+    var app = new Shoostr();
+
+    try (Closeable cleanup = app::close) {
+      app.routes().put("/assets/new.txt", (request, response) -> {});
+      app.routes().post("/assets/new.txt", (request, response) -> {});
+      app.routes().staticFiles("/assets", temporaryDirectory);
+      app.onRequestHeaders(
+          (request, response) -> Files.writeString(temporaryDirectory.resolve("new.txt"), "hello"));
+
+      try (var test = TestServer.start(app)) {
+        var result = test.send(request -> request.path("/assets/new.txt"));
+
+        assertEquals(405, result.statusCode());
+        assertEquals("GET, HEAD, POST, PUT", result.headers().firstValue("Allow").orElseThrow());
+      }
+    }
+  }
+
+  @Test
   void negotiatesMethodsForExistingMountedFilesOnly() throws Exception {
     Files.writeString(temporaryDirectory.resolve("existing.txt"), "hello");
     var app = new Shoostr();
