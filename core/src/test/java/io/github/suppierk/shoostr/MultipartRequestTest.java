@@ -310,7 +310,9 @@ class MultipartRequestTest {
         "application/json",
         "application/x-www-form-urlencoded",
         "multipart/mixed",
-        "multipart/form-data-extra"
+        "multipart/form-data-extra",
+        "multipart/form-data-extra; boundary=test",
+        " \t ; boundary=multipart/form-data"
       })
   void preservesNonmultipartBodyBytesWhenFileAccessorsAreCalledFirst(String contentType)
       throws Exception {
@@ -1152,7 +1154,7 @@ class MultipartRequestTest {
   }
 
   @ParameterizedTest
-  @ValueSource(strings = {"multipart/form-data", "Multipart/Form-Data"})
+  @ValueSource(strings = {"multipart/form-data", "Multipart/Form-Data", "MuLtIpArT/FoRm-DaTa \t"})
   void preservesRepeatedMultipartTextFieldsInArrivalOrder(String type) throws Exception {
     {
       var app = new Shoostr();

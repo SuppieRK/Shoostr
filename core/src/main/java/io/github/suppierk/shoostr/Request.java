@@ -1446,11 +1446,24 @@ public sealed class Request {
    */
   private boolean isMultipart() {
     final var contentType = header(HttpHeaders.CONTENT_TYPE.value()).orElse("");
-    final var separator = contentType.indexOf(HttpCharacters.SEMICOLON_SIGN);
-    // Classification must not hide invalid parameters from the multipart parser.
-    final var type = separator < 0 ? contentType : contentType.substring(0, separator);
+    final var multipartType = MediaType.MULTIPART_FORM_DATA.value();
+    if (contentType.length() < multipartType.length()) {
+      return false;
+    }
 
-    return "multipart/form-data".equalsIgnoreCase(type.trim());
+    // Match String.trim() on the first token without copying it. The parser needs the full value.
+    final var separator = contentType.indexOf(HttpCharacters.SEMICOLON_SIGN);
+    var end = separator < 0 ? contentType.length() : separator;
+    var start = 0;
+    while (start < end && contentType.charAt(start) <= ' ') {
+      start++;
+    }
+    while (end > start && contentType.charAt(end - 1) <= ' ') {
+      end--;
+    }
+
+    return end - start == multipartType.length()
+        && contentType.regionMatches(true, start, multipartType, 0, multipartType.length());
   }
 
   /**

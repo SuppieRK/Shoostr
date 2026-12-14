@@ -39,7 +39,9 @@ import java.util.function.Function;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.SSLSocket;
 import javax.net.ssl.TrustManagerFactory;
+import org.eclipse.jetty.http.HttpField;
 import org.eclipse.jetty.http.HttpFields;
+import org.eclipse.jetty.http.HttpHeader;
 import org.eclipse.jetty.http.HttpTester;
 import org.eclipse.jetty.http.HttpURI;
 import org.eclipse.jetty.io.Connection;
@@ -414,6 +416,56 @@ class RequestMetadataTest {
                 .header("X-Values", "a,b")
                 .header("x-values", "c"),
         HttpResponse.BodyHandlers.ofString());
+  }
+
+  @ParameterizedTest
+  @CsvSource({"true, 400", "false, 200"})
+  void classifiesMultipartUsingTheFirstCustomizedContentType(
+      boolean multipartFirst, int expectedStatus) throws Exception {
+    var multipart = new HttpField(null, "cOnTeNt-TyPe", " \tMuLtIpArT/FoRm-DaTa \t; bad");
+    var plain = new HttpField(HttpHeader.CONTENT_TYPE, "text/plain");
+    addCustomFields(multipartFirst ? multipart : plain, multipartFirst ? plain : multipart);
+    app.routes().post("/files", (request, response) -> response.text(request.files().toString()));
+
+    try (var test = TestServer.start(app)) {
+      var result = test.send(request -> request.path("/files").method("POST").body(new byte[] {1}));
+
+      assertEquals(expectedStatus, result.statusCode());
+    }
+  }
+
+  @Test
+  void ignoresCookieTagsOnDifferentlyNamedFields() throws Exception {
+    addCustomFields(new HttpField(HttpHeader.COOKIE, "X-Other", "token=abc"));
+    app.routes()
+        .get(
+            "/cookie",
+            (request, response) -> response.text(request.cookie("token").orElse("absent")));
+
+    try (var test = TestServer.start(app)) {
+      var result =
+          test.send(request -> request.path("/cookie"), HttpResponse.BodyHandlers.ofString());
+
+      assertEquals(200, result.statusCode());
+      assertEquals("absent", result.body());
+    }
+  }
+
+  private void addCustomFields(HttpField... extraFields) {
+    app.modifyHttpConfiguration(configuration ->
+        configuration.addCustomizer((request, ignored) -> {
+          var fields = HttpFields.build(request.getHeaders());
+          for (var field : extraFields) {
+            fields.add(field);
+          }
+
+          return new Wrapper(request) {
+            @Override
+            public HttpFields getHeaders() {
+              return fields;
+            }
+          };
+        }));
   }
 
   @Test
