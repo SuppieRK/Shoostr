@@ -948,6 +948,29 @@ class LifecycleHooksTest {
     }
   }
 
+  @ParameterizedTest
+  @ValueSource(strings = {"é", ""})
+  void exposesTheFiniteByteLengthBeforeAndAfterFlush(String text) throws Exception {
+    var before = new AtomicReference<String>();
+    var after = new CompletableFuture<String>();
+    app.beforeResponseFlush((request, response) -> before.set(response.header("Content-Length")));
+    app.afterResponseFlush(
+        (request, response) -> after.complete(response.header("Content-Length")));
+    app.routes().get("/length", (request, response) -> response.text(text));
+
+    try (var test = TestServer.start(app)) {
+      var result = test.send(request -> request.path("/length"));
+      var bytes = text.getBytes(StandardCharsets.UTF_8);
+      var length = Integer.toString(bytes.length);
+
+      assertEquals(200, result.statusCode());
+      assertArrayEquals(bytes, result.body());
+      assertEquals(List.of(length), result.headers().allValues("Content-Length"));
+      assertEquals(length, after.get(3, TimeUnit.SECONDS));
+      assertEquals(length, before.get());
+    }
+  }
+
   @Test
   void observesFiniteResponseFlushAfterTheRouteHandler() throws Exception {
     var calls = new CopyOnWriteArrayList<String>();
