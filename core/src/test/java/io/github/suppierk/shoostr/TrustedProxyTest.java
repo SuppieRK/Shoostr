@@ -791,6 +791,12 @@ class TrustedProxyTest {
         "for=\"203.0.113.7:port\"",
         "for=\"[2001:db8::1%25zone]\"",
         "for=127.1",
+        "for=1.2.3.4.5",
+        "for=1..2.3",
+        "for=+1.2.3.4",
+        "for=1.2.3.256",
+        "for=\"203.0.113.7:+80\"",
+        "for=\"203.0.113.7:4294967296\"",
         "for=2130706433",
         "for=999.0.0.1",
         "for=\"[localhost]\"",
@@ -829,6 +835,7 @@ class TrustedProxyTest {
         "for=203.0.113.7;host=\"invalid.example/path\"",
         "for=203.0.113.7;host=%invalid.example",
         "for=203.0.113.7;host=%65xample.com",
+        "for=203.0.113.7;by=0000.1.2.3",
         "for=203.0.113.7;by=localhost"
       })
   void rejectsMalformedRfcMetadataBeforeTheSelectedTrustBoundary(String predecessor)
@@ -845,6 +852,38 @@ class TrustedProxyTest {
 
       assertEquals(400, result.statusCode());
       assertEquals(0, calls.get());
+    }
+  }
+
+  @ParameterizedTest
+  @CsvSource({
+    "RFC7239, 0, 0",
+    "RFC7239, 00000065535, 65535",
+    "X_FORWARDED, 0, 0",
+    "X_FORWARDED, 00000065535, 65535"
+  })
+  void acceptsDecimalClientPortsIncludingZeroAndPaddedMaximum(
+      ForwardedHeaders family, String port, int expected) throws Exception {
+    app.trustedProxies(InetAddress::isLoopbackAddress, family);
+    app.routes()
+        .get(
+            "/client",
+            (request, response) -> {
+              var client = request.clientAddress().orElseThrow();
+              response.text(client.getAddress().getHostAddress() + ":" + client.getPort());
+            });
+
+    try (var test = TestServer.start(app)) {
+      var node = "000.001.002.255:" + port;
+      var header = family == ForwardedHeaders.RFC7239 ? "Forwarded" : "X-Forwarded-For";
+      var value = family == ForwardedHeaders.RFC7239 ? "for=\"" + node + "\"" : node;
+      var result =
+          test.send(
+              request -> request.path("/client").header(header, value),
+              HttpResponse.BodyHandlers.ofString());
+
+      assertEquals(200, result.statusCode());
+      assertEquals("0.1.2.255:" + expected, result.body());
     }
   }
 
