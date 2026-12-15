@@ -900,6 +900,75 @@ class LifecycleHooksTest {
     }
   }
 
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void stopsLocalHooksAtFirstFailureAndMapsTheOriginalException(boolean failAfterHandler)
+      throws Exception {
+    var calls = new CopyOnWriteArrayList<String>();
+    var failure = new IOException("local hook");
+    Handler repeated = failOnSecondCall(calls, failure);
+    Handler middle = (request, response) -> calls.add("middle");
+    Handler unexpected = (request, response) -> calls.add("unexpected");
+
+    app.onRouteMatched((request, response) -> calls.add("matched"));
+    app.afterRouteHandler((request, response) -> calls.add("after"));
+
+    try (var worker = Executors.newSingleThreadExecutor()) {
+      var owner = worker.submit(Thread::currentThread).get(3, TimeUnit.SECONDS);
+      app.exception(
+          IOException.class,
+          (cause, request, response) -> {
+            assertSame(owner, Thread.currentThread());
+            assertSame(failure, cause);
+            response.status(409).text("mapped");
+          });
+      app.routes()
+          .get(
+              "/hooks",
+              worker,
+              (request, response) -> calls.add("handler"),
+              local -> {
+                if (failAfterHandler) {
+                  local
+                      .afterRouteHandler(repeated)
+                      .afterRouteHandler(middle)
+                      .afterRouteHandler(repeated)
+                      .afterRouteHandler(unexpected);
+                } else {
+                  local
+                      .onRouteMatched(repeated)
+                      .onRouteMatched(middle)
+                      .onRouteMatched(repeated)
+                      .onRouteMatched(unexpected);
+                }
+              });
+
+      try (var test = TestServer.start(app)) {
+        var result =
+            test.send(request -> request.path("/hooks"), HttpResponse.BodyHandlers.ofString());
+
+        assertEquals(409, result.statusCode());
+        assertEquals("mapped", result.body());
+        assertEquals(
+            failAfterHandler
+                ? List.of("matched", "handler", "local", "middle", "local")
+                : List.of("local", "middle", "local"),
+            calls);
+      }
+    }
+  }
+
+  private Handler failOnSecondCall(List<String> calls, IOException failure) {
+    var attempts = new AtomicInteger();
+
+    return (request, response) -> {
+      calls.add("local");
+      if (attempts.incrementAndGet() == 2) {
+        throw failure;
+      }
+    };
+  }
+
   @Test
   void customizesGeneratedNotFoundWithoutRunningMatchedStages() throws Exception {
     var calls = new CopyOnWriteArrayList<String>();

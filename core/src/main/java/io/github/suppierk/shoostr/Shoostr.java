@@ -2949,9 +2949,7 @@ public final class Shoostr {
 
       endpoint.handler().handle(request, response);
       if (local != null) {
-        for (final var hook : local.after()) {
-          hook.handle(request, response);
-        }
+        runRouteHooks(local.after(), request, response);
       }
 
       for (final var hook : dispatch.postRouteHooks()) {
@@ -3016,13 +3014,27 @@ public final class Shoostr {
           observation.localObservers = local.observers();
         }
 
-        for (final var hook : local.matched()) {
-          hook.handle(request, response);
-        }
+        runRouteHooks(local.matched(), request, response);
       }
 
       for (final var hook : dispatch.matchedHooks()) {
         hook.handle(request, response);
+      }
+    }
+
+    /**
+     * Traverses a frozen hook list without allocating an iterator when route snapshots vary.
+     *
+     * @param hooks callbacks in registration order
+     * @param request matched request
+     * @param response live response
+     * @throws Exception if a callback fails
+     */
+    @SuppressWarnings("java:S112") // Route callbacks may throw their own checked failures.
+    private static void runRouteHooks(List<Handler> hooks, Request request, Response response)
+        throws Exception {
+      for (var index = 0; index < hooks.size(); index++) {
+        hooks.get(index).handle(request, response);
       }
     }
 
