@@ -16,6 +16,7 @@ import java.lang.invoke.VarHandle;
 import java.net.URI;
 import java.nio.ByteBuffer;
 import java.nio.channels.SeekableByteChannel;
+import java.nio.charset.CharacterCodingException;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.FileSystems;
@@ -2489,8 +2490,7 @@ public sealed class Response implements AutoCloseable {
      * @throws IOException if the transport write fails
      */
     public EventStream send(String data) throws IOException {
-      writeData(Objects.requireNonNull(data));
-      output.flush();
+      sendData(Objects.requireNonNull(data), null);
       return this;
     }
 
@@ -2515,8 +2515,7 @@ public sealed class Response implements AutoCloseable {
         output.write("retry: " + event.retry().toMillis() + "\n");
       }
 
-      writeData(event.data());
-      output.flush();
+      sendData(event.data(), null);
       return this;
     }
 
@@ -2548,23 +2547,24 @@ public sealed class Response implements AutoCloseable {
     }
 
     /**
-     * Writes every payload line as one data field without ending the event until the final line.
+     * Writes one data field per line and flushes the complete event.
      *
      * @param data event payload
+     * @param encoded validated UTF-8 snapshot of the same payload, if available
      * @throws IOException if the transport write fails
      */
-    private void writeData(String data) throws IOException {
+    private void sendData(String data, byte @Nullable [] encoded) throws IOException {
       // Check LF first so common multiline data avoids a full scan for absent CR.
       if (data.indexOf('\n') < 0 && data.indexOf('\r') < 0) {
         output.write(DATA_PREFIX);
-        output.write(data);
+        output.write(encoded == null ? data.getBytes(StandardCharsets.UTF_8) : encoded);
         output.write(EVENT_TERMINATOR);
-        return;
+      } else {
+        writeLines(data, "data: ");
+        output.write("\n");
       }
 
-      writeLines(data, "data: ");
-
-      output.write("\n");
+      output.flush();
     }
 
     /**
@@ -2622,12 +2622,27 @@ public sealed class Response implements AutoCloseable {
         Objects.requireNonNull(value);
 
         final var bytes = Objects.requireNonNull(codec.write(value), "Codec returned null bytes");
-        // Reporting decoding rejects malformed output before even a data prefix is written.
-        final var text =
-            StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString();
 
-        super.send(text);
+        // A flush hook can mutate the codec's array while later bytes are still pending.
+        final var snapshot = bytes.clone();
+        super.sendData(decodeEvent(snapshot), snapshot);
         return this;
+      }
+
+      /**
+       * Distinguishes a literal replacement character from a decoding error before any write.
+       *
+       * @param snapshot private copy of the encoded event
+       * @return the complete, valid event text
+       * @throws CharacterCodingException if the codec returned malformed UTF-8
+       */
+      private static String decodeEvent(byte[] snapshot) throws CharacterCodingException {
+        final var text = new String(snapshot, StandardCharsets.UTF_8);
+        if (text.indexOf('�') >= 0) {
+          StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(snapshot));
+        }
+
+        return text;
       }
 
       /** {@inheritDoc} */
