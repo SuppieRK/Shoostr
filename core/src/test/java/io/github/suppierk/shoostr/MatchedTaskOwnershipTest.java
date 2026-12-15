@@ -478,12 +478,13 @@ class MatchedTaskOwnershipTest {
     try (var workers = Executors.newSingleThreadExecutor();
         Closeable cleanup = app::close;
         var drivers = Executors.newVirtualThreadPerTaskExecutor()) {
+      var earlier = new IllegalStateException("before stop");
       var buffers = throwingBuffers(failResponse, requests, responses);
       app.modifyServer(server -> {
         server.setStopTimeout(0);
         server.setHandler(countAborts(server.getHandler(), buffers, aborts));
       });
-      app.withExtension(countCleanup(closed));
+      app.withExtension(countCleanup(closed, failResponse ? null : earlier));
       app.onRequestHeaders((request, response) -> {
         assertEquals(30000, request.bodyBytes().length);
         response.body("application/octet-stream", new byte[16384]);
@@ -515,6 +516,9 @@ class MatchedTaskOwnershipTest {
             assertEquals("request page 3", fatal.getSuppressed()[1].getMessage());
             assertEquals(
                 "request page 4", fatal.getSuppressed()[1].getSuppressed()[0].getMessage());
+            assertEquals(3, fatal.getSuppressed().length);
+            var prior = assertInstanceOf(IOException.class, fatal.getSuppressed()[2]);
+            assertSame(earlier, prior.getCause());
           }
 
           assertEquals(0, pendingMatches(app));
@@ -534,11 +538,19 @@ class MatchedTaskOwnershipTest {
     }
   }
 
-  private static ApplicationExtension<Object> countCleanup(AtomicInteger closed) {
+  private static ApplicationExtension<Object> countCleanup(
+      AtomicInteger closed, RuntimeException earlier) {
     return new ApplicationExtension<>() {
       @Override
       public Object configure(Lifecycle lifecycle, Object inherited) {
         return new Object();
+      }
+
+      @Override
+      public void beforeStop() {
+        if (earlier != null) {
+          throw earlier;
+        }
       }
 
       @Override

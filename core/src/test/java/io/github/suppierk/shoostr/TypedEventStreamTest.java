@@ -54,6 +54,7 @@ class TypedEventStreamTest {
         bytes[9] = '\r';
         bytes[10] = '\n';
         bytes[11] = (byte) 0xff;
+
         var activeEvents = events.get();
         assertThrows(IllegalStateException.class, () -> activeEvents.sendObject("nested"));
       }

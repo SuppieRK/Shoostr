@@ -23,6 +23,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.security.Principal;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -185,8 +186,6 @@ public sealed class Request {
    * @throws NullPointerException if a required construction input is null
    * @throws org.eclipse.jetty.http.HttpException.RuntimeException if cookie validation fails
    */
-  @SuppressWarnings(
-      "java:S1181") // Keep terminal observation registered if construction fails fatally.
   static Request create(
       org.eclipse.jetty.server.Request delegate,
       org.eclipse.jetty.server.Response nativeResponse,
@@ -195,18 +194,18 @@ public sealed class Request {
       @Nullable Codec codec,
       @Nullable Consumer<@Nullable Throwable> observer) {
     final Request request;
+    var created = false;
 
     try {
       request =
           codec == null
               ? new Request(delegate, nativeResponse, options, completion, null)
               : new Typed(delegate, nativeResponse, options, completion, codec);
-    } catch (RuntimeException | Error failure) {
-      if (observer != null) {
+      created = true;
+    } finally {
+      if (!created && observer != null) {
         org.eclipse.jetty.server.Request.addCompletionListener(delegate, observer);
       }
-
-      throw failure;
     }
 
     // GracefulHandler tracks each registration separately. Keep cleanup ahead of observation.
@@ -1067,7 +1066,11 @@ public sealed class Request {
 
     final var cached = body;
     if (cached != null) {
-      return copy ? cached.clone() : cached;
+      if (copy) {
+        return Arrays.copyOf(cached, cached.length);
+      }
+
+      return cached;
     }
 
     final var bytes = new byte[pagedBytes];

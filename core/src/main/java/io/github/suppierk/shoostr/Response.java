@@ -1086,16 +1086,19 @@ public sealed class Response implements AutoCloseable {
    * @param capacity space for the entire pending write
    * @return the staged buffer owned by this response
    */
-  @SuppressWarnings("java:S1181") // Return the unpublished buffer even when copying throws Error.
   private RetainableByteBuffer.Mutable copySnapshot(byte[] value, int length, int capacity) {
     final var buffer = nativeRequest().getComponents().getByteBufferPool().acquire(capacity, true);
 
+    var copied = false;
+
     try {
       buffer.put(value, 0, length);
+      copied = true;
       return buffer;
-    } catch (RuntimeException | Error failure) {
-      buffer.release();
-      throw failure;
+    } finally {
+      if (!copied) {
+        buffer.release();
+      }
     }
   }
 
@@ -2287,19 +2290,21 @@ public sealed class Response implements AutoCloseable {
    * @param last whether the write completes the response
    * @param callback downstream completion
    */
-  @SuppressWarnings(
-      "java:S1181") // Reclaim the buffer if submission throws Error before callback delivery.
   private void submitSnapshot(boolean last, Callback callback) {
     final var pending = Objects.requireNonNull(snapshot);
     final var bytes = pending.getByteBuffer();
     final var write = new SnapshotCompletion(pending, callback);
     snapshot = null;
 
+    var submitted = false;
+
     try {
       delegate.write(last, bytes, write);
-    } catch (RuntimeException | Error failure) {
-      write.release();
-      throw failure;
+      submitted = true;
+    } finally {
+      if (!submitted) {
+        write.release();
+      }
     }
   }
 
@@ -2524,10 +2529,11 @@ public sealed class Response implements AutoCloseable {
    * @param length number of bytes to send from the start of the buffer
    * @throws IOException if the transport cannot complete the write
    */
-  @SuppressWarnings("java:S1181") // A failed committed write must be terminal even on Error.
   private void write(boolean last, int length) throws IOException {
     final var activeStream = Objects.requireNonNull(stream);
     notifyBeforeFlush(last, length);
+
+    var flushed = false;
 
     try {
       protectRequiredHeaders();
@@ -2542,10 +2548,12 @@ public sealed class Response implements AutoCloseable {
       }
 
       notifyAfterFlush();
-    } catch (IOException | RuntimeException | Error failure) {
-      state = State.FAILED;
-      activeStream.view = null;
-      throw failure;
+      flushed = true;
+    } finally {
+      if (!flushed) {
+        state = State.FAILED;
+        activeStream.view = null;
+      }
     }
   }
 
@@ -2889,8 +2897,8 @@ public sealed class Response implements AutoCloseable {
     }
 
     // While the hook runs, a Throwable represents the latest failed transport arrival.
-    @SuppressWarnings("java:S3077") // CAS compares marker or failure identity only.
-    private volatile Object progress;
+    @SuppressWarnings("java:S1068") // PROGRESS_HANDLE reads and updates this field atomically.
+    private Object progress;
 
     private @Nullable Throwable afterFailure;
 
@@ -2923,7 +2931,7 @@ public sealed class Response implements AutoCloseable {
      */
     private void transport(Object result) {
       while (true) {
-        final var current = progress;
+        final var current = PROGRESS_HANDLE.getVolatile(this);
         if (current == CompletionProgress.COMPLETED
             || (result == CompletionProgress.SUCCEEDED && current instanceof Throwable)) {
           return;

@@ -214,14 +214,13 @@ public final class Shoostr {
    * @param failure earlier shutdown failure, or null
    * @return accumulated shutdown failure, or null
    */
-  private static @Nullable IOException cancelPendingMatch(
+  @SuppressWarnings("java:S1181") // Continue cancelling the other tasks after a fatal failure.
+  private static @Nullable Throwable cancelPendingMatch(
       ApplicationHandler.MatchedTask task, @Nullable IOException failure) {
     try {
-      task.cancel();
-
-      return failure;
-    } catch (RuntimeException cancellationFailure) {
-      return appendCloseFailure(failure, "Could not cancel queued request", cancellationFailure);
+      return task.cancel(failure);
+    } catch (Error fatal) {
+      return fatal;
     }
   }
 
@@ -1581,8 +1580,7 @@ public final class Shoostr {
    * @return accumulated ordinary failure, or null
    * @throws Error if resource disposal fails fatally, with earlier ordinary failures suppressed
    */
-  // Isolate fatal cancellation so shutdown hook removal and extension cleanup still run.
-  @SuppressWarnings({"java:S1181", "java:S1141"})
+  @SuppressWarnings("java:S1181") // Preserve earlier ordinary failures when disposal throws Error.
   private @Nullable IOException closeResources(@Nullable IOException failure) {
     Error fatal = null;
 
@@ -1634,12 +1632,12 @@ public final class Shoostr {
           failure = closeStaticResources(failure);
           failure = closeOwnedVirtualThreads(failure);
 
-          try {
-            failure = cancelPendingMatches(failure);
-          } catch (Error cancellation) {
-            // Cancellation already retained the ordinary aggregate.
+          final var cancellation = cancelPendingMatches(failure);
+          if (cancellation instanceof Error cancellationFailure) {
+            fatal = (Error) mergeCloseFailure(fatal, cancellationFailure);
             failure = null;
-            fatal = (Error) mergeCloseFailure(fatal, cancellation);
+          } else {
+            failure = (IOException) cancellation;
           }
 
           removeShutdownHook();
@@ -1793,27 +1791,24 @@ public final class Shoostr {
    * @param failure earlier shutdown failure, or null
    * @return accumulated shutdown failure, or null
    */
-  // Isolate each cancellation while retaining earlier failures if the snapshot or iteration fails.
-  @SuppressWarnings({"java:S1181", "java:S1141"})
-  private @Nullable IOException cancelPendingMatches(@Nullable IOException failure) {
+  @SuppressWarnings("java:S1181") // Even a failed snapshot must allow extension cleanup.
+  private @Nullable Throwable cancelPendingMatches(@Nullable IOException failure) {
+    Error first = null;
+
     try {
-      Error first = null;
       for (final var task : pendingTasks()) {
-        try {
-          failure = cancelPendingMatch(task, failure);
-        } catch (Error cancellation) {
+        final var result = cancelPendingMatch(task, failure);
+        if (result instanceof Error cancellation) {
           first = (Error) mergeCloseFailure(first, cancellation);
+        } else {
+          failure = (IOException) result;
         }
       }
-
-      if (first != null) {
-        throw first;
-      }
-
-      return failure;
     } catch (Error fatal) {
-      throw retainCloseFailure(fatal, failure);
+      return retainCloseFailure(fatal, failure);
     }
+
+    return first == null ? failure : retainCloseFailure(first, failure);
   }
 
   /**
@@ -3332,10 +3327,25 @@ public final class Shoostr {
         }
       }
 
-      /** Cancels only unstarted work, never interrupting a borrowed executor's running worker. */
+      /**
+       * Cancels only unstarted work, leaving a borrowed executor's running worker alone.
+       *
+       * @param previous earlier ordinary shutdown failure, if any
+       * @return accumulated ordinary shutdown failure, if any
+       */
+      private @Nullable IOException cancel(@Nullable IOException previous) {
+        try {
+          cancelUnstarted();
+          return previous;
+        } catch (RuntimeException failure) {
+          return appendCloseFailure(previous, "Could not cancel queued request", failure);
+        }
+      }
+
+      /** Claims the queued exchange and completes both owners before releasing the task. */
       @SuppressWarnings(
           "java:S1181") // Finish both owners before propagating fatal cancellation failures.
-      private void cancel() {
+      private void cancelUnstarted() {
         if (!claim(false)) {
           return;
         }
