@@ -1164,7 +1164,38 @@ public sealed class Response implements AutoCloseable {
       throw new IOException("Only default-filesystem paths are supported");
     }
 
-    return resource(ResourceFactory.root().newResource(resource), contentType);
+    // Jetty probes nonzero offsets before its path copier owns cleanup. Keep that probe
+    // independent of the connector pool, which may reject an acquisition.
+    final var buffers =
+        nativeRequest().getHeaders().contains(HttpHeader.RANGE) ? null : pathBuffers();
+    return resource(ResourceFactory.root().newResource(resource), contentType, buffers);
+  }
+
+  /**
+   * Preserves the first write boundary if a file is truncated after selection. Jetty fills the path
+   * copier's entire backing buffer before writing, even if a pool rounds the size up.
+   *
+   * @return transfer buffers with the original path copier capacity
+   */
+  private ByteBufferPool.Sized pathBuffers() {
+    final var pool = nativeRequest().getComponents().getByteBufferPool();
+    return new ByteBufferPool.Sized(pool, true, ByteBufferPool.SIZED_NON_POOLING.getSize()) {
+      /**
+       * Borrows a buffer if its capacity matches the path copier's original write size.
+       *
+       * @return an exact-size pooled buffer or Jetty's unpooled fallback
+       */
+      @Override
+      public RetainableByteBuffer.Mutable acquire() {
+        final var buffer = super.acquire();
+        if (buffer.getByteBuffer().capacity() == getSize()) {
+          return buffer;
+        }
+
+        buffer.release();
+        return ByteBufferPool.SIZED_NON_POOLING.acquire();
+      }
+    };
   }
 
   /**
@@ -1196,11 +1227,27 @@ public sealed class Response implements AutoCloseable {
    * @throws IllegalArgumentException if a selected entity tag is invalid
    */
   Response resource(Resource resource, String contentType) throws IOException {
+    return resource(resource, contentType, null);
+  }
+
+  /**
+   * Stages metadata and selects the interval before Jetty opens the resource.
+   *
+   * @param resource selected file or classpath resource
+   * @param contentType response media type
+   * @param buffers transfer buffers, or null for Jetty's default resource policy
+   * @return this response
+   * @throws IOException if metadata is unavailable
+   * @throws IllegalArgumentException if the entity tag is invalid
+   */
+  private Response resource(
+      Resource resource, String contentType, ByteBufferPool.@Nullable Sized buffers)
+      throws IOException {
     Objects.requireNonNull(resource);
     requireFileSelection();
 
     fileSelected = true;
-    final var content = new ResourceHttpContent(resource, contentType);
+    final var content = new ResourceHttpContent(resource, contentType, buffers);
     final var length = content.getContentLengthValue();
     if (length < 0) {
       throw new IOException("File length is unavailable");
@@ -2229,7 +2276,7 @@ public sealed class Response implements AutoCloseable {
 
       try {
         channel.position(resourceOffset);
-        source = Content.Source.from(ByteBufferPool.SIZED_NON_POOLING, channel, 0, resourceLength);
+        source = Content.Source.from(channelBuffers(), channel, 0, resourceLength);
       } catch (IOException | RuntimeException failure) {
         closeResourceChannel();
         throw failure;
@@ -2248,6 +2295,16 @@ public sealed class Response implements AutoCloseable {
     }
 
     flushing.afterFlush();
+  }
+
+  /**
+   * Uses the request's pool with the direct buffer size used by Jetty's ResourceHandler.
+   *
+   * @return buffer policy for a file transfer
+   */
+  private ByteBufferPool.Sized channelBuffers() {
+    return new ByteBufferPool.Sized(
+        nativeRequest().getComponents().getByteBufferPool(), true, 32_768);
   }
 
   /** Closes an unsubmitted filesystem descriptor without masking response cleanup. */
