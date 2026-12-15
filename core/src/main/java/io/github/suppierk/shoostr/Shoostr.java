@@ -3180,7 +3180,15 @@ public final class Shoostr {
      */
     private void forgetTask(MatchedTask task) {
       var stripe = stripeFor(task);
-      runUnderLock(stripe.lock, () -> stripe.tasks.remove(task));
+
+      // A callback capturing the stripe and task can survive escape analysis here.
+      stripe.lock.lock();
+
+      try {
+        stripe.tasks.remove(task);
+      } finally {
+        stripe.lock.unlock();
+      }
     }
 
     /**
