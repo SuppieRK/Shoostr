@@ -233,6 +233,43 @@ class ExceptionHandlerTest {
         HttpResponse.BodyHandlers.ofString());
   }
 
+  @Test
+  void commitsHeadersBeforeTheFirstStreamByteAndAbortsIfTheProducerFails() throws Exception {
+    var headersReceived = new CountDownLatch(1);
+    var replacements = new AtomicInteger();
+    app.exception(Exception.class, (failure, request, response) -> replacements.incrementAndGet());
+    app.routes()
+        .get(
+            "/stream",
+            (request, response) -> {
+              response.startStream("text/plain");
+              if (!headersReceived.await(5, TimeUnit.SECONDS)) {
+                throw new IllegalStateException("Client did not receive headers");
+              }
+
+              throw new NotFoundException();
+            });
+
+    try (var test = TestServer.start(app)) {
+      try {
+        var result =
+            test.send(
+                request -> request.path("/stream").timeout(Duration.ofSeconds(3)),
+                HttpResponse.BodyHandlers.ofInputStream());
+
+        try (var input = result.body()) {
+          assertEquals(200, result.statusCode());
+          headersReceived.countDown();
+          assertThrows(IOException.class, () -> input.read());
+        }
+
+        assertEquals(0, replacements.get());
+      } finally {
+        headersReceived.countDown();
+      }
+    }
+  }
+
   @ParameterizedTest
   @ValueSource(booleans = {false, true})
   void abortsCommittedOutputWithoutRedispatch(boolean inErrorHandler) throws Exception {

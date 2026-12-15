@@ -54,6 +54,7 @@ import org.eclipse.jetty.server.Session;
 import org.eclipse.jetty.session.AbstractSessionManager;
 import org.eclipse.jetty.session.ManagedSession;
 import org.eclipse.jetty.util.Blocker;
+import org.eclipse.jetty.util.BufferUtil;
 import org.eclipse.jetty.util.Callback;
 import org.eclipse.jetty.util.resource.Resource;
 import org.eclipse.jetty.util.resource.ResourceFactory;
@@ -2956,12 +2957,17 @@ public sealed class Response implements AutoCloseable {
     }
 
     /**
-     * Resets this stream's heap view only after the preceding transport write succeeded.
+     * Uses Jetty's empty buffer for header-only and empty writes. Resets this stream's heap view
+     * only after the preceding transport write succeeded.
      *
      * @param length pending bytes to expose from the start of the backing array
      * @return the view positioned at zero and limited to the pending bytes
      */
     private ByteBuffer view(int length) {
+      if (length == 0) {
+        return BufferUtil.EMPTY_BUFFER;
+      }
+
       var current = view;
       if (current == null) {
         current = ByteBuffer.wrap(buffer);
