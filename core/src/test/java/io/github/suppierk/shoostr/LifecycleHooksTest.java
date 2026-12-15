@@ -993,6 +993,136 @@ class LifecycleHooksTest {
   }
 
   @Test
+  void rejectsHeadOnGetOnlyRoutesWithoutAdvertisingTheErrorLength() throws Exception {
+    var before = new CompletableFuture<String>();
+    var after = new CompletableFuture<String>();
+    app.beforeResponseFlush(
+        (request, response) -> before.complete(response.header("Content-Length")));
+    app.afterResponseFlush(
+        (request, response) -> after.complete(response.header("Content-Length")));
+    app.routes().get("/known", (request, response) -> response.text("hello"));
+
+    try (var test = TestServer.start(app)) {
+      var result = test.send(request -> request.path("/known").method("HEAD"));
+
+      assertEquals(405, result.statusCode());
+      assertEquals(List.of("GET"), result.headers().allValues("Allow"));
+      assertEquals(0, result.body().length);
+      assertTrue(result.headers().allValues("Content-Length").isEmpty());
+      assertNull(before.get(3, TimeUnit.SECONDS));
+      assertNull(after.get(3, TimeUnit.SECONDS));
+
+      var get = test.send(request -> request.path("/known"));
+      assertArrayEquals("hello".getBytes(StandardCharsets.UTF_8), get.body());
+    }
+  }
+
+  @Test
+  void omitsUnknownLengthForMetadataOnlyHeadAndKeepsExplicitEmptyRepresentations()
+      throws Exception {
+    app.routes()
+        .get("/metadata", (request, response) -> response.text("hello world"))
+        .head("/metadata", (request, response) -> response.setHeader("X-Route", "metadata"))
+        .get("/empty", (request, response) -> response.text(""))
+        .head("/empty", (request, response) -> response.text(""));
+
+    try (var test = TestServer.start(app)) {
+      var result = test.send(request -> request.path("/metadata").method("HEAD"));
+
+      assertEquals(200, result.statusCode());
+      assertEquals("metadata", result.headers().firstValue("X-Route").orElseThrow());
+      assertEquals(0, result.body().length);
+      assertTrue(result.headers().allValues("Content-Length").isEmpty());
+
+      var empty = test.send(request -> request.path("/empty").method("HEAD"));
+
+      assertEquals(200, empty.statusCode());
+      assertEquals(List.of("0"), empty.headers().allValues("Content-Length"));
+    }
+  }
+
+  @Test
+  void omitsCustomHeadRejectionFileLengthBeforeFlush(@TempDir Path directory) throws Exception {
+    var file = Files.writeString(directory.resolve("error.txt"), "custom error");
+    var before = new CompletableFuture<String>();
+    app.beforeResponseFlush(
+        (request, response) -> before.complete(response.header("Content-Length")));
+    app.status(405, (request, response) -> response.file(file, "text/plain"));
+    app.routes().get("/known", (request, response) -> response.text("hello"));
+
+    try (var test = TestServer.start(app)) {
+      var result = test.send(request -> request.path("/known").method("HEAD"));
+
+      assertEquals(405, result.statusCode());
+      assertEquals(List.of("GET"), result.headers().allValues("Allow"));
+      assertTrue(result.headers().allValues("Content-Length").isEmpty());
+      assertNull(before.get(3, TimeUnit.SECONDS));
+      assertEquals(0, result.body().length);
+
+      var post = test.send(request -> request.path("/known").method("POST"));
+
+      assertEquals(405, post.statusCode());
+      assertEquals(List.of("12"), post.headers().allValues("Content-Length"));
+      assertArrayEquals("custom error".getBytes(StandardCharsets.UTF_8), post.body());
+    }
+  }
+
+  @Test
+  void exposesKnownHeadLengthBeforeFlushingNotModified() throws Exception {
+    var before = new CompletableFuture<String>();
+    app.beforeResponseFlush(
+        (request, response) -> before.complete(response.header("Content-Length")));
+    app.routes()
+        .get("/conditional", (request, response) -> response.text("hello"))
+        .head("/conditional", (request, response) -> response.status(304).text("hello"));
+
+    try (var test = TestServer.start(app)) {
+      var result = test.send(request -> request.path("/conditional").method("HEAD"));
+
+      assertEquals(304, result.statusCode());
+      assertEquals(0, result.body().length);
+      assertEquals(List.of("5"), result.headers().allValues("Content-Length"));
+      assertEquals("5", before.get(3, TimeUnit.SECONDS));
+    }
+  }
+
+  @Test
+  void omitsHeadLengthWhenInputReplacesAnEmptyBodyAndClosesTheSourceUnread() throws Exception {
+    var bytes = "hello".getBytes(StandardCharsets.UTF_8);
+    var unreadAtClose = new LinkedBlockingQueue<Integer>();
+    Handler send =
+        (request, response) ->
+            response.text("").input(sourceReportingUnreadBytes(bytes, unreadAtClose), "text/plain");
+    app.routes().get("/input", send).head("/input", send);
+
+    try (var test = TestServer.start(app)) {
+      var get = test.send(request -> request.path("/input"));
+
+      assertEquals(200, get.statusCode());
+      assertArrayEquals(bytes, get.body());
+      assertEquals(0, unreadAtClose.poll(3, TimeUnit.SECONDS));
+
+      var head = test.send(request -> request.path("/input").method("HEAD"));
+
+      assertEquals(200, head.statusCode());
+      assertEquals(0, head.body().length);
+      assertEquals(5, unreadAtClose.poll(3, TimeUnit.SECONDS));
+      assertTrue(head.headers().allValues("Content-Length").isEmpty());
+    }
+  }
+
+  private static ByteArrayInputStream sourceReportingUnreadBytes(
+      byte[] bytes, LinkedBlockingQueue<Integer> unreadAtClose) {
+    return new ByteArrayInputStream(bytes) {
+      @Override
+      public void close() throws IOException {
+        unreadAtClose.add(available());
+        super.close();
+      }
+    };
+  }
+
+  @Test
   void customizesGeneratedMethodNotAllowedWhilePreservingAllowedMethods() throws Exception {
     app.status(
         405,

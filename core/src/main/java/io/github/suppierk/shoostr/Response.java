@@ -115,6 +115,7 @@ public sealed class Response implements AutoCloseable {
   private @Nullable Runnable afterFlush;
   private State state;
   private byte[] body;
+  private boolean bodySelected;
   private boolean sharedBody;
   // Finite bodies and pending stream batches are mutually exclusive.
   private RetainableByteBuffer.@Nullable Mutable snapshot;
@@ -132,7 +133,6 @@ public sealed class Response implements AutoCloseable {
   private boolean encodingUnacceptable;
   private boolean encodingRejected;
   private boolean fileSelected;
-  private long headContentLength;
   private @Nullable HttpContent resourceContent;
   private @Nullable SeekableByteChannel resourceChannel;
   private long resourceOffset;
@@ -168,7 +168,6 @@ public sealed class Response implements AutoCloseable {
     this.flushCallback = false;
     this.beforeFlushFailed = false;
     this.discardInputBeforeFlush = false;
-    this.headContentLength = -1;
     this.state = State.OPEN;
     this.body = EMPTY;
   }
@@ -1074,7 +1073,7 @@ public sealed class Response implements AutoCloseable {
       body = copied;
     }
 
-    headContentLength = -1;
+    bodySelected = true;
     return this;
   }
 
@@ -1109,6 +1108,7 @@ public sealed class Response implements AutoCloseable {
 
   /** Releases unsubmitted storage, including output abandoned by a native upgrade. */
   final void discardBody() {
+    bodySelected = false;
     sharedBody = false;
     body = EMPTY;
     if (snapshot != null) {
@@ -1153,7 +1153,8 @@ public sealed class Response implements AutoCloseable {
 
       if (head) {
         contentType(contentType);
-        headContentLength = -1;
+        // GET can replace an empty selection with a stream whose length is unknown.
+        bodySelected = bodyLength() != 0;
         return this;
       }
 
@@ -2074,7 +2075,6 @@ public sealed class Response implements AutoCloseable {
 
     if (fileSelected) {
       discardResource();
-      headContentLength = -1;
       delegate.getHeaders().remove(HttpHeaders.ETAG.value());
       delegate.getHeaders().remove(HttpHeaders.LAST_MODIFIED.value());
       delegate.getHeaders().remove(HttpHeaders.ACCEPT_RANGES.value());
@@ -2119,6 +2119,7 @@ public sealed class Response implements AutoCloseable {
     final var message = Objects.requireNonNull(REASONS.get(status));
     if (message.length <= options.getMaxResponseBytes()) {
       body = message;
+      bodySelected = true;
       sharedBody = true;
     }
 
@@ -2152,7 +2153,6 @@ public sealed class Response implements AutoCloseable {
     discardResource();
     requiredAllow = null;
     afterFlushFailure = null;
-    headContentLength = -1;
     status(status.value());
   }
 
@@ -2164,7 +2164,6 @@ public sealed class Response implements AutoCloseable {
     require(State.OPEN);
     discardBody();
     discardResource();
-    headContentLength = -1;
     delegate.getHeaders().remove(HttpHeaders.CONTENT_TYPE.value());
     delegate.getHeaders().remove(HttpHeaders.CONTENT_LENGTH.value());
     delegate.getHeaders().remove(HttpHeaders.CONTENT_RANGE.value());
@@ -2235,7 +2234,11 @@ public sealed class Response implements AutoCloseable {
       throw new IllegalStateException("Status does not allow a body");
     }
 
-    stageContentLength();
+    if (!head && permitsBody()) {
+      delegate.getHeaders().put(HttpHeader.CONTENT_LENGTH, bodyLength());
+    }
+
+    final var last = !head || stageHeadLength();
     notifyBeforeFlush(true, bodyLength());
     // End application access before handing the buffer to a potentially asynchronous write.
     state = State.CLOSED;
@@ -2245,11 +2248,11 @@ public sealed class Response implements AutoCloseable {
     }
 
     if (afterFlush == null) {
-      submitBody(completion);
+      submitBody(last, completion);
     } else {
       final var flushing = new FlushCompletion();
 
-      submitBody(flushing);
+      submitBody(last, flushing);
       flushing.afterFlush();
     }
   }
@@ -2257,9 +2260,10 @@ public sealed class Response implements AutoCloseable {
   /**
    * Transfers snapshot ownership to the transport until its write completes.
    *
+   * @param last whether this write completes the response
    * @param callback completion for this submission
    */
-  private void submitBody(Callback callback) {
+  private void submitBody(boolean last, Callback callback) {
     if (snapshot == null) {
       // Each write owns its cursor. Native wrappers must not receive writable shared bytes.
       final var bytes =
@@ -2268,11 +2272,11 @@ public sealed class Response implements AutoCloseable {
       sharedBody = false;
       body = EMPTY;
 
-      delegate.write(true, bytes, callback);
+      delegate.write(last, bytes, callback);
       return;
     }
 
-    submitSnapshot(true, callback);
+    submitSnapshot(last, callback);
   }
 
   /**
@@ -2317,6 +2321,7 @@ public sealed class Response implements AutoCloseable {
    * @throws IOException if the transport cannot complete the response
    */
   private void completeResource() throws IOException {
+    final var last = !head || stageHeadLength();
     notifyBeforeFlush(true, resourceLength);
     state = State.CLOSED;
     protectRequiredHeaders();
@@ -2328,7 +2333,7 @@ public sealed class Response implements AutoCloseable {
         Content.Sink.write(delegate, false, ByteBuffer.wrap(EMPTY));
       }
 
-      delegate.write(true, ByteBuffer.wrap(EMPTY), flushing);
+      delegate.write(last, ByteBuffer.wrap(EMPTY), flushing);
       flushing.afterFlush();
       return;
     }
@@ -2383,15 +2388,28 @@ public sealed class Response implements AutoCloseable {
     }
   }
 
-  /** Sets the finite representation length when the selected status permits one. */
-  private void stageContentLength() {
-    if (permitsBody() && !head) {
-      delegate.getHeaders().put(HttpHeader.CONTENT_LENGTH, bodyLength());
-    } else if (head && headContentLength >= 0) {
-      delegate.getHeaders().put(HttpHeader.CONTENT_LENGTH, headContentLength);
-    } else if (head && bodyLength() > 0) {
-      delegate.getHeaders().put(HttpHeader.CONTENT_LENGTH, bodyLength());
+  /**
+   * Stages known HEAD lengths before flush hooks. Jetty infers a length from a final first write,
+   * so let the channel finish after a nonfinal write when the GET length is unknown.
+   *
+   * @return whether the body submission can be final
+   */
+  private boolean stageHeadLength() {
+    if (requiredAllow != null && permitsBody()) {
+      // A custom file renderer can already have staged the length of the rejection.
+      delegate.getHeaders().remove(HttpHeader.CONTENT_LENGTH);
+    } else if (!fileSelected && bodySelected) {
+      if (bodyLength() > 0) {
+        delegate.getHeaders().put(HttpHeader.CONTENT_LENGTH, bodyLength());
+      }
+
+      return true;
     }
+
+    // Compression already commits the headers with a separate nonfinal write.
+    return !permitsBody()
+        || compressionHandler != null
+        || delegate.getHeaders().contains(HttpHeader.CONTENT_LENGTH);
   }
 
   /**
