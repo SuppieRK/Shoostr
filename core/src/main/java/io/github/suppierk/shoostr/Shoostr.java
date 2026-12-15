@@ -478,7 +478,7 @@ public final class Shoostr {
   private static void configureEncoding(
       Response response, org.eclipse.jetty.server.Request request) {
     final var values = request.getHeaders().getValuesList(HttpHeader.ACCEPT_ENCODING);
-    if (values.isEmpty()) {
+    if (!requiresEncodingChecks(values)) {
       return;
     }
 
@@ -513,6 +513,26 @@ public final class Shoostr {
     response.gzipExcludedByAccept(gzipSpecified && !gzipAccepted && wildcardAccepted);
     response.identityUnacceptable(!identityAllowed);
     response.encodingUnacceptable(!gzipAllowed && !identityAllowed);
+  }
+
+  /**
+   * Simple coding lists have implicit quality one and cannot set any rejection flags.
+   *
+   * @param values all Accept-Encoding field lines
+   * @return whether the quality parser must inspect the complete list
+   */
+  private static boolean requiresEncodingChecks(List<String> values) {
+    for (var index = 0; index < values.size(); index++) {
+      final var value = values.get(index);
+      // Jetty also checks misplaced quotes and whitespace around equals without a semicolon.
+      if (value.indexOf(HttpCharacters.SEMICOLON_SIGN) >= 0
+          || value.indexOf(HttpCharacters.DOUBLE_QUOTE) >= 0
+          || value.indexOf(HttpCharacters.EQUALS_SIGN) >= 0) {
+        return true;
+      }
+    }
+
+    return false;
   }
 
   /**
