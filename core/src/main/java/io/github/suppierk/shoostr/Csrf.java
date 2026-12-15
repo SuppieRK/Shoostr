@@ -21,6 +21,7 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicLongArray;
 import java.util.concurrent.locks.ReentrantLock;
 import org.eclipse.jetty.http.HttpField;
 import org.eclipse.jetty.server.Session;
@@ -191,20 +192,24 @@ public final class Csrf implements ApplicationExtension<Csrf>, RouteExtension<Cs
   public String token(Request request) {
     final var session = Objects.requireNonNull(request).getOrCreateSession();
 
+    final var published = SessionLock.publishedToken(session);
+    if (published != null) {
+      return published;
+    }
+
     final var sessionLock = SessionLock.acquire(session);
     Throwable primaryFailure = null;
 
     try {
-      final var current = session.getAttribute(ATTRIBUTE);
-      if (current instanceof Token(String sessionId, String value)
-          && session.getId().equals(sessionId)) {
-        return value;
+      final var current = currentToken(session);
+      if (current != null) {
+        return current;
       }
 
       final var bytes = new byte[32];
       random.nextBytes(bytes);
       final var value = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
-      session.setAttribute(ATTRIBUTE, new Token(session.getId(), value));
+      sessionLock.publish(new Token(session.getId(), value));
 
       return value;
     } catch (Exception failure) {
@@ -243,23 +248,51 @@ public final class Csrf implements ApplicationExtension<Csrf>, RouteExtension<Cs
       throw new ForbiddenException();
     }
 
+    final var published = SessionLock.publishedToken(session);
+    if (published != null) {
+      verifyToken(published, presented.getFirst());
+      return;
+    }
+
     final var sessionLock = SessionLock.acquire(session);
     Throwable primaryFailure = null;
 
     try {
-      final var stored = session.getAttribute(ATTRIBUTE);
-      if (!(stored instanceof Token(String sessionId, String value))
-          || !session.getId().equals(sessionId)
-          || !MessageDigest.isEqual(
-              value.getBytes(StandardCharsets.US_ASCII),
-              presented.getFirst().getBytes(StandardCharsets.US_ASCII))) {
-        throw new ForbiddenException();
-      }
+      verifyToken(currentToken(session), presented.getFirst());
     } catch (Exception failure) {
       primaryFailure = failure;
       throw failure;
     } finally {
       sessionLock.unlock(primaryFailure);
+    }
+  }
+
+  /**
+   * Returns the token only if the session still has its issuing identifier.
+   *
+   * @param session current session
+   * @return matching token, or null when absent or stale
+   */
+  private static @Nullable String currentToken(Session session) {
+    return session.getAttribute(ATTRIBUTE) instanceof Token(String id, String value)
+            && session.getId().equals(id)
+        ? value
+        : null;
+  }
+
+  /**
+   * Compares a single presented proof against the current session token.
+   *
+   * @param stored current token, or null when absent or stale
+   * @param presented proof from the request
+   * @throws ForbiddenException if the proof does not match
+   */
+  private static void verifyToken(@Nullable String stored, String presented) {
+    if (stored == null
+        || !MessageDigest.isEqual(
+            stored.getBytes(StandardCharsets.US_ASCII),
+            presented.getBytes(StandardCharsets.US_ASCII))) {
+      throw new ForbiddenException();
     }
   }
 
@@ -311,6 +344,11 @@ public final class Csrf implements ApplicationExtension<Csrf>, RouteExtension<Cs
         new IdentityHashMap<>();
     private static final ReentrantLock SESSION_LOCKS_GUARD = new ReentrantLock();
 
+    // A collision only forces a locked reread. The per-session locks remain independent.
+    private static final AtomicLongArray PUBLICATIONS_STARTED = new AtomicLongArray(256);
+    private static final AtomicLongArray PUBLICATIONS_COMPLETED =
+        new AtomicLongArray(PUBLICATIONS_STARTED.length());
+
     private final Session session;
     private final ReentrantLock lock;
     private int reservations;
@@ -324,6 +362,51 @@ public final class Csrf implements ApplicationExtension<Csrf>, RouteExtension<Cs
       this.session = Objects.requireNonNull(session);
       this.lock = new ReentrantLock();
       this.reservations = 0;
+    }
+
+    /**
+     * Reads an established token only when no publication in its slot overlapped the snapshot.
+     *
+     * @param session current session
+     * @return stable token, or null to retry under the session lock
+     */
+    private static @Nullable String publishedToken(Session session) {
+      final var slot = publicationSlot(session);
+      // Sample completions first. A start unmatched at that point or occurring during
+      // the read must invalidate the snapshot, even if its listener has since finished.
+      final var completed = PUBLICATIONS_COMPLETED.get(slot);
+      if (PUBLICATIONS_STARTED.get(slot) != completed) {
+        return null;
+      }
+
+      final var current = currentToken(session);
+      return PUBLICATIONS_STARTED.get(slot) == completed ? current : null;
+    }
+
+    /**
+     * Counts each publication through the end of its listeners, including nested callbacks.
+     *
+     * @param token token bound to the current session identifier
+     */
+    private void publish(Token token) {
+      final var slot = publicationSlot(session);
+      PUBLICATIONS_STARTED.incrementAndGet(slot);
+
+      try {
+        session.setAttribute(ATTRIBUTE, token);
+      } finally {
+        PUBLICATIONS_COMPLETED.incrementAndGet(slot);
+      }
+    }
+
+    /**
+     * Selects the same counter throughout a session's lifetime, including ID renewal.
+     *
+     * @param session exact session object
+     * @return index in the power-of-two counter arrays
+     */
+    private static int publicationSlot(Session session) {
+      return System.identityHashCode(session) & (PUBLICATIONS_STARTED.length() - 1);
     }
 
     /**
