@@ -193,30 +193,38 @@ public sealed class Request {
       Callback completion,
       @Nullable Codec codec,
       @Nullable Consumer<@Nullable Throwable> observer) {
-    final Request request;
-    var created = false;
+    Request request = null;
 
     try {
       request =
           codec == null
               ? new Request(delegate, nativeResponse, options, completion, null)
               : new Typed(delegate, nativeResponse, options, completion, codec);
-      created = true;
-    } finally {
-      if (!created && observer != null) {
-        org.eclipse.jetty.server.Request.addCompletionListener(delegate, observer);
-      }
-    }
 
+      return request;
+    } finally {
+      registerCompletion(delegate, request, observer);
+    }
+  }
+
+  /**
+   * Registers terminal observation even when request construction failed.
+   *
+   * @param delegate native exchange
+   * @param request constructed request, or null on construction failure
+   * @param observer optional terminal observer
+   */
+  private static void registerCompletion(
+      org.eclipse.jetty.server.Request delegate,
+      @Nullable Request request,
+      @Nullable Consumer<@Nullable Throwable> observer) {
     // GracefulHandler tracks each registration separately. Keep cleanup ahead of observation.
-    if (request.multipartLock != null) {
+    if (request != null && request.multipartLock != null) {
       org.eclipse.jetty.server.Request.addCompletionListener(
           delegate, failure -> request.completeMultipart(failure, observer));
     } else if (observer != null) {
       org.eclipse.jetty.server.Request.addCompletionListener(delegate, observer);
     }
-
-    return request;
   }
 
   /**
