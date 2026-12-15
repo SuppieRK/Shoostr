@@ -91,6 +91,14 @@ public sealed class Response implements AutoCloseable {
   private static final HttpField JSON =
       new PreEncodedHttpField(HttpHeaders.CONTENT_TYPE.value(), "application/json");
 
+  // Ordinary fields preserve Jetty's charset inference and protocol-specific encoding.
+  private static final HttpField PLAIN = new HttpField(HttpHeader.CONTENT_TYPE, "text/plain");
+  private static final HttpField HTML = new HttpField(HttpHeader.CONTENT_TYPE, "text/html");
+  private static final HttpField BINARY =
+      new HttpField(HttpHeader.CONTENT_TYPE, "application/octet-stream");
+  private static final HttpField EVENT_STREAM =
+      new HttpField(HttpHeader.CONTENT_TYPE, EVENT_STREAM_CONTENT_TYPE);
+
   private final org.eclipse.jetty.server.Response delegate;
   private final Options options;
   private final Callback completion;
@@ -2370,7 +2378,7 @@ public sealed class Response implements AutoCloseable {
   }
 
   /**
-   * Validates the media type and reuses pre-encoded fields for common responses.
+   * Validates the media type and reuses fields for common responses.
    *
    * @param value media type to send
    */
@@ -2391,6 +2399,10 @@ public sealed class Response implements AutoCloseable {
       case TEXT_CONTENT_TYPE -> TEXT;
       case "text/plain;charset=utf-8" -> COMPACT_TEXT;
       case "application/json" -> JSON;
+      case "text/plain" -> PLAIN;
+      case "text/html" -> HTML;
+      case "application/octet-stream" -> BINARY;
+      case EVENT_STREAM_CONTENT_TYPE -> EVENT_STREAM;
       default -> new HttpField(HttpHeader.CONTENT_TYPE, value);
     };
   }
