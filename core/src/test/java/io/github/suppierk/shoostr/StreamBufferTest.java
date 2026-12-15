@@ -159,7 +159,7 @@ class StreamBufferTest {
   @ValueSource(booleans = {false, true})
   void abortsTheCommittedWriteOnTransportOrAfterFlushError(boolean afterFlush) throws Exception {
     pool.acquire(8192, true).release();
-    var failure = new AssertionError("committed write failed");
+    var failure = new LinkageError("committed write failed");
     var response = failingWrite(afterFlush, failure);
     var stream = response.startStream("application/octet-stream");
     if (afterFlush) {
@@ -171,12 +171,12 @@ class StreamBufferTest {
     }
 
     stream.write(new byte[6000]);
-    assertSame(failure, assertThrows(AssertionError.class, stream::flush));
+    assertSame(failure, assertThrows(LinkageError.class, stream::flush));
     assertEquals(0, leasedBytes());
     assertThrows(IllegalStateException.class, () -> stream.write(new byte[] {1}));
   }
 
-  private Response failingWrite(boolean afterFlush, AssertionError failure) {
+  private Response failingWrite(boolean afterFlush, LinkageError failure) {
     return response(
         8192,
         new ArrayList<>(),
