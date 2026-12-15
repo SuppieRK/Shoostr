@@ -185,6 +185,8 @@ public sealed class Request {
    * @throws NullPointerException if a required construction input is null
    * @throws org.eclipse.jetty.http.HttpException.RuntimeException if cookie validation fails
    */
+  @SuppressWarnings(
+      "java:S1181") // Keep terminal observation registered if construction fails fatally.
   static Request create(
       org.eclipse.jetty.server.Request delegate,
       org.eclipse.jetty.server.Response nativeResponse,
@@ -1063,8 +1065,9 @@ public sealed class Request {
       readBody(copy);
     }
 
-    if (body != null) {
-      return copy ? body.clone() : body;
+    final var cached = body;
+    if (cached != null) {
+      return copy ? cached.clone() : cached;
     }
 
     final var bytes = new byte[pagedBytes];
@@ -1094,6 +1097,7 @@ public sealed class Request {
    * @throws EOFException if the body ends before its declared length
    * @throws BadRequestException if the body exceeds its declared length
    */
+  @SuppressWarnings("java:S1181") // Return unpublished pages even on a fatal read failure.
   private void readBody(boolean copy) throws IOException {
     final var declaredLength = delegate.getLength();
     if (declaredLength > limit) {
@@ -1207,6 +1211,7 @@ public sealed class Request {
    * @param capacity requested bytes
    * @return array-backed page
    */
+  @SuppressWarnings("java:S1181") // Release the page if ownership transfer fails with an Error.
   private static ByteBuffer acquirePage(
       ByteBufferPool pool, List<RetainableByteBuffer> pages, int capacity) {
     final var page = pool.acquire(capacity, false);
@@ -1247,6 +1252,7 @@ public sealed class Request {
    * @param pages acquired storage
    * @param failure earlier failure, if any
    */
+  @SuppressWarnings("java:S1181") // Release every page before propagating a fatal failure.
   private static void releasePages(List<RetainableByteBuffer> pages, @Nullable Throwable failure) {
     var primary = failure;
     for (final var page : pages) {
@@ -1649,6 +1655,8 @@ public sealed class Request {
    * @param failure original stream failure, if any
    * @param observer optional terminal observer
    */
+  @SuppressWarnings(
+      "java:S1181") // Match Jetty's isolation of completion listeners on fatal cleanup failures.
   private void completeMultipart(
       @Nullable Throwable failure, @Nullable Consumer<@Nullable Throwable> observer) {
     try {

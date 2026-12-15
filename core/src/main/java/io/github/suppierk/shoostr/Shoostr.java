@@ -244,6 +244,17 @@ public final class Shoostr {
   }
 
   /**
+   * Preserves earlier ordinary shutdown failures when a phase fails fatally.
+   *
+   * @param fatal fatal phase failure
+   * @param failure earlier ordinary failures, if any
+   * @return the fatal failure with any ordinary failures suppressed
+   */
+  private static Error retainCloseFailure(Error fatal, @Nullable IOException failure) {
+    return failure == null ? fatal : (Error) mergeCloseFailure(fatal, failure);
+  }
+
+  /**
    * Keeps the first Error primary, or preserves the first ordinary failure.
    *
    * @param current earlier failure, or null
@@ -1570,7 +1581,8 @@ public final class Shoostr {
    * @return accumulated ordinary failure, or null
    * @throws Error if resource disposal fails fatally, with earlier ordinary failures suppressed
    */
-  @SuppressWarnings("java:S1181") // Preserve earlier ordinary failures when disposal throws Error.
+  // Isolate fatal cancellation so shutdown hook removal and extension cleanup still run.
+  @SuppressWarnings({"java:S1181", "java:S1141"})
   private @Nullable IOException closeResources(@Nullable IOException failure) {
     Error fatal = null;
 
@@ -1600,10 +1612,7 @@ public final class Shoostr {
       failure = signalExtensionsBeforeStop(failure);
 
     } catch (Error signallingFailure) {
-      fatal =
-          failure == null
-              ? signallingFailure
-              : (Error) mergeCloseFailure(signallingFailure, failure);
+      fatal = retainCloseFailure(signallingFailure, failure);
       failure = null;
     } finally {
       try {
@@ -1615,8 +1624,7 @@ public final class Shoostr {
 
         failure = appendCloseFailure(failure, "Could not stop HTTP server", stopFailure);
       } catch (Error stopFailure) {
-        final var stopCause =
-            failure == null ? stopFailure : (Error) mergeCloseFailure(stopFailure, failure);
+        final var stopCause = retainCloseFailure(stopFailure, failure);
         failure = null;
 
         fatal = (Error) mergeCloseFailure(fatal, stopCause);
@@ -1637,8 +1645,7 @@ public final class Shoostr {
           removeShutdownHook();
           failure = closeExtensions(failure);
         } catch (Error cleanupFailure) {
-          final var cleanupCause =
-              failure == null ? cleanupFailure : (Error) mergeCloseFailure(cleanupFailure, failure);
+          final var cleanupCause = retainCloseFailure(cleanupFailure, failure);
           failure = null;
 
           fatal = (Error) mergeCloseFailure(fatal, cleanupCause);
@@ -1647,7 +1654,7 @@ public final class Shoostr {
     }
 
     if (fatal != null) {
-      throw failure == null ? fatal : (Error) mergeCloseFailure(fatal, failure);
+      throw retainCloseFailure(fatal, failure);
     }
 
     return failure;
@@ -1701,7 +1708,7 @@ public final class Shoostr {
       }
       return failure;
     } catch (Error fatal) {
-      throw failure == null ? fatal : (Error) mergeCloseFailure(fatal, failure);
+      throw retainCloseFailure(fatal, failure);
     }
   }
 
@@ -1786,7 +1793,8 @@ public final class Shoostr {
    * @param failure earlier shutdown failure, or null
    * @return accumulated shutdown failure, or null
    */
-  @SuppressWarnings("java:S1181") // Retain ordinary failures before propagating Error.
+  // Isolate each cancellation while retaining earlier failures if the snapshot or iteration fails.
+  @SuppressWarnings({"java:S1181", "java:S1141"})
   private @Nullable IOException cancelPendingMatches(@Nullable IOException failure) {
     try {
       Error first = null;
@@ -1804,7 +1812,7 @@ public final class Shoostr {
 
       return failure;
     } catch (Error fatal) {
-      throw failure == null ? fatal : (Error) mergeCloseFailure(fatal, failure);
+      throw retainCloseFailure(fatal, failure);
     }
   }
 
@@ -1866,7 +1874,7 @@ public final class Shoostr {
       }
       return failure;
     } catch (Error fatal) {
-      throw failure == null ? fatal : (Error) mergeCloseFailure(fatal, failure);
+      throw retainCloseFailure(fatal, failure);
     } finally {
       extensions.clear();
     }
@@ -1990,13 +1998,13 @@ public final class Shoostr {
     private static final RequestObservation[] NO_SCOPES = new RequestObservation[0];
     private static final int APPLICATION = 1;
     private static final int TRANSPORT = 2;
-    private static final VarHandle ARRIVALS;
+    private static final VarHandle ARRIVALS_HANDLE;
     private static final VarHandle TRANSPORT_FAILURE;
 
     static {
       try {
         final var lookup = MethodHandles.lookup();
-        ARRIVALS = lookup.findVarHandle(Completion.class, "arrivals", int.class);
+        ARRIVALS_HANDLE = lookup.findVarHandle(Completion.class, "arrivals", int.class);
         TRANSPORT_FAILURE =
             lookup.findVarHandle(Completion.class, "transportFailure", Throwable.class);
       } catch (ReflectiveOperationException failure) {
@@ -2014,8 +2022,13 @@ public final class Shoostr {
     private boolean scopesClosed;
     private @Nullable String routePattern;
     private int status;
+
+    @SuppressWarnings("java:S3077") // Publish the failure reference without mutating its contents.
     private volatile @Nullable Throwable transportFailure;
+
     private @Nullable Throwable applicationFailure;
+
+    @SuppressWarnings("java:S1068") // ARRIVALS_HANDLE atomically sets and reads these bits.
     private int arrivals;
 
     /**
@@ -2180,7 +2193,7 @@ public final class Shoostr {
      * @param side application finalization or transport termination
      */
     private void arrive(int side) {
-      final var previous = (int) ARRIVALS.getAndBitwiseOr(this, side);
+      final var previous = (int) ARRIVALS_HANDLE.getAndBitwiseOr(this, side);
       if (previous == ((APPLICATION | TRANSPORT) ^ side)) {
         notifyObservers(
             new RequestOutcome(
@@ -2671,7 +2684,8 @@ public final class Shoostr {
      * @param applicationFailure initiating application failure, or null
      * @param terminalFailure transport abort cause, or null
      */
-    @SuppressWarnings("ReferenceEquality")
+    // Return request storage even on Error and avoid suppressing a failure onto itself.
+    @SuppressWarnings({"ReferenceEquality", "java:S1181"})
     private void finishRequest(
         Request request,
         Response response,
@@ -3213,11 +3227,11 @@ public final class Shoostr {
 
     /** One selected exchange; canceled queue tombstones retain no app or request references. */
     private static final class MatchedTask implements Runnable {
-      private static final VarHandle ADMISSION;
+      private static final VarHandle ADMISSION_HANDLE;
 
       static {
         try {
-          ADMISSION =
+          ADMISSION_HANDLE =
               MethodHandles.lookup().findVarHandle(MatchedTask.class, "admission", Thread.class);
         } catch (ReflectiveOperationException failure) {
           throw new ExceptionInInitializerError(failure);
@@ -3230,7 +3244,9 @@ public final class Shoostr {
       private @Nullable Response response;
       private @Nullable Callback callback;
       private @Nullable Completion observation;
+
       // Null once execution, submission recovery or shutdown has claimed the exchange.
+      @SuppressWarnings("java:S3077") // Only thread identity participates in the atomic claim.
       private volatile @Nullable Thread admission;
 
       /**
@@ -3317,6 +3333,8 @@ public final class Shoostr {
       }
 
       /** Cancels only unstarted work, never interrupting a borrowed executor's running worker. */
+      @SuppressWarnings(
+          "java:S1181") // Finish both owners before propagating fatal cancellation failures.
       private void cancel() {
         if (!claim(false)) {
           return;
@@ -3381,7 +3399,7 @@ public final class Shoostr {
               "Endpoint executor must not run on the submitting thread");
         }
 
-        return ADMISSION.compareAndSet(this, submitter, null);
+        return ADMISSION_HANDLE.compareAndSet(this, submitter, null);
       }
 
       /**

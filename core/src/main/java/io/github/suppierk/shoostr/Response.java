@@ -103,7 +103,8 @@ public sealed class Response implements AutoCloseable {
   private static final Map<HttpStatusCodes, byte[]> REASONS = reasons();
 
   private static final int HTTP_DATE_LENGTH = 29;
-  private static volatile Map.@Nullable Entry<String, Instant> lastResponseDate;
+  private static final AtomicReference<Map.@Nullable Entry<String, Instant>> LAST_RESPONSE_DATE =
+      new AtomicReference<>();
 
   private final org.eclipse.jetty.server.Response delegate;
   private final Options options;
@@ -1085,6 +1086,7 @@ public sealed class Response implements AutoCloseable {
    * @param capacity space for the entire pending write
    * @return the staged buffer owned by this response
    */
+  @SuppressWarnings("java:S1181") // Return the unpublished buffer even when copying throws Error.
   private RetainableByteBuffer.Mutable copySnapshot(byte[] value, int length, int capacity) {
     final var buffer = nativeRequest().getComponents().getByteBufferPool().acquire(capacity, true);
 
@@ -1516,7 +1518,7 @@ public sealed class Response implements AutoCloseable {
    */
   private Instant responseDate() {
     final var value = delegate.getHeaders().get(HttpHeaders.DATE.value());
-    final var cached = lastResponseDate;
+    final var cached = LAST_RESPONSE_DATE.get();
     if (cached != null && cached.getKey().equals(value)) {
       return cached.getValue();
     }
@@ -1528,7 +1530,7 @@ public sealed class Response implements AutoCloseable {
 
         // Jetty normally shares one date per second. Bound retention for custom headers.
         if (value.length() == HTTP_DATE_LENGTH) {
-          lastResponseDate = Map.entry(value, parsed);
+          LAST_RESPONSE_DATE.set(Map.entry(value, parsed));
         }
 
         return parsed;
@@ -2285,6 +2287,8 @@ public sealed class Response implements AutoCloseable {
    * @param last whether the write completes the response
    * @param callback downstream completion
    */
+  @SuppressWarnings(
+      "java:S1181") // Reclaim the buffer if submission throws Error before callback delivery.
   private void submitSnapshot(boolean last, Callback callback) {
     final var pending = Objects.requireNonNull(snapshot);
     final var bytes = pending.getByteBuffer();
@@ -2520,6 +2524,7 @@ public sealed class Response implements AutoCloseable {
    * @param length number of bytes to send from the start of the buffer
    * @throws IOException if the transport cannot complete the write
    */
+  @SuppressWarnings("java:S1181") // A failed committed write must be terminal even on Error.
   private void write(boolean last, int length) throws IOException {
     final var activeStream = Objects.requireNonNull(stream);
     notifyBeforeFlush(last, length);
@@ -2872,11 +2877,11 @@ public sealed class Response implements AutoCloseable {
 
   /** Coordinates transport completion with the post-flush callback exactly once. */
   private final class FlushCompletion implements Callback {
-    private static final VarHandle PROGRESS;
+    private static final VarHandle PROGRESS_HANDLE;
 
     static {
       try {
-        PROGRESS =
+        PROGRESS_HANDLE =
             MethodHandles.lookup().findVarHandle(FlushCompletion.class, "progress", Object.class);
       } catch (ReflectiveOperationException failure) {
         throw new ExceptionInInitializerError(failure);
@@ -2884,7 +2889,9 @@ public sealed class Response implements AutoCloseable {
     }
 
     // While the hook runs, a Throwable represents the latest failed transport arrival.
+    @SuppressWarnings("java:S3077") // CAS compares marker or failure identity only.
     private volatile Object progress;
+
     private @Nullable Throwable afterFailure;
 
     /** Starts with both the write and the hook pending. */
@@ -2923,7 +2930,8 @@ public sealed class Response implements AutoCloseable {
         }
 
         final var ready = current == CompletionProgress.AFTER_FLUSH;
-        if (PROGRESS.compareAndSet(this, current, ready ? CompletionProgress.COMPLETED : result)) {
+        if (PROGRESS_HANDLE.compareAndSet(
+            this, current, ready ? CompletionProgress.COMPLETED : result)) {
           if (ready) {
             complete(result);
           }
@@ -2942,10 +2950,10 @@ public sealed class Response implements AutoCloseable {
         afterFlushFailure = failure;
       }
 
-      if (!PROGRESS.compareAndSet(
+      if (!PROGRESS_HANDLE.compareAndSet(
           this, CompletionProgress.PENDING, CompletionProgress.AFTER_FLUSH)) {
         // Only this invocation can publish AFTER_FLUSH, so the pending write is ours to claim.
-        complete(PROGRESS.getAndSet(this, CompletionProgress.COMPLETED));
+        complete(PROGRESS_HANDLE.getAndSet(this, CompletionProgress.COMPLETED));
       }
     }
 

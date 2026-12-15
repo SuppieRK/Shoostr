@@ -96,7 +96,7 @@ public record Cors(CorsPolicy policy)
             ? request.headers(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD.value())
             : List.<String>of();
     final var preflight = !requestedMethods.isEmpty();
-    if (preflight && requestedMethods.size() != 1) {
+    if (requestedMethods.size() > 1) {
       throw new BadRequestException();
     }
 

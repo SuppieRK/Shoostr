@@ -260,7 +260,7 @@ class ExceptionHandlerTest {
         try (var input = result.body()) {
           assertEquals(200, result.statusCode());
           headersReceived.countDown();
-          assertThrows(IOException.class, () -> input.read());
+          assertThrows(IOException.class, input::read);
         }
 
         assertEquals(0, replacements.get());

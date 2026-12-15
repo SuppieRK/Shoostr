@@ -54,7 +54,8 @@ class TypedEventStreamTest {
         bytes[9] = '\r';
         bytes[10] = '\n';
         bytes[11] = (byte) 0xff;
-        assertThrows(IllegalStateException.class, () -> events.get().sendObject("nested"));
+        var activeEvents = events.get();
+        assertThrows(IllegalStateException.class, () -> activeEvents.sendObject("nested"));
       }
     });
     app.afterResponseFlush((request, response) -> {

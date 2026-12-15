@@ -41,6 +41,7 @@ import org.jspecify.annotations.Nullable;
  * equality and hash codes; registration ownership is tracked by identity.
  */
 final class StaticFiles implements Closeable {
+  private static final String NO_CACHE = "no-cache";
   private static final String BINARY_CONTENT_TYPE = "application/octet-stream";
 
   private final String mount;
@@ -369,7 +370,7 @@ final class StaticFiles implements Closeable {
         final var content = files.lookup(version(relative, attributes), response.canLoadFile());
         if (content != null) {
           response
-              .setHeader(HttpHeaders.CACHE_CONTROL.value(), "no-cache")
+              .setHeader(HttpHeaders.CACHE_CONTROL.value(), NO_CACHE)
               .cachedFile(
                   content,
                   attributes.lastModifiedTime().toInstant(),
@@ -404,7 +405,7 @@ final class StaticFiles implements Closeable {
 
     try {
       response
-          .setHeader(HttpHeaders.CACHE_CONTROL.value(), "no-cache")
+          .setHeader(HttpHeaders.CACHE_CONTROL.value(), NO_CACHE)
           .resource(
               selected.channel(),
               selected.length(),
@@ -439,7 +440,7 @@ final class StaticFiles implements Closeable {
     }
 
     response
-        .setHeader(HttpHeaders.CACHE_CONTROL.value(), "no-cache")
+        .setHeader(HttpHeaders.CACHE_CONTROL.value(), NO_CACHE)
         .resource(resource, contentType(resource.getFileName()));
   }
 
