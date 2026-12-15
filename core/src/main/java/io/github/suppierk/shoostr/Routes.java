@@ -44,6 +44,11 @@ import org.jspecify.annotations.Nullable;
  * Options#setVirtualThreads(Boolean)} for virtual execution. Request observation context is
  * explicitly attached; arbitrary thread-local state and application-created child tasks are not
  * propagated.
+ *
+ * <p>WebSocket routes use Jetty's server context by default. Its context path is null, and ordinary
+ * HTTP handlers run without a WebSocket context scope. Enabling sessions or registering a native
+ * server, HTTP configuration or TLS callback retains a root context with path {@code /}. Route
+ * paths are the same in both cases.
  */
 public final class Routes {
   static final String EMPTY_PATH = "";

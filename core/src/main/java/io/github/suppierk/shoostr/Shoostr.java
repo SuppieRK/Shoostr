@@ -36,6 +36,7 @@ import org.eclipse.jetty.compression.server.CompressionConfig;
 import org.eclipse.jetty.compression.server.CompressionHandler;
 import org.eclipse.jetty.http.HttpCookie;
 import org.eclipse.jetty.http.HttpHeader;
+import org.eclipse.jetty.http.HttpURI;
 import org.eclipse.jetty.http.HttpVersion;
 import org.eclipse.jetty.http.QuotedQualityCSV;
 import org.eclipse.jetty.http2.server.HTTP2CServerConnectionFactory;
@@ -1236,6 +1237,11 @@ public final class Shoostr {
             ? null
             : new WebSocketRuntime(task -> VirtualThreads.execute(pool, task));
 
+    // Native callbacks can depend on the root context. Capture this before consuming them.
+    final var nativeConfiguration =
+        !serverConfigurations.isEmpty()
+            || !httpConfigurations.isEmpty()
+            || tlsConfiguration != null;
     final var http = configureHttp();
     connector = createConnector(Objects.requireNonNull(server), http);
     tlsConfiguration = null;
@@ -1259,6 +1265,7 @@ public final class Shoostr {
         graceful,
         applicationHandler,
         websocketRoutes,
+        nativeConfiguration,
         compressionHandler);
 
     configureNativeServer(
@@ -1352,6 +1359,7 @@ public final class Shoostr {
    * @param graceful root graceful-shutdown handler
    * @param applicationHandler request dispatcher
    * @param websocketRoutes compiled WebSocket routes, or null
+   * @param nativeConfiguration whether the application registered native transport callbacks
    * @param compressionHandler native compression wrapper, or null
    */
   private void installHandlers(
@@ -1359,20 +1367,18 @@ public final class Shoostr {
       GracefulHandler graceful,
       org.eclipse.jetty.server.Handler applicationHandler,
       @Nullable RadixRoutes websocketRoutes,
+      boolean nativeConfiguration,
       @Nullable CompressionHandler compressionHandler) {
     ContextHandler context = null;
-    if (sessionConfiguration != null || websocketRoutes != null) {
+    if (sessionConfiguration != null || (websocketRoutes != null && nativeConfiguration)) {
       context = new ContextHandler(HttpCharacters.PATH_SEPARATOR_STRING);
-    }
-
-    if (context != null) {
       context.setHandler(applicationHandler);
     }
 
     graceful.setHandler(Objects.requireNonNullElse(context, applicationHandler));
 
     if (websocketRoutes != null) {
-      ServerWebSocketContainer.ensure(server, Objects.requireNonNull(context))
+      ServerWebSocketContainer.ensure(server, context)
           .setMaxOutgoingFrames(DEFAULT_WEBSOCKET_MAX_OUTGOING_FRAMES);
     }
 
@@ -2295,17 +2301,27 @@ public final class Shoostr {
      * @param rawRequest transport-owned input
      * @param rawResponse transport-owned output
      * @param callback completion notification, also used by asynchronous finite writes
-     * @return true because this handler owns every request, including 404 and 405 responses
+     * @return false for pathless requests previously declined by the WebSocket context, true for a
+     *     redirect or a request dispatched to the application
      */
     @Override
-    @SuppressWarnings({
-      "java:S1181",
-      "java:S3516"
-    }) // Jetty owns every exchange and must finalize every throwable.
+    @SuppressWarnings("java:S1181") // Every accepted exchange must finalize every throwable.
     public boolean handle(
         org.eclipse.jetty.server.Request rawRequest,
         org.eclipse.jetty.server.Response rawResponse,
         Callback callback) {
+      if (websocketRoutes != null) {
+        final var path = rawRequest.getHttpURI().getCanonicalPath();
+        if (path == null) {
+          return false;
+        }
+
+        if (path.isEmpty() && rawRequest.getContext().getContextPath() == null) {
+          redirectEmptyPath(rawRequest.getHttpURI(), rawResponse, callback);
+          return true;
+        }
+      }
+
       final var preflight = isCorsPreflight(rawRequest);
       final var targetMethod =
           preflight
@@ -2333,6 +2349,30 @@ public final class Shoostr {
       }
 
       return dispatch(rawRequest, rawResponse, callback, selection);
+    }
+
+    /**
+     * Preserves Jetty's root context redirect before dispatch. The general redirect helper would
+     * rewrite the location.
+     *
+     * @param uri request target with an empty canonical path
+     * @param response transport-owned output
+     * @param callback completion notification
+     */
+    private static void redirectEmptyPath(
+        HttpURI uri, org.eclipse.jetty.server.Response response, Callback callback) {
+      var location = "//";
+      if (uri.getParam() != null) {
+        location += ";" + uri.getParam();
+      }
+
+      if (uri.getQuery() != null) {
+        location += "?" + uri.getQuery();
+      }
+
+      response.setStatus(HttpStatusCodes.MOVED_PERMANENTLY.value());
+      response.getHeaders().add(HttpHeader.LOCATION, location);
+      callback.succeeded();
     }
 
     /**
