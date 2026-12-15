@@ -15,6 +15,7 @@ import java.io.IOException;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.VarHandle;
 import java.net.InetAddress;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -72,6 +73,12 @@ import org.jspecify.annotations.Nullable;
 public final class Shoostr {
   private static final int DEFAULT_WEBSOCKET_MAX_OUTGOING_FRAMES = 32;
   private static final String WEBSOCKET_PROTOCOL = "websocket";
+
+  private static final byte[] NOT_FOUND = "Not found".getBytes(StandardCharsets.UTF_8);
+  private static final byte[] METHOD_NOT_ALLOWED =
+      "Method not allowed".getBytes(StandardCharsets.UTF_8);
+  private static final byte[] UPGRADE_REQUIRED =
+      "Upgrade required".getBytes(StandardCharsets.UTF_8);
 
   private final ReentrantLock lock;
   private final Options options;
@@ -541,7 +548,7 @@ public final class Shoostr {
    *
    * @param handlers immutable status callbacks
    * @param status generated status code
-   * @param fallback built-in response text
+   * @param fallback shared UTF-8 bytes for the built-in response
    * @param request live request
    * @param response live uncommitted response
    * @throws Exception if the configured callback fails
@@ -549,7 +556,7 @@ public final class Shoostr {
   private static void generated(
       Map<Integer, Handler> handlers,
       int status,
-      String fallback,
+      byte[] fallback,
       Request request,
       Response response)
       throws Exception {
@@ -561,7 +568,7 @@ public final class Shoostr {
     }
 
     if (handler == null) {
-      response.status(status).text(fallback);
+      response.status(status).generated(fallback);
       return;
     }
 
@@ -2868,7 +2875,7 @@ public final class Shoostr {
       final var methods = dispatch.router().allowedMethods(request.path());
       if (methods.isEmpty()) {
         generated(
-            dispatch.statuses(), HttpStatusCodes.NOT_FOUND.value(), "Not found", request, response);
+            dispatch.statuses(), HttpStatusCodes.NOT_FOUND.value(), NOT_FOUND, request, response);
         return;
       }
 
@@ -2876,7 +2883,7 @@ public final class Shoostr {
       generated(
           dispatch.statuses(),
           HttpStatusCodes.METHOD_NOT_ALLOWED.value(),
-          "Method not allowed",
+          METHOD_NOT_ALLOWED,
           request,
           response);
     }
@@ -2977,7 +2984,7 @@ public final class Shoostr {
       generated(
           dispatch.statuses(),
           HttpStatusCodes.UPGRADE_REQUIRED.value(),
-          "Upgrade required",
+          UPGRADE_REQUIRED,
           request,
           response);
 
@@ -3040,7 +3047,7 @@ public final class Shoostr {
             generated(
                 dispatch.statuses(),
                 HttpStatusCodes.NOT_FOUND.value(),
-                "Not found",
+                NOT_FOUND,
                 request,
                 response);
 

@@ -26,6 +26,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -99,6 +100,11 @@ public sealed class Response implements AutoCloseable {
   private static final HttpField EVENT_STREAM =
       new HttpField(HttpHeader.CONTENT_TYPE, EVENT_STREAM_CONTENT_TYPE);
 
+  private static final Map<HttpStatusCodes, byte[]> REASONS = reasons();
+
+  private static final int HTTP_DATE_LENGTH = 29;
+  private static volatile Map.@Nullable Entry<String, Instant> lastResponseDate;
+
   private final org.eclipse.jetty.server.Response delegate;
   private final Options options;
   private final Callback completion;
@@ -109,6 +115,7 @@ public sealed class Response implements AutoCloseable {
   private @Nullable Runnable afterFlush;
   private State state;
   private byte[] body;
+  private boolean sharedBody;
   // Finite bodies and pending stream batches are mutually exclusive.
   private RetainableByteBuffer.@Nullable Mutable snapshot;
   private @Nullable Stream stream;
@@ -164,6 +171,20 @@ public sealed class Response implements AutoCloseable {
     this.headContentLength = -1;
     this.state = State.OPEN;
     this.body = EMPTY;
+  }
+
+  /**
+   * Encodes the fixed reason phrases once for built-in error handling.
+   *
+   * @return UTF-8 bytes by status, shared only through read-only buffers
+   */
+  private static Map<HttpStatusCodes, byte[]> reasons() {
+    final var reasons = new EnumMap<HttpStatusCodes, byte[]>(HttpStatusCodes.class);
+    for (final var status : HttpStatusCodes.values()) {
+      reasons.put(status, status.reasonPhrase().getBytes(StandardCharsets.UTF_8));
+    }
+
+    return reasons;
   }
 
   /**
@@ -880,6 +901,16 @@ public sealed class Response implements AutoCloseable {
   }
 
   /**
+   * Stages built-in text with the same checks as application text.
+   *
+   * @param value shared UTF-8 bytes owned by the framework
+   */
+  final void generated(byte[] value) {
+    stageBody(TEXT_CONTENT_TYPE, value, true);
+    sharedBody = true;
+  }
+
+  /**
    * Stages a UTF-8 plain-text response until the handler returns.
    *
    * @param value response text
@@ -1078,6 +1109,7 @@ public sealed class Response implements AutoCloseable {
 
   /** Releases unsubmitted storage, including output abandoned by a native upgrade. */
   final void discardBody() {
+    sharedBody = false;
     body = EMPTY;
     if (snapshot != null) {
       final var discarded = snapshot;
@@ -1483,9 +1515,23 @@ public sealed class Response implements AutoCloseable {
    */
   private Instant responseDate() {
     final var value = delegate.getHeaders().get(HttpHeaders.DATE.value());
-    final var epoch = value == null ? -1 : HttpDateTime.parseToEpoch(value);
-    if (epoch >= 0) {
-      return Instant.ofEpochMilli(epoch);
+    final var cached = lastResponseDate;
+    if (cached != null && cached.getKey().equals(value)) {
+      return cached.getValue();
+    }
+
+    if (value != null) {
+      final var epoch = HttpDateTime.parseToEpoch(value);
+      if (epoch >= 0) {
+        final var parsed = Instant.ofEpochMilli(epoch);
+
+        // Jetty normally shares one date per second. Bound retention for custom headers.
+        if (value.length() == HTTP_DATE_LENGTH) {
+          lastResponseDate = Map.entry(value, parsed);
+        }
+
+        return parsed;
+      }
     }
 
     final var date = Instant.now();
@@ -2070,8 +2116,12 @@ public sealed class Response implements AutoCloseable {
   void error(HttpStatusCodes status) throws IOException {
     reset(status);
     delegate.getHeaders().put(TEXT);
-    final var message = status.reasonPhrase().getBytes(StandardCharsets.UTF_8);
-    body = message.length <= options.getMaxResponseBytes() ? message : EMPTY;
+    final var message = Objects.requireNonNull(REASONS.get(status));
+    if (message.length <= options.getMaxResponseBytes()) {
+      body = message;
+      sharedBody = true;
+    }
+
     complete();
   }
 
@@ -2211,7 +2261,11 @@ public sealed class Response implements AutoCloseable {
    */
   private void submitBody(Callback callback) {
     if (snapshot == null) {
-      final var bytes = ByteBuffer.wrap(body);
+      // Each write owns its cursor. Native wrappers must not receive writable shared bytes.
+      final var bytes =
+          sharedBody ? ByteBuffer.wrap(body).asReadOnlyBuffer() : ByteBuffer.wrap(body);
+
+      sharedBody = false;
       body = EMPTY;
 
       delegate.write(true, bytes, callback);
