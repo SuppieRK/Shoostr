@@ -16,6 +16,7 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
@@ -51,7 +52,7 @@ class RequestObservationTest {
   void keepsTheObservationOpenAfterInvocationUntilTheSlowTransportTerminates(
       boolean local, boolean virtualApplication) throws Exception {
     var scopeClosed = new CountDownLatch(1);
-    var terminal = new CompletableFuture<RequestOutcome>();
+    var terminal = new LinkedBlockingQueue<RequestOutcome>();
 
     var configuredOptions = new Options();
     configuredOptions.setMaxRequestBytes(1024);
@@ -96,15 +97,18 @@ class RequestObservationTest {
         socket.getOutputStream().flush();
 
         assertTrue(scopeClosed.await(5, TimeUnit.SECONDS));
-        assertFalse(terminal.isDone());
+        assertTrue(terminal.isEmpty());
 
         socket.setSoLinger(true, 0);
         socket.close();
-        var outcome = terminal.get(5, TimeUnit.SECONDS);
+        var outcome = terminal.poll(5, TimeUnit.SECONDS);
+        assertNotNull(outcome);
 
         assertNotNull(outcome.transportFailure());
       }
     }
+
+    assertTrue(terminal.isEmpty());
   }
 
   private Shoostr createAppForKeepsTheObservationOpenAfterInvocationUntilTheSlowTransportTerminates(
@@ -120,7 +124,7 @@ class RequestObservationTest {
 
   private Function<Request, RequestObservation>
       createFactoryForKeepsTheObservationOpenAfterInvocationUntilTheSlowTransportTerminates(
-          CountDownLatch scopeClosed, CompletableFuture<RequestOutcome> terminal) {
+          CountDownLatch scopeClosed, LinkedBlockingQueue<RequestOutcome> terminal) {
     return ignored ->
         new RequestObservation() {
           @Override
@@ -130,7 +134,7 @@ class RequestObservationTest {
 
           @Override
           public void complete(RequestOutcome outcome) {
-            terminal.complete(outcome);
+            terminal.add(outcome);
           }
         };
   }

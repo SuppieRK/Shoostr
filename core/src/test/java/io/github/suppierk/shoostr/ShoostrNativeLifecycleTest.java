@@ -7,11 +7,15 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.suppierk.shoostr.testing.TestServer;
 import java.io.Closeable;
 import java.io.IOException;
+import java.net.http.HttpResponse;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.eclipse.jetty.server.Handler;
+import org.eclipse.jetty.server.Request;
 import org.eclipse.jetty.server.Server;
 import org.eclipse.jetty.server.ServerConnector;
 import org.eclipse.jetty.server.handler.ContextHandler;
@@ -27,6 +31,53 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class ShoostrNativeLifecycleTest {
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void directRoutingLeavesNativeRequestAttributesUnchanged(boolean seeded) throws Exception {
+    var nativeRequest = new AtomicReference<Request>();
+    var names = new AtomicReference<Set<String>>();
+    var observed = new AtomicReference<Object>();
+    var marker = new Object();
+    var app = new Shoostr();
+
+    try (Closeable cleanup = app::close) {
+      app.modifyHttpConfiguration(http ->
+          http.addCustomizer((input, headers) -> {
+            if (seeded) {
+              input.setAttribute("trace", marker);
+            }
+
+            nativeRequest.set(input);
+            return input;
+          }));
+
+      app.onRequestHeaders((request, response) -> {
+        assertTrue(request.routePattern().isEmpty());
+        var input = nativeRequest.getAndSet(null);
+        names.set(Set.copyOf(input.getAttributeNameSet()));
+        observed.set(input.getAttribute("trace"));
+      });
+      app.routes()
+          .get(
+              "/items/{id}",
+              (request, response) -> response.text(request.pathParam("id").orElseThrow()));
+
+      try (var test = TestServer.start(app)) {
+        var match =
+            test.send(request -> request.path("/items/42"), HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, match.statusCode());
+        assertEquals("42", match.body());
+        var expected = seeded ? Set.of("trace") : Set.<String>of();
+        assertEquals(expected, names.getAndSet(null));
+        assertSame(seeded ? marker : null, observed.getAndSet(null));
+
+        assertEquals(404, test.send(request -> request.path("/missing")).statusCode());
+        assertEquals(expected, names.get());
+        assertSame(seeded ? marker : null, observed.get());
+      }
+    }
+  }
+
   @Test
   void sessionCustomizationCannotReplaceTheOwnedApplicationChild() throws Exception {
     var application = new AtomicReference<Handler.Wrapper>();

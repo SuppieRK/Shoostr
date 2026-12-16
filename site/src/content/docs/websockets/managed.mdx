@@ -69,7 +69,9 @@ Application shutdown cancels queued managed work and interrupts active callbacks
 keeps its original owner. Callbacks that ignore interruption can outlive application closure, so signal waiting
 work before disposing of its resources. See [application shutdown](../../lifecycle/shutdown/).
 
-For native demand, subprotocol selection, or message limits, use a [native WebSocket listener](../native/).
+Shoostr submits each managed message callback to the application’s executor. Use managed callbacks when
+your handler can block or needs to wait for a write to finish. For short, nonblocking replies, a
+[native WebSocket listener](../native/) can send asynchronously and avoid that extra submission.
 
 <Code code={application} lang="java" title="ManagedWebSocketExample.java" />
 

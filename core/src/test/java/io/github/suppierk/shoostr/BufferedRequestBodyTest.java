@@ -19,8 +19,11 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.eclipse.jetty.http.HttpFields;
+import org.eclipse.jetty.io.ByteBufferPool;
 import org.eclipse.jetty.io.Content;
 import org.eclipse.jetty.io.Content.Chunk;
+import org.eclipse.jetty.io.RetainableByteBuffer;
+import org.eclipse.jetty.server.Components;
 import org.eclipse.jetty.server.Response;
 import org.eclipse.jetty.util.Callback;
 import org.junit.jupiter.api.Test;
@@ -51,9 +54,18 @@ class BufferedRequestBodyTest {
 
   private static Request request(
       long declaredLength, int limit, boolean complete, Content.Chunk... input) {
+    return request(ByteBufferPool.NON_POOLING, declaredLength, limit, complete, input);
+  }
+
+  private static Request request(
+      ByteBufferPool pool,
+      long declaredLength,
+      int limit,
+      boolean complete,
+      Content.Chunk... input) {
     var chunks = new ArrayDeque<>(List.of(input));
     var failure = new AtomicReference<>(Content.Chunk.EMPTY);
-    final var delegate = nativeRequest(declaredLength, failure, chunks, complete);
+    final var delegate = nativeRequest(declaredLength, failure, chunks, complete, components(pool));
     final var sink = createSinkForRequest();
 
     var defaults = new Options();
@@ -67,17 +79,33 @@ class BufferedRequestBodyTest {
     return Request.create(delegate, sink, options, Callback.NOOP);
   }
 
+  private static Components components(ByteBufferPool pool) {
+    return (Components)
+        Proxy.newProxyInstance(
+            BufferedRequestBodyTest.class.getClassLoader(),
+            new Class<?>[] {Components.class},
+            (ignored, method, arguments) -> {
+              if ("getByteBufferPool".equals(method.getName())) {
+                return pool;
+              }
+
+              throw new UnsupportedOperationException(method.getName());
+            });
+  }
+
   private static org.eclipse.jetty.server.Request nativeRequest(
       long declaredLength,
       AtomicReference<Chunk> failure,
       ArrayDeque<Chunk> chunks,
-      boolean complete) {
+      boolean complete,
+      Components components) {
     return (org.eclipse.jetty.server.Request)
         Proxy.newProxyInstance(
             BufferedRequestBodyTest.class.getClassLoader(),
             new Class<?>[] {org.eclipse.jetty.server.Request.class},
             (ignored, method, arguments) ->
                 switch (method.getName()) {
+                  case "getComponents" -> components;
                   case "getHeaders" -> HttpFields.EMPTY;
                   case "getMethod" -> "GET";
                   case "getLength" -> declaredLength;
@@ -136,6 +164,10 @@ class BufferedRequestBodyTest {
     "0,false",
     "1024,true",
     "1024,false",
+    "4095,true",
+    "4096,true",
+    "4097,true",
+    "16385,true",
     "16384,true",
     "16384,false",
     "1048576,true",
@@ -146,7 +178,176 @@ class BufferedRequestBodyTest {
     Arrays.fill(expected, (byte) 0x5A);
     var request = request(known ? size : -1, 1_048_576, fragments(expected));
 
-    assertArrayEquals(expected, request.bodyBytes());
+    try {
+      assertArrayEquals(expected, request.bodyBytes());
+    } finally {
+      request.finish();
+    }
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {true, false})
+  void readsOnlyWrittenBytesFromRoundedSlicesOrNonArrayBuffers(boolean direct) throws Exception {
+    var payload = new byte[32769];
+    Arrays.fill(payload, (byte) 'x');
+    payload[16384] = 'y';
+    payload[32768] = 'z';
+    var releases = new AtomicInteger();
+    var pool = slicedPool(direct, releases);
+    var request = request(pool, -1, 65536, true, fragments(payload));
+
+    try {
+      var first = request.bodyBytes();
+      assertArrayEquals(payload, first);
+      first[0] = 0;
+      assertEquals("x".repeat(16384) + "y" + "x".repeat(16383) + "z", request.bodyText());
+      assertEquals(3, releases.get());
+      assertArrayEquals(payload, request.bodyBytes());
+    } finally {
+      request.finish();
+    }
+
+    assertEquals(3, releases.get());
+  }
+
+  private static ByteBufferPool slicedPool(boolean direct, AtomicInteger releases) {
+    return new ByteBufferPool.Wrapper(ByteBufferPool.NON_POOLING) {
+      @Override
+      public RetainableByteBuffer.Mutable acquire(int size, boolean ignored) {
+        var bytes = direct ? ByteBuffer.allocateDirect(size + 32) : ByteBuffer.allocate(size + 32);
+        var page = bytes.slice(8, size + 16).limit(0);
+        return RetainableByteBuffer.wrap(page, releases::incrementAndGet);
+      }
+    };
+  }
+
+  @Test
+  void rejectsOverflowBeforeLargeDeclarationMismatchAndReturnsEveryPage() {
+    var releases = new AtomicInteger();
+    var pool = slicedPool(false, releases);
+    var chunk = Content.Chunk.from(ByteBuffer.wrap(new byte[16387]), false);
+    var request = request(pool, 16385, 16386, false, chunk);
+
+    assertThrows(ContentTooLargeException.class, request::bodyBytes);
+    assertThrows(ContentTooLargeException.class, request::bodyText);
+    assertEquals(2, releases.get());
+  }
+
+  @Test
+  void keepsReadFailurePrimaryWhenReturningMultiplePagesFails() {
+    var releases = new AtomicInteger();
+    var chunk = Content.Chunk.from(ByteBuffer.allocate(20000), false);
+    var failure = new IOException("truncated");
+    var request =
+        request(rejectingPool(releases), -1, 65536, true, chunk, Content.Chunk.from(failure, true));
+
+    var thrown = assertThrows(IOException.class, request::bodyBytes);
+    assertEquals("truncated", thrown.getMessage());
+    assertEquals(2, releases.get());
+    assertEquals(2, thrown.getSuppressed().length);
+  }
+
+  @Test
+  void retiresEveryPageOnceWhenThePoolRejectsTerminalRelease() throws Exception {
+    var releases = new AtomicInteger();
+    var payload = new byte[20000];
+    var request = request(rejectingPool(releases), -1, 65536, true, fragments(payload));
+    assertArrayEquals(payload, request.bodyBytes());
+
+    request.finish();
+    request.finish();
+
+    assertEquals(2, releases.get());
+    assertThrows(IllegalStateException.class, request::bodyBytes);
+  }
+
+  private static ByteBufferPool rejectingPool(AtomicInteger releases) {
+    return new ByteBufferPool.Wrapper(ByteBufferPool.NON_POOLING) {
+      @Override
+      public RetainableByteBuffer.Mutable acquire(int size, boolean ignored) {
+        return RetainableByteBuffer.wrap(
+            ByteBuffer.allocate(size).limit(0),
+            () -> {
+              releases.incrementAndGet();
+              throw new IllegalStateException("release");
+            });
+      }
+    };
+  }
+
+  @Test
+  void returnsEarlierPagesWhenTheNextAcquisitionFails() {
+    var releases = new AtomicInteger();
+    var failure = new IllegalStateException("pool exhausted");
+    var pool = failingPool(releases, failure);
+    var request = request(pool, -1, 65536, true, fragments(new byte[20000]));
+
+    assertSame(failure, assertThrows(IllegalStateException.class, request::bodyBytes));
+    assertEquals(1, releases.get());
+  }
+
+  private static ByteBufferPool failingPool(AtomicInteger releases, RuntimeException failure) {
+    return new ByteBufferPool.Wrapper(slicedPool(false, releases)) {
+      private int acquisitions;
+
+      @Override
+      public RetainableByteBuffer.Mutable acquire(int size, boolean direct) {
+        if (++acquisitions > 1) {
+          throw failure;
+        }
+
+        return super.acquire(size, direct);
+      }
+    };
+  }
+
+  @ParameterizedTest
+  @ValueSource(ints = {4095, 4096, 4097, 8191, 8192, 8193, 16384})
+  void validatesExactLengthAndTrailingFailureBeforePublishingBytes(int size) {
+    var missing = request(size, size, fragments(new byte[size - 1]));
+    assertThrows(EOFException.class, missing::bodyBytes);
+
+    var extra = request(size, size, fragments(new byte[size + 1]));
+    assertThrows(BadRequestException.class, extra::bodyBytes);
+
+    var failed = delayedFailure(size);
+    assertEquals("delayed", assertThrows(IOException.class, failed::bodyBytes).getMessage());
+  }
+
+  private static Request delayedFailure(int size) {
+    return request(
+        size,
+        size,
+        Content.Chunk.from(ByteBuffer.allocate(size), false),
+        Content.Chunk.from(new IOException("delayed"), true));
+  }
+
+  @ParameterizedTest
+  @ValueSource(ints = {4095, 4096, 4097, 8191, 8192, 8193, 16384, 16385})
+  void preservesTrustedTextAcrossCallerMutationInBothOrders(int size) throws Exception {
+    var data = new byte[size];
+    Arrays.fill(data, (byte) 'a');
+    var text = "a".repeat(size);
+    var request = request(size, size, fragments(data));
+
+    try {
+      assertEquals(text, request.bodyText());
+      request.bodyBytes()[0] = 0;
+      assertEquals(text, request.bodyText());
+      assertArrayEquals(data, request.bodyBytes());
+    } finally {
+      request.finish();
+    }
+
+    var bytesFirst = request(size, size, fragments(data));
+
+    try {
+      bytesFirst.bodyBytes()[0] = 0;
+      assertEquals(text, bytesFirst.bodyText());
+      assertArrayEquals(data, bytesFirst.bodyBytes());
+    } finally {
+      bytesFirst.finish();
+    }
   }
 
   @Test

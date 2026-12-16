@@ -5,13 +5,16 @@ import io.github.suppierk.shoostr.http.HttpHeaders;
 import io.github.suppierk.shoostr.http.HttpMethods;
 import io.github.suppierk.shoostr.http.exceptions.BadRequestException;
 import io.github.suppierk.shoostr.http.exceptions.ForbiddenException;
-import java.util.HashMap;
+import java.net.URI;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
+import org.eclipse.jetty.http.HttpField;
+import org.eclipse.jetty.http.HttpFields;
+import org.eclipse.jetty.http.HttpHeader;
+import org.eclipse.jetty.http.PreEncodedHttpField;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -24,10 +27,20 @@ import org.jspecify.annotations.Nullable;
  */
 public record Cors(CorsPolicy policy)
     implements ApplicationExtension<Cors.Configuration>, RouteExtension<Cors.Configuration> {
-  static final Map<String, String> OPTIONS_VARIATION = optionsVariation();
-
-  private static final Map<String, String> VARIATION =
-      Map.of(HttpHeaders.VARY.value(), HttpHeaders.ORIGIN.value());
+  private static final HttpField VARY_ORIGIN =
+      new PreEncodedHttpField(HttpHeader.VARY, HttpHeaders.ORIGIN.value());
+  private static final HttpFields VARIATION = HttpFields.from(VARY_ORIGIN);
+  private static final HttpField VARY_METHOD =
+      new PreEncodedHttpField(HttpHeader.VARY, HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD.value());
+  private static final HttpField VARY_HEADERS =
+      new PreEncodedHttpField(HttpHeader.VARY, HttpHeaders.ACCESS_CONTROL_REQUEST_HEADERS.value());
+  static final HttpFields OPTIONS_VARIATION =
+      HttpFields.from(VARY_ORIGIN, VARY_METHOD, VARY_HEADERS);
+  private static final HttpField WILDCARD_ORIGIN =
+      new PreEncodedHttpField(
+          HttpHeader.ACCESS_CONTROL_ALLOW_ORIGIN, HttpCharacters.ASTERISK_STRING);
+  private static final HttpField CREDENTIALS =
+      new PreEncodedHttpField(HttpHeader.ACCESS_CONTROL_ALLOW_CREDENTIALS, "true");
 
   /**
    * Creates immutable sharing behavior from validated permissions.
@@ -75,20 +88,26 @@ public record Cors(CorsPolicy policy)
       return false;
     }
 
-    final var origin = validatedOrigin(incomingOrigins);
+    final var source = validatedOrigin(incomingOrigins);
+    final var origin = incomingOrigins.getFirst();
 
-    final var requestedMethods = request.headers(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD.value());
-    final var preflight = options && !requestedMethods.isEmpty();
-    if (preflight && requestedMethods.size() != 1) {
+    final var requestedMethods =
+        options
+            ? request.headers(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD.value())
+            : List.<String>of();
+    final var preflight = !requestedMethods.isEmpty();
+    if (requestedMethods.size() > 1) {
       throw new BadRequestException();
     }
 
-    if (!preflight && Origins.sameOrigin(origin, request.effectiveUrl())) {
+    if (!preflight && Origins.sameOrigin(source, request.effectiveUrl())) {
       return false;
     }
 
     final var method = preflight ? requestedMethods.getFirst() : request.method();
     validateToken(method);
+    final var requested = preflight ? validateRequestedHeaders(request) : Set.<String>of();
+
     if (!policy.origins().contains(origin)
         && !policy.origins().contains(HttpCharacters.ASTERISK_STRING)) {
       throw new ForbiddenException();
@@ -99,45 +118,30 @@ public record Cors(CorsPolicy policy)
       throw new ForbiddenException();
     }
 
-    final var fields = new HashMap<>(variation);
-    fields.put(
-        HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN.value(),
+    final var fields = HttpFields.build(options ? 8 : 4);
+    fields.add(variation);
+    fields.add(
         policy.origins().contains(HttpCharacters.ASTERISK_STRING)
-            ? HttpCharacters.ASTERISK_STRING
-            : origin);
+            ? WILDCARD_ORIGIN
+            : new HttpField(HttpHeader.ACCESS_CONTROL_ALLOW_ORIGIN, origin));
     if (policy.credentials()) {
-      fields.put(HttpHeaders.ACCESS_CONTROL_ALLOW_CREDENTIALS.value(), "true");
+      fields.add(CREDENTIALS);
     }
 
-    populateResponseHeaders(policy, fields, request, method, preflight);
-    response.corsHeaders(Map.copyOf(fields));
+    populateResponseHeaders(policy, fields, requested, method, preflight);
+    response.corsHeaders(fields.asImmutable());
 
     return preflight;
-  }
-
-  /**
-   * Lists the request fields that affect a preflight response.
-   *
-   * @return immutable preflight variation
-   */
-  private static Map<String, String> optionsVariation() {
-    return Map.of(
-        HttpHeaders.VARY.value(),
-        String.join(
-            ", ",
-            HttpHeaders.ORIGIN.value(),
-            HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD.value(),
-            HttpHeaders.ACCESS_CONTROL_REQUEST_HEADERS.value()));
   }
 
   /**
    * Requires exactly one concrete, syntactically valid Origin field.
    *
    * @param incomingOrigins raw Origin fields
-   * @return validated serialized origin
+   * @return parsed source, or null for the opaque origin
    * @throws BadRequestException if Origin is missing, repeated or malformed
    */
-  private static String validatedOrigin(List<String> incomingOrigins) {
+  private static @Nullable URI validatedOrigin(List<String> incomingOrigins) {
     if (incomingOrigins.size() != 1
         || HttpCharacters.ASTERISK_STRING.equals(incomingOrigins.getFirst())) {
       throw new BadRequestException();
@@ -146,12 +150,10 @@ public record Cors(CorsPolicy policy)
     final var origin = incomingOrigins.getFirst();
 
     try {
-      Origins.validateOrigin(origin);
+      return Origins.validateOrigin(origin);
     } catch (IllegalArgumentException failure) {
       throw new BadRequestException(failure);
     }
-
-    return origin;
   }
 
   /**
@@ -159,50 +161,43 @@ public record Cors(CorsPolicy policy)
    *
    * @param policy private effective permissions
    * @param fields mutable response fields
-   * @param request incoming request
+   * @param requested validated requested header names
    * @param method validated requested method
    * @param preflight whether the request is a preflight
    */
   private static void populateResponseHeaders(
       CorsPolicy policy,
-      Map<String, String> fields,
-      Request request,
+      HttpFields.Mutable fields,
+      Set<String> requested,
       String method,
       boolean preflight) {
     if (preflight) {
-      final var requestedHeaders = requestedHeaders(policy, request);
-      fields.put(HttpHeaders.ACCESS_CONTROL_ALLOW_METHODS.value(), method);
-      if (!requestedHeaders.isEmpty()) {
-        fields.put(
-            HttpHeaders.ACCESS_CONTROL_ALLOW_HEADERS.value(), String.join(", ", requestedHeaders));
+      checkRequestedHeaders(policy, requested);
+      fields.add(HttpHeader.ACCESS_CONTROL_ALLOW_METHODS, method);
+      if (!requested.isEmpty()) {
+        fields.add(HttpHeader.ACCESS_CONTROL_ALLOW_HEADERS, String.join(", ", requested));
       }
 
-      fields.put(HttpHeaders.ACCESS_CONTROL_MAX_AGE.value(), Long.toString(policy.maxAgeSeconds()));
-    } else if (!policy.exposedHeaders().isEmpty()) {
-      fields.put(
-          HttpHeaders.ACCESS_CONTROL_EXPOSE_HEADERS.value(),
-          String.join(
-              ", ", policy.exposedHeaders().stream().map(HttpHeaders::value).sorted().toList()));
+      fields.add(HttpHeader.ACCESS_CONTROL_MAX_AGE, Long.toString(policy.maxAgeSeconds()));
+    } else if (!policy.exposedHeaderValue().isEmpty()) {
+      fields.add(HttpHeader.ACCESS_CONTROL_EXPOSE_HEADERS, policy.exposedHeaderValue());
     }
   }
 
   /**
-   * Combines requested-header list fields, validates tokens and applies explicit permissions.
+   * Checks the validated header names against the selected permissions.
    *
    * @param policy private effective permissions
-   * @param request invocation input
-   * @return unique lowercase header names in stable order
+   * @param names unique lowercase header names in stable order
    * @throws ForbiddenException if a requested header is not allowed
    */
-  private static Set<String> requestedHeaders(CorsPolicy policy, Request request) {
-    final var names = validateRequestedHeaders(request);
+  private static void checkRequestedHeaders(CorsPolicy policy, Set<String> names) {
     for (final var name : names) {
       if (!policy.allowedHeaders().contains(HttpHeaders.of(HttpCharacters.ASTERISK_STRING))
           && !policy.allowedHeaders().contains(HttpHeaders.of(name))) {
         throw new ForbiddenException();
       }
     }
-    return names;
   }
 
   /**

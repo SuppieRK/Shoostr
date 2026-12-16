@@ -12,10 +12,15 @@ import io.github.suppierk.shoostr.http.exceptions.ContentTooLargeException;
 import io.github.suppierk.shoostr.http.exceptions.ForbiddenException;
 import io.github.suppierk.shoostr.http.exceptions.HttpException;
 import java.io.IOException;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.VarHandle;
 import java.net.InetAddress;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
-import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -32,6 +37,7 @@ import org.eclipse.jetty.compression.server.CompressionConfig;
 import org.eclipse.jetty.compression.server.CompressionHandler;
 import org.eclipse.jetty.http.HttpCookie;
 import org.eclipse.jetty.http.HttpHeader;
+import org.eclipse.jetty.http.HttpURI;
 import org.eclipse.jetty.http.HttpVersion;
 import org.eclipse.jetty.http.QuotedQualityCSV;
 import org.eclipse.jetty.http2.server.HTTP2CServerConnectionFactory;
@@ -68,10 +74,15 @@ public final class Shoostr {
   private static final int DEFAULT_WEBSOCKET_MAX_OUTGOING_FRAMES = 32;
   private static final String WEBSOCKET_PROTOCOL = "websocket";
 
+  private static final byte[] NOT_FOUND = "Not found".getBytes(StandardCharsets.UTF_8);
+  private static final byte[] METHOD_NOT_ALLOWED =
+      "Method not allowed".getBytes(StandardCharsets.UTF_8);
+  private static final byte[] UPGRADE_REQUIRED =
+      "Upgrade required".getBytes(StandardCharsets.UTF_8);
+
   private final ReentrantLock lock;
-  private final ReentrantLock pendingMatchesLock;
   private final Options options;
-  private final Set<ApplicationHandler.MatchedTask> pendingMatches;
+  private final PendingTasks[] pendingMatches;
   private final Routes routes;
   private final List<Extension> extensions;
   private final Map<Class<? extends Exception>, ExceptionHandler<Exception>> exceptionHandlers;
@@ -89,7 +100,7 @@ public final class Shoostr {
   private final List<Runnable> beforeCloseCallbacks;
   private final List<Runnable> afterCloseCallbacks;
 
-  private boolean stoppingMatches;
+  private volatile boolean stoppingMatches;
   private @Nullable Codec codec;
   private boolean installing;
   private @Nullable TrustedProxy trustedProxy;
@@ -124,9 +135,9 @@ public final class Shoostr {
    */
   public Shoostr(Options options) {
     this.lock = new ReentrantLock();
-    this.pendingMatchesLock = new ReentrantLock();
     this.options = new Options(Objects.requireNonNull(options));
-    this.pendingMatches = new HashSet<>();
+    this.pendingMatches = new PendingTasks[8];
+    Arrays.setAll(pendingMatches, ignored -> new PendingTasks());
     this.routes = new Routes(this::ensureExtension);
     this.extensions = new ArrayList<>();
     this.exceptionHandlers = new HashMap<>();
@@ -203,14 +214,13 @@ public final class Shoostr {
    * @param failure earlier shutdown failure, or null
    * @return accumulated shutdown failure, or null
    */
-  private static @Nullable IOException cancelPendingMatch(
+  @SuppressWarnings("java:S1181") // Continue cancelling the other tasks after a fatal failure.
+  private static @Nullable Throwable cancelPendingMatch(
       ApplicationHandler.MatchedTask task, @Nullable IOException failure) {
     try {
-      task.cancel();
-
-      return failure;
-    } catch (RuntimeException cancellationFailure) {
-      return appendCloseFailure(failure, "Could not cancel queued request", cancellationFailure);
+      return task.cancel(failure);
+    } catch (Error fatal) {
+      return fatal;
     }
   }
 
@@ -230,6 +240,17 @@ public final class Shoostr {
     } catch (IOException | RuntimeException closeFailure) {
       return appendCloseFailure(failure, "Could not close extension", closeFailure);
     }
+  }
+
+  /**
+   * Preserves earlier ordinary shutdown failures when a phase fails fatally.
+   *
+   * @param fatal fatal phase failure
+   * @param failure earlier ordinary failures, if any
+   * @return the fatal failure with any ordinary failures suppressed
+   */
+  private static Error retainCloseFailure(Error fatal, @Nullable IOException failure) {
+    return failure == null ? fatal : (Error) mergeCloseFailure(fatal, failure);
   }
 
   /**
@@ -330,7 +351,7 @@ public final class Shoostr {
             }
 
             try {
-              renderFailure(errors, failure, request, response, observation);
+              renderFailure(errors, failure, request, response, observation != null);
             } catch (Throwable writeFailure) {
               if (observation != null && writeFailure != failure) {
                 failure.addSuppressed(writeFailure);
@@ -360,7 +381,7 @@ public final class Shoostr {
    * @param failure initiating application failure
    * @param request live request for custom handlers
    * @param response uncommitted response to complete
-   * @param observation optional terminal observation for mapper failures
+   * @param retainFailures whether to retain secondary failures for diagnostics
    * @throws Throwable if error response submission fails after commitment
    */
   @SuppressWarnings("java:S112") // Transport aborts preserve the original failure, including Error.
@@ -369,7 +390,7 @@ public final class Shoostr {
       Throwable failure,
       Request request,
       Response response,
-      @Nullable Completion observation)
+      boolean retainFailures)
       throws Throwable {
     final var status =
         failure instanceof HttpException httpFailure
@@ -397,7 +418,7 @@ public final class Shoostr {
     }
 
     response.reset(status);
-    renderCustomFailure(errorHandler, failure, request, response, observation);
+    renderCustomFailure(errorHandler, failure, request, response, retainFailures);
   }
 
   /**
@@ -409,7 +430,7 @@ public final class Shoostr {
    * @param failure initiating application failure
    * @param request live request
    * @param response uncommitted response
-   * @param observation optional terminal observation
+   * @param retainFailures whether to retain secondary failures for diagnostics
    * @throws Throwable if error response submission fails after commitment
    */
   @SuppressWarnings({
@@ -421,7 +442,7 @@ public final class Shoostr {
       Throwable failure,
       Request request,
       Response response,
-      @Nullable Completion observation)
+      boolean retainFailures)
       throws Throwable {
     try {
       errorHandler.handle((Exception) failure, request, response);
@@ -433,7 +454,7 @@ public final class Shoostr {
         throw originalHandlerFailure;
       }
 
-      if (observation != null && originalHandlerFailure != failure) {
+      if (retainFailures && originalHandlerFailure != failure) {
         failure.addSuppressed(originalHandlerFailure);
       }
 
@@ -475,7 +496,7 @@ public final class Shoostr {
   private static void configureEncoding(
       Response response, org.eclipse.jetty.server.Request request) {
     final var values = request.getHeaders().getValuesList(HttpHeader.ACCEPT_ENCODING);
-    if (values.isEmpty()) {
+    if (!requiresEncodingChecks(values)) {
       return;
     }
 
@@ -513,11 +534,31 @@ public final class Shoostr {
   }
 
   /**
+   * Simple coding lists have implicit quality one and cannot set any rejection flags.
+   *
+   * @param values all Accept-Encoding field lines
+   * @return whether the quality parser must inspect the complete list
+   */
+  private static boolean requiresEncodingChecks(List<String> values) {
+    for (var index = 0; index < values.size(); index++) {
+      final var value = values.get(index);
+      // Jetty also checks misplaced quotes and whitespace around equals without a semicolon.
+      if (value.indexOf(HttpCharacters.SEMICOLON_SIGN) >= 0
+          || value.indexOf(HttpCharacters.DOUBLE_QUOTE) >= 0
+          || value.indexOf(HttpCharacters.EQUALS_SIGN) >= 0) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  /**
    * Renders a router-generated status through its optional application-wide customization.
    *
    * @param handlers immutable status callbacks
    * @param status generated status code
-   * @param fallback built-in response text
+   * @param fallback shared UTF-8 bytes for the built-in response
    * @param request live request
    * @param response live uncommitted response
    * @throws Exception if the configured callback fails
@@ -525,7 +566,7 @@ public final class Shoostr {
   private static void generated(
       Map<Integer, Handler> handlers,
       int status,
-      String fallback,
+      byte[] fallback,
       Request request,
       Response response)
       throws Exception {
@@ -537,7 +578,7 @@ public final class Shoostr {
     }
 
     if (handler == null) {
-      response.status(status).text(fallback);
+      response.status(status).generated(fallback);
       return;
     }
 
@@ -1213,6 +1254,11 @@ public final class Shoostr {
             ? null
             : new WebSocketRuntime(task -> VirtualThreads.execute(pool, task));
 
+    // Native callbacks can depend on the root context. Capture this before consuming them.
+    final var nativeConfiguration =
+        !serverConfigurations.isEmpty()
+            || !httpConfigurations.isEmpty()
+            || tlsConfiguration != null;
     final var http = configureHttp();
     connector = createConnector(Objects.requireNonNull(server), http);
     tlsConfiguration = null;
@@ -1236,6 +1282,7 @@ public final class Shoostr {
         graceful,
         applicationHandler,
         websocketRoutes,
+        nativeConfiguration,
         compressionHandler);
 
     configureNativeServer(
@@ -1329,6 +1376,7 @@ public final class Shoostr {
    * @param graceful root graceful-shutdown handler
    * @param applicationHandler request dispatcher
    * @param websocketRoutes compiled WebSocket routes, or null
+   * @param nativeConfiguration whether the application registered native transport callbacks
    * @param compressionHandler native compression wrapper, or null
    */
   private void installHandlers(
@@ -1336,20 +1384,18 @@ public final class Shoostr {
       GracefulHandler graceful,
       org.eclipse.jetty.server.Handler applicationHandler,
       @Nullable RadixRoutes websocketRoutes,
+      boolean nativeConfiguration,
       @Nullable CompressionHandler compressionHandler) {
     ContextHandler context = null;
-    if (sessionConfiguration != null || websocketRoutes != null) {
+    if (sessionConfiguration != null || (websocketRoutes != null && nativeConfiguration)) {
       context = new ContextHandler(HttpCharacters.PATH_SEPARATOR_STRING);
-    }
-
-    if (context != null) {
       context.setHandler(applicationHandler);
     }
 
     graceful.setHandler(Objects.requireNonNullElse(context, applicationHandler));
 
     if (websocketRoutes != null) {
-      ServerWebSocketContainer.ensure(server, Objects.requireNonNull(context))
+      ServerWebSocketContainer.ensure(server, context)
           .setMaxOutgoingFrames(DEFAULT_WEBSOCKET_MAX_OUTGOING_FRAMES);
     }
 
@@ -1476,7 +1522,7 @@ public final class Shoostr {
           }
 
           closed = true;
-          runUnderLock(pendingMatchesLock, () -> stoppingMatches = true);
+          stoppingMatches = true;
           Throwable failure = null;
 
           try {
@@ -1564,10 +1610,7 @@ public final class Shoostr {
       failure = signalExtensionsBeforeStop(failure);
 
     } catch (Error signallingFailure) {
-      fatal =
-          failure == null
-              ? signallingFailure
-              : (Error) mergeCloseFailure(signallingFailure, failure);
+      fatal = retainCloseFailure(signallingFailure, failure);
       failure = null;
     } finally {
       try {
@@ -1579,8 +1622,7 @@ public final class Shoostr {
 
         failure = appendCloseFailure(failure, "Could not stop HTTP server", stopFailure);
       } catch (Error stopFailure) {
-        final var stopCause =
-            failure == null ? stopFailure : (Error) mergeCloseFailure(stopFailure, failure);
+        final var stopCause = retainCloseFailure(stopFailure, failure);
         failure = null;
 
         fatal = (Error) mergeCloseFailure(fatal, stopCause);
@@ -1589,13 +1631,19 @@ public final class Shoostr {
           failure = finishManagedWebSocketDispatch(failure);
           failure = closeStaticResources(failure);
           failure = closeOwnedVirtualThreads(failure);
-          failure = cancelPendingMatches(failure);
+
+          final var cancellation = cancelPendingMatches(failure);
+          if (cancellation instanceof Error cancellationFailure) {
+            fatal = (Error) mergeCloseFailure(fatal, cancellationFailure);
+            failure = null;
+          } else {
+            failure = (IOException) cancellation;
+          }
 
           removeShutdownHook();
           failure = closeExtensions(failure);
         } catch (Error cleanupFailure) {
-          final var cleanupCause =
-              failure == null ? cleanupFailure : (Error) mergeCloseFailure(cleanupFailure, failure);
+          final var cleanupCause = retainCloseFailure(cleanupFailure, failure);
           failure = null;
 
           fatal = (Error) mergeCloseFailure(fatal, cleanupCause);
@@ -1604,7 +1652,7 @@ public final class Shoostr {
     }
 
     if (fatal != null) {
-      throw failure == null ? fatal : (Error) mergeCloseFailure(fatal, failure);
+      throw retainCloseFailure(fatal, failure);
     }
 
     return failure;
@@ -1658,7 +1706,7 @@ public final class Shoostr {
       }
       return failure;
     } catch (Error fatal) {
-      throw failure == null ? fatal : (Error) mergeCloseFailure(fatal, failure);
+      throw retainCloseFailure(fatal, failure);
     }
   }
 
@@ -1743,18 +1791,49 @@ public final class Shoostr {
    * @param failure earlier shutdown failure, or null
    * @return accumulated shutdown failure, or null
    */
-  @SuppressWarnings("java:S1181") // Retain ordinary failures before propagating Error.
-  private @Nullable IOException cancelPendingMatches(@Nullable IOException failure) {
+  @SuppressWarnings("java:S1181") // Even a failed snapshot must allow extension cleanup.
+  private @Nullable Throwable cancelPendingMatches(@Nullable IOException failure) {
+    Error first = null;
+
     try {
-      final var pending =
-          Objects.requireNonNull(
-              getUnderLock(pendingMatchesLock, () -> List.copyOf(pendingMatches)));
-      for (final var task : pending) {
-        failure = cancelPendingMatch(task, failure);
+      for (final var task : pendingTasks()) {
+        final var result = cancelPendingMatch(task, failure);
+        if (result instanceof Error cancellation) {
+          first = (Error) mergeCloseFailure(first, cancellation);
+        } else {
+          failure = (IOException) result;
+        }
       }
-      return failure;
     } catch (Error fatal) {
-      throw failure == null ? fatal : (Error) mergeCloseFailure(fatal, failure);
+      return retainCloseFailure(fatal, failure);
+    }
+
+    return first == null ? failure : retainCloseFailure(first, failure);
+  }
+
+  /**
+   * Collects pending work before cancellation. Taking each lock after stopping admission covers
+   * insertions that already observed an open application. Only claimed tasks can disappear.
+   *
+   * @return detached tasks for cancellation outside the registry locks
+   */
+  private List<ApplicationHandler.MatchedTask> pendingTasks() {
+    var tasks = new ArrayList<ApplicationHandler.MatchedTask>();
+    for (var stripe : pendingMatches) {
+      runUnderLock(stripe.lock, () -> tasks.addAll(stripe.tasks));
+    }
+    return tasks;
+  }
+
+  /** One independently locked subset of the application's pending executor work. */
+  private static final class PendingTasks {
+    private final ReentrantLock lock;
+    private final Set<ApplicationHandler.MatchedTask> tasks;
+
+    /** Creates an empty identity set without per-entry nodes. */
+    private PendingTasks() {
+      this.lock = new ReentrantLock();
+      this.tasks = Collections.newSetFromMap(new IdentityHashMap<>());
     }
   }
 
@@ -1790,7 +1869,7 @@ public final class Shoostr {
       }
       return failure;
     } catch (Error fatal) {
-      throw failure == null ? fatal : (Error) mergeCloseFailure(fatal, failure);
+      throw retainCloseFailure(fatal, failure);
     } finally {
       extensions.clear();
     }
@@ -1910,36 +1989,55 @@ public final class Shoostr {
   /**
    * Coordinates application finalization with transport termination without retaining live input.
    */
-  private static final class Completion {
-    private final ReentrantLock lock;
+  private static final class Completion implements Consumer<@Nullable Throwable> {
+    private static final RequestObservation[] NO_SCOPES = new RequestObservation[0];
+    private static final int APPLICATION = 1;
+    private static final int TRANSPORT = 2;
+    private static final VarHandle ARRIVALS_HANDLE;
+    private static final VarHandle TRANSPORT_FAILURE;
+
+    static {
+      try {
+        final var lookup = MethodHandles.lookup();
+        ARRIVALS_HANDLE = lookup.findVarHandle(Completion.class, "arrivals", int.class);
+        TRANSPORT_FAILURE =
+            lookup.findVarHandle(Completion.class, "transportFailure", Throwable.class);
+      } catch (ReflectiveOperationException failure) {
+        throw new ExceptionInInitializerError(failure);
+      }
+    }
+
     private final String method;
     private final long started;
     private final List<Consumer<RequestOutcome>> observers;
-    private final List<RequestObservation> scopes;
+    private final @Nullable RequestObservation[] scopes;
 
     private List<Consumer<RequestOutcome>> localObservers;
     private @Nullable List<AutoCloseable> attachedScopes;
     private boolean scopesClosed;
     private @Nullable String routePattern;
     private int status;
-    private @Nullable Throwable transportFailure;
+
+    @SuppressWarnings("java:S3077") // Publish the failure reference without mutating its contents.
+    private volatile @Nullable Throwable transportFailure;
+
     private @Nullable Throwable applicationFailure;
-    private boolean applicationFinished;
-    private boolean transportFinished;
-    private boolean notified;
+
+    @SuppressWarnings("java:S1068") // ARRIVALS_HANDLE atomically sets and reads these bits.
+    private int arrivals;
 
     /**
      * Starts timing only when completion observers are configured.
      *
      * @param method wire method
      * @param observers immutable registration snapshot
+     * @param scopeCapacity maximum scopes across admission and the selected route
      */
-    private Completion(String method, List<Consumer<RequestOutcome>> observers) {
-      this.lock = new ReentrantLock();
+    private Completion(String method, List<Consumer<RequestOutcome>> observers, int scopeCapacity) {
       this.method = method;
       this.observers = observers;
       this.localObservers = List.of();
-      this.scopes = new ArrayList<>();
+      this.scopes = scopeCapacity == 0 ? NO_SCOPES : new RequestObservation[scopeCapacity];
       this.started = System.nanoTime();
     }
 
@@ -1949,42 +2047,58 @@ public final class Shoostr {
      *
      * @param request invocation input, not retained
      * @param factories instrumentation snapshot
+     * @param offset first slot reserved for this phase
      */
-    private void begin(Request request, List<Function<Request, RequestObservation>> factories) {
-      for (final var factory : factories) {
+    private void begin(
+        Request request, List<Function<Request, RequestObservation>> factories, int offset) {
+      for (var index = 0; index < factories.size(); index++) {
+        final RequestObservation scope;
+
         try {
-          scopes.add(Objects.requireNonNull(factory.apply(request)));
+          scope = Objects.requireNonNull(factories.get(index).apply(request));
         } catch (RuntimeException failure) {
           System.getLogger(Shoostr.class.getName())
               .log(System.Logger.Level.ERROR, "Request instrumentation failed", failure);
+          continue;
         }
+
+        scopes[offset + index] = scope;
       }
     }
 
     /** Closes context scopes on the invocation thread in reverse nesting order. */
     private void closeScopes() {
       if (attachedScopes != null) {
-        closeActiveScopes(attachedScopes);
+        for (var index = attachedScopes.size() - 1; index >= 0; index--) {
+          closeScope(attachedScopes.get(index));
+        }
         attachedScopes = null;
       }
 
       if (!scopesClosed) {
         scopesClosed = true;
-        closeActiveScopes(scopes);
+        for (var index = scopes.length - 1; index >= 0; index--) {
+          final var scope = scopes[index];
+          if (scope != null) {
+            closeScope(scope);
+          }
+        }
       }
     }
 
     /** Attaches explicitly retained context only after admission scope restoration. */
     private void attachScopes() {
-      if (scopes.isEmpty()) {
-        return;
-      }
-
-      final var attached = new ArrayList<AutoCloseable>(scopes.size());
-      attachedScopes = attached;
       for (final var scope : scopes) {
+        if (scope == null) {
+          continue;
+        }
+
+        if (attachedScopes == null) {
+          attachedScopes = new ArrayList<>(scopes.length);
+        }
+
         try {
-          attached.add(Objects.requireNonNull(scope.attach()));
+          attachedScopes.add(Objects.requireNonNull(scope.attach()));
         } catch (RuntimeException failure) {
           System.getLogger(Shoostr.class.getName())
               .log(System.Logger.Level.ERROR, "Request instrumentation attachment failed", failure);
@@ -1995,23 +2109,19 @@ public final class Shoostr {
     /**
      * Restores context in reverse nesting order without suppressing later normal cleanup.
      *
-     * @param activeScopes scopes belonging to the calling thread
+     * @param scope context belonging to the calling thread
      */
-    private void closeActiveScopes(List<? extends AutoCloseable> activeScopes) {
-      for (var index = activeScopes.size() - 1; index >= 0; index--) {
-        try {
-          activeScopes.get(index).close();
-        } catch (Exception failure) {
-          if (failure instanceof InterruptedException) {
-            Thread.currentThread().interrupt();
-          }
-
-          System.getLogger(Shoostr.class.getName())
-              .log(
-                  System.Logger.Level.ERROR,
-                  "Request instrumentation scope cleanup failed",
-                  failure);
+    private static void closeScope(AutoCloseable scope) {
+      try {
+        scope.close();
+      } catch (Exception failure) {
+        if (failure instanceof InterruptedException) {
+          Thread.currentThread().interrupt();
         }
+
+        System.getLogger(Shoostr.class.getName())
+            .log(
+                System.Logger.Level.ERROR, "Request instrumentation scope cleanup failed", failure);
       }
     }
 
@@ -2025,20 +2135,14 @@ public final class Shoostr {
      */
     @SuppressWarnings("ReferenceEquality")
     private void finish(@Nullable String routePattern, @Nullable Throwable failure) {
-      notifyObservers(
-          getUnderLock(
-              lock,
-              () -> {
-                this.routePattern = routePattern;
-                if (applicationFailure == null) {
-                  applicationFailure = failure;
-                } else if (failure != null && failure != applicationFailure) {
-                  applicationFailure.addSuppressed(failure);
-                }
+      this.routePattern = routePattern;
+      if (applicationFailure == null) {
+        applicationFailure = failure;
+      } else if (failure != null && failure != applicationFailure) {
+        applicationFailure.addSuppressed(failure);
+      }
 
-                applicationFinished = true;
-                return outcome();
-              }));
+      arrive(APPLICATION);
     }
 
     /**
@@ -2047,7 +2151,7 @@ public final class Shoostr {
      * @param failure initiating factory exception
      */
     private void recordApplicationFailure(Throwable failure) {
-      runUnderLock(lock, () -> applicationFailure = failure);
+      applicationFailure = failure;
     }
 
     /**
@@ -2057,67 +2161,57 @@ public final class Shoostr {
      * @param failure terminal transport outcome, including application-triggered aborts
      */
     private void complete(int status, @Nullable Throwable failure) {
-      notifyObservers(
-          getUnderLock(
-              lock,
-              () -> {
-                this.status = status;
-                if (failure != null || transportFailure == null) {
-                  transportFailure = failure;
-                }
+      this.status = status;
+      if (failure != null) {
+        transportFailure = failure;
+      }
 
-                transportFinished = true;
-                return outcome();
-              }));
+      arrive(TRANSPORT);
     }
 
     /**
      * Retains an asynchronous response failure until the transport reports terminal completion.
      *
-     * @param failure response callback failure
+     * @param failure response callback failure, or null on success
      */
-    private void recordTransportFailure(Throwable failure) {
-      runUnderLock(
-          lock,
-          () -> {
-            if (transportFailure == null) {
-              transportFailure = failure;
-            }
-          });
+    @Override
+    public void accept(@Nullable Throwable failure) {
+      if (failure != null) {
+        TRANSPORT_FAILURE.compareAndSet(this, null, failure);
+      }
     }
 
     /**
-     * Freezes one summary after both parties finish; caller holds this coordinator's lock.
+     * Publishes each owner's fields. Only the arrival that sees the opposite bit alone can read
+     * both results and notify observers.
      *
-     * @return summary to publish, or null while pending or already notified
+     * @param side application finalization or transport termination
      */
-    private @Nullable RequestOutcome outcome() {
-      if (!applicationFinished || !transportFinished || notified) {
-        return null;
+    private void arrive(int side) {
+      final var previous = (int) ARRIVALS_HANDLE.getAndBitwiseOr(this, side);
+      if (previous == ((APPLICATION | TRANSPORT) ^ side)) {
+        notifyObservers(
+            new RequestOutcome(
+                method,
+                routePattern,
+                status,
+                System.nanoTime() - started,
+                applicationFailure,
+                transportFailure));
       }
-
-      notified = true;
-
-      return new RequestOutcome(
-          method,
-          routePattern,
-          status,
-          System.nanoTime() - started,
-          applicationFailure,
-          transportFailure);
     }
 
     /**
-     * Dispatches outside the coordinator's lock in registration order.
+     * Dispatches the detached snapshot in registration order.
      *
-     * @param outcome terminal snapshot, or null when no notification is due
+     * @param outcome terminal snapshot
      */
-    private void notifyObservers(@Nullable RequestOutcome outcome) {
-      if (outcome == null) {
-        return;
-      }
-
+    private void notifyObservers(RequestOutcome outcome) {
       for (final var scope : scopes) {
+        if (scope == null) {
+          continue;
+        }
+
         try {
           scope.complete(outcome);
         } catch (RuntimeException failure) {
@@ -2137,9 +2231,9 @@ public final class Shoostr {
      * @param outcome immutable final outcome
      */
     private void notifyTerminal(List<Consumer<RequestOutcome>> callbacks, RequestOutcome outcome) {
-      for (final var observer : callbacks) {
+      for (var index = 0; index < callbacks.size(); index++) {
         try {
-          observer.accept(outcome);
+          callbacks.get(index).accept(outcome);
         } catch (RuntimeException failure) {
           System.getLogger(Shoostr.class.getName())
               .log(System.Logger.Level.ERROR, "Request completion observer failed", failure);
@@ -2150,6 +2244,10 @@ public final class Shoostr {
 
   /** Request dispatcher with one immutable startup snapshot and no registration locks. */
   private final class ApplicationHandler extends Wrapper {
+    // A sibling's observation still participates in native drain and callback failure handling.
+    @SuppressWarnings("UnnecessaryLambda") // One consumer for both Jetty registrations.
+    private static final Consumer<@Nullable Throwable> IGNORE_COMPLETION = ignored -> {};
+
     private static final String SELECTION = ApplicationHandler.class.getName() + ".selection";
 
     private final DispatchConfiguration dispatch;
@@ -2191,7 +2289,7 @@ public final class Shoostr {
                 org.eclipse.jetty.server.Request input,
                 org.eclipse.jetty.server.Response output,
                 Callback completion) {
-              return dispatch(input, output, completion);
+              return dispatch(input, output, completion, (Selection) input.getAttribute(SELECTION));
             }
           };
       if (sessionConfiguration == null) {
@@ -2218,17 +2316,27 @@ public final class Shoostr {
      * @param rawRequest transport-owned input
      * @param rawResponse transport-owned output
      * @param callback completion notification, also used by asynchronous finite writes
-     * @return true because this handler owns every request, including 404 and 405 responses
+     * @return false for pathless requests previously declined by the WebSocket context, true for a
+     *     redirect or a request dispatched to the application
      */
     @Override
-    @SuppressWarnings({
-      "java:S1181",
-      "java:S3516"
-    }) // Jetty owns every exchange and must finalize every throwable.
+    @SuppressWarnings("java:S1181") // Every accepted exchange must finalize every throwable.
     public boolean handle(
         org.eclipse.jetty.server.Request rawRequest,
         org.eclipse.jetty.server.Response rawResponse,
         Callback callback) {
+      if (websocketRoutes != null) {
+        final var path = rawRequest.getHttpURI().getCanonicalPath();
+        if (path == null) {
+          return false;
+        }
+
+        if (path.isEmpty() && rawRequest.getContext().getContextPath() == null) {
+          redirectEmptyPath(rawRequest.getHttpURI(), rawResponse, callback);
+          return true;
+        }
+      }
+
       final var preflight = isCorsPreflight(rawRequest);
       final var targetMethod =
           preflight
@@ -2240,8 +2348,12 @@ public final class Shoostr {
           endpoint != null && endpoint.websocketFactory() == null && behavior != null
               ? behavior.cors()
               : null;
-      rawRequest.setAttribute(SELECTION, new Selection(endpoint, preflight, cors));
+      final var selection = new Selection(endpoint, preflight, cors);
+
       if (!preflight && applicationSessions != null) {
+        // Only Jetty's session continuation needs to recover the selection from the request.
+        rawRequest.setAttribute(SELECTION, selection);
+
         try {
           return applicationSessions.handle(rawRequest, rawResponse, callback);
         } catch (Exception failure) {
@@ -2251,7 +2363,31 @@ public final class Shoostr {
         }
       }
 
-      return dispatch(rawRequest, rawResponse, callback);
+      return dispatch(rawRequest, rawResponse, callback, selection);
+    }
+
+    /**
+     * Preserves Jetty's root context redirect before dispatch. The general redirect helper would
+     * rewrite the location.
+     *
+     * @param uri request target with an empty canonical path
+     * @param response transport-owned output
+     * @param callback completion notification
+     */
+    private static void redirectEmptyPath(
+        HttpURI uri, org.eclipse.jetty.server.Response response, Callback callback) {
+      var location = "//";
+      if (uri.getParam() != null) {
+        location += ";" + uri.getParam();
+      }
+
+      if (uri.getQuery() != null) {
+        location += "?" + uri.getQuery();
+      }
+
+      response.setStatus(HttpStatusCodes.MOVED_PERMANENTLY.value());
+      response.getHeaders().add(HttpHeader.LOCATION, location);
+      callback.succeeded();
     }
 
     /**
@@ -2273,26 +2409,17 @@ public final class Shoostr {
      * @param rawRequest selected wrapped input
      * @param rawResponse same native output
      * @param callback same completion owner
+     * @param selection endpoint and CORS policy selected before session handling
      * @return whether this dispatcher owns the exchange
      */
     @SuppressWarnings({"java:S1181", "java:S3516"})
     private boolean dispatch(
         org.eclipse.jetty.server.Request rawRequest,
         org.eclipse.jetty.server.Response rawResponse,
-        Callback callback) {
-      final var observation = createCompletion(rawRequest);
-      if (observation != null) {
-        org.eclipse.jetty.server.Request.addCompletionListener(
-            rawRequest,
-            failure ->
-                observation.complete(
-                    rawResponse.isCommitted() ? rawResponse.getStatus() : 0, failure));
-      }
-
-      final var responseCallback =
-          observation == null
-              ? callback
-              : Callback.from(callback, observation::recordTransportFailure);
+        Callback callback,
+        Selection selection) {
+      final var observation = createCompletion(rawRequest, selection.endpoint());
+      final var responseCallback = responseCallback(callback, observation);
       final var request = createRequest(rawRequest, rawResponse, responseCallback, observation);
 
       final var response = request.response();
@@ -2309,7 +2436,13 @@ public final class Shoostr {
       try {
         delegated =
             processRequest(
-                rawRequest, rawResponse, responseCallback, request, response, observation);
+                rawRequest,
+                rawResponse,
+                responseCallback,
+                request,
+                response,
+                observation,
+                selection);
       } catch (Throwable failure) {
         applicationFailure = flushFailure(failure);
         terminalFailure = recoverFailure(applicationFailure, request, response, observation);
@@ -2324,19 +2457,47 @@ public final class Shoostr {
     }
 
     /**
-     * Creates a completion coordinator only when application or route observation requires it.
+     * Coordinates application or route observation. With observation configured anywhere, a
+     * WebSocket selection also needs this coordinator to combine factory and flush failures.
      *
      * @param rawRequest transport request whose method is captured when observation is enabled
-     * @return coordinator, or null when no observation is configured
+     * @param endpoint selected route, or null on a miss
+     * @return coordinator, or null when neither purpose requires coordination
      */
-    private @Nullable Completion createCompletion(org.eclipse.jetty.server.Request rawRequest) {
-      if (dispatch.observers().isEmpty()
-          && dispatch.instrumentation().isEmpty()
-          && !dispatch.localObservers()) {
-        return null;
+    private @Nullable Completion createCompletion(
+        org.eclipse.jetty.server.Request rawRequest, RadixRoutes.@Nullable Endpoint endpoint) {
+      final var local = endpoint == null ? null : endpoint.behavior();
+      if (dispatch.observers().isEmpty() && dispatch.instrumentation().isEmpty()) {
+        if (!dispatch.localObservers() || endpoint == null) {
+          return null;
+        }
+
+        // WebSocket factory and flush failures are combined by the coordinator.
+        if (endpoint.websocketFactory() == null
+            && (local == null
+                || (local.observers().isEmpty() && local.instrumentation().isEmpty()))) {
+          return null;
+        }
       }
 
-      return new Completion(rawRequest.getMethod(), dispatch.observers());
+      final var scopeCapacity =
+          dispatch.instrumentation().size() + (local == null ? 0 : local.instrumentation().size());
+      return new Completion(rawRequest.getMethod(), dispatch.observers(), scopeCapacity);
+    }
+
+    /**
+     * Preserves Jetty callback forwarding even when no selected observer needs the failure.
+     *
+     * @param callback original transport callback
+     * @param observation coordinator for the selected request, if any
+     * @return callback for response writes
+     */
+    private Callback responseCallback(Callback callback, @Nullable Completion observation) {
+      if (observation != null) {
+        return Callback.from(callback, observation);
+      }
+
+      return dispatch.localObservers() ? Callback.from(callback, IGNORE_COMPLETION) : callback;
     }
 
     /**
@@ -2441,12 +2602,28 @@ public final class Shoostr {
         org.eclipse.jetty.server.Response rawResponse,
         Callback callback,
         @Nullable Completion observation) {
+      if (observation == null) {
+        return Request.create(
+            rawRequest,
+            rawResponse,
+            options,
+            callback,
+            codec,
+            dispatch.localObservers() ? IGNORE_COMPLETION : null);
+      }
+
       try {
-        return Request.create(rawRequest, rawResponse, options, callback, codec);
+        return Request.create(
+            rawRequest,
+            rawResponse,
+            options,
+            callback,
+            codec,
+            failure ->
+                observation.complete(
+                    rawResponse.isCommitted() ? rawResponse.getStatus() : 0, failure));
       } catch (RuntimeException | Error failure) {
-        if (observation != null) {
-          observation.finish(null, failure);
-        }
+        observation.finish(null, failure);
 
         throw failure;
       }
@@ -2473,12 +2650,14 @@ public final class Shoostr {
         return failure;
       }
 
+      final var retainFailures = observation != null || dispatch.localObservers();
+
       try {
-        renderFailure(dispatch.errors(), failure, request, response, observation);
+        renderFailure(dispatch.errors(), failure, request, response, retainFailures);
 
         return null;
       } catch (Throwable writeFailure) {
-        if (observation != null && writeFailure != failure) {
+        if (retainFailures && writeFailure != failure) {
           failure.addSuppressed(writeFailure);
         }
 
@@ -2500,7 +2679,8 @@ public final class Shoostr {
      * @param applicationFailure initiating application failure, or null
      * @param terminalFailure transport abort cause, or null
      */
-    @SuppressWarnings("ReferenceEquality")
+    // Return request storage even on Error and avoid suppressing a failure onto itself.
+    @SuppressWarnings({"ReferenceEquality", "java:S1181"})
     private void finishRequest(
         Request request,
         Response response,
@@ -2508,30 +2688,40 @@ public final class Shoostr {
         Callback callback,
         @Nullable Throwable applicationFailure,
         @Nullable Throwable terminalFailure) {
-      final var postFlushFailure = response.afterFlushFailure();
-      if (postFlushFailure != null) {
-        final var originalPostFlushFailure = flushFailure(postFlushFailure);
-        if (applicationFailure == null) {
-          applicationFailure = originalPostFlushFailure;
-        } else if (applicationFailure != originalPostFlushFailure) {
-          applicationFailure.addSuppressed(originalPostFlushFailure);
-        }
-      }
-
-      final var routePattern = observation == null ? null : request.routePattern().orElse(null);
-      if (observation != null) {
-        observation.closeScopes();
-      }
-
-      request.finish();
+      final @Nullable String routePattern;
 
       try {
-        if (terminalFailure != null) {
-          callback.failed(new AbortException(terminalFailure));
+        response.discardBody();
+        final var postFlushFailure = response.afterFlushFailure();
+        if (postFlushFailure != null) {
+          final var originalPostFlushFailure = flushFailure(postFlushFailure);
+          if (applicationFailure == null) {
+            applicationFailure = originalPostFlushFailure;
+          } else if (applicationFailure != originalPostFlushFailure) {
+            applicationFailure.addSuppressed(originalPostFlushFailure);
+          }
         }
-      } finally {
+
+        routePattern = observation == null ? null : request.routePattern().orElse(null);
         if (observation != null) {
-          observation.finish(routePattern, applicationFailure);
+          observation.closeScopes();
+        }
+      } catch (RuntimeException | Error failure) {
+        request.finish(failure);
+        throw failure;
+      }
+
+      try {
+        request.finish();
+      } finally {
+        try {
+          if (terminalFailure != null) {
+            callback.failed(new AbortException(terminalFailure));
+          }
+        } finally {
+          if (observation != null) {
+            observation.finish(routePattern, applicationFailure);
+          }
         }
       }
     }
@@ -2545,6 +2735,7 @@ public final class Shoostr {
      * @param request live framework request
      * @param response live framework response
      * @param observation optional request observation
+     * @param selection endpoint and CORS policy selected before session handling
      * @return whether a worker owns subsequent processing and finalization
      * @throws Exception if application callbacks or output fail
      */
@@ -2555,19 +2746,21 @@ public final class Shoostr {
         Callback responseCallback,
         Request request,
         Response response,
-        @Nullable Completion observation)
+        @Nullable Completion observation,
+        Selection selection)
         throws Exception {
-      if (prepareRequest(request, response, observation)) {
+      if (prepareRequest(request, response, observation, selection)) {
         response.preflight();
         response.complete();
 
         return false;
       }
 
-      final var endpoint = ((Selection) rawRequest.getAttribute(SELECTION)).endpoint();
+      final var endpoint = selection.endpoint();
       if (endpoint != null && observation != null && endpoint.behavior() != null) {
         request.route(endpoint);
-        observation.begin(request, endpoint.behavior().instrumentation());
+        observation.begin(
+            request, endpoint.behavior().instrumentation(), dispatch.instrumentation().size());
       }
 
       if (endpoint == null) {
@@ -2592,31 +2785,32 @@ public final class Shoostr {
      * @param request live request
      * @param response live response
      * @param observation optional terminal observation
+     * @param selection endpoint and CORS policy selected before session handling
      * @return whether an admitted preflight should finish without route handling
      * @throws Exception if a header hook fails
      */
     @SuppressWarnings("java:S112") // Header hooks retain their checked exception contracts.
     private boolean prepareRequest(
-        Request request, Response response, @Nullable Completion observation) throws Exception {
+        Request request, Response response, @Nullable Completion observation, Selection selection)
+        throws Exception {
       if (observation != null) {
-        observation.begin(request, dispatch.instrumentation());
+        observation.begin(request, dispatch.instrumentation(), 0);
       }
 
       if (proxy != null) {
         proxy.apply(request);
       }
 
-      final var selection = (Selection) request.nativeRequest().getAttribute(SELECTION);
       final var endpoint = selection.endpoint();
       final var cors = selection.cors();
       var preflight = false;
       HttpException corsFailure = null;
 
       try {
-        if (selection.preflight()) {
+        if (selection.preflight() && cors == null) {
           response.corsHeaders(Cors.OPTIONS_VARIATION);
           Cors.validatePreflight(request);
-          if (endpoint != null && cors == null) {
+          if (endpoint != null) {
             throw new ForbiddenException();
           }
         }
@@ -2690,17 +2884,38 @@ public final class Shoostr {
       final var methods = dispatch.router().allowedMethods(request.path());
       if (methods.isEmpty()) {
         generated(
-            dispatch.statuses(), HttpStatusCodes.NOT_FOUND.value(), "Not found", request, response);
+            dispatch.statuses(), HttpStatusCodes.NOT_FOUND.value(), NOT_FOUND, request, response);
         return;
       }
 
-      response.requiredAllow(String.join(", ", methods.stream().map(HttpMethods::value).toList()));
+      response.requiredAllow(allowHeader(methods));
       generated(
           dispatch.statuses(),
           HttpStatusCodes.METHOD_NOT_ALLOWED.value(),
-          "Method not allowed",
+          METHOD_NOT_ALLOWED,
           request,
           response);
+    }
+
+    /**
+     * Formats the complete method union in declaration order.
+     *
+     * @param methods nonempty methods supplied by the router
+     * @return the Allow field value
+     */
+    private static String allowHeader(Set<HttpMethods> methods) {
+      final var iterator = methods.iterator();
+      final var first = iterator.next().value();
+      if (!iterator.hasNext()) {
+        return first;
+      }
+
+      final var value = new StringBuilder(first);
+      while (iterator.hasNext()) {
+        value.append(", ").append(iterator.next().value());
+      }
+
+      return value.toString();
     }
 
     /**
@@ -2743,9 +2958,7 @@ public final class Shoostr {
 
       endpoint.handler().handle(request, response);
       if (local != null) {
-        for (final var hook : local.after()) {
-          hook.handle(request, response);
-        }
+        runRouteHooks(local.after(), request, response);
       }
 
       for (final var hook : dispatch.postRouteHooks()) {
@@ -2778,7 +2991,7 @@ public final class Shoostr {
       generated(
           dispatch.statuses(),
           HttpStatusCodes.UPGRADE_REQUIRED.value(),
-          "Upgrade required",
+          UPGRADE_REQUIRED,
           request,
           response);
 
@@ -2810,13 +3023,27 @@ public final class Shoostr {
           observation.localObservers = local.observers();
         }
 
-        for (final var hook : local.matched()) {
-          hook.handle(request, response);
-        }
+        runRouteHooks(local.matched(), request, response);
       }
 
       for (final var hook : dispatch.matchedHooks()) {
         hook.handle(request, response);
+      }
+    }
+
+    /**
+     * Traverses a frozen hook list without allocating an iterator when route snapshots vary.
+     *
+     * @param hooks callbacks in registration order
+     * @param request matched request
+     * @param response live response
+     * @throws Exception if a callback fails
+     */
+    @SuppressWarnings("java:S112") // Route callbacks may throw their own checked failures.
+    private static void runRouteHooks(List<Handler> hooks, Request request, Response response)
+        throws Exception {
+      for (var index = 0; index < hooks.size(); index++) {
+        hooks.get(index).handle(request, response);
       }
     }
 
@@ -2841,7 +3068,7 @@ public final class Shoostr {
             generated(
                 dispatch.statuses(),
                 HttpStatusCodes.NOT_FOUND.value(),
-                "Not found",
+                NOT_FOUND,
                 request,
                 response);
 
@@ -2949,17 +3176,9 @@ public final class Shoostr {
      * @return whether submission is still allowed
      */
     private boolean admitTask(MatchedTask task) {
+      var stripe = stripeFor(task);
       return Objects.requireNonNull(
-          getUnderLock(
-              pendingMatchesLock,
-              () -> {
-                final var accepting = !stoppingMatches;
-                if (accepting) {
-                  pendingMatches.add(task);
-                }
-
-                return accepting;
-              }));
+          getUnderLock(stripe.lock, () -> !stoppingMatches && stripe.tasks.add(task)));
     }
 
     /**
@@ -2969,7 +3188,26 @@ public final class Shoostr {
      * @param task finalized matched exchange
      */
     private void forgetTask(MatchedTask task) {
-      runUnderLock(pendingMatchesLock, () -> pendingMatches.remove(task));
+      var stripe = stripeFor(task);
+
+      // A callback capturing the stripe and task can survive escape analysis here.
+      stripe.lock.lock();
+
+      try {
+        stripe.tasks.remove(task);
+      } finally {
+        stripe.lock.unlock();
+      }
+    }
+
+    /**
+     * Uses higher hash bits so tasks in one stripe can still spread across identity set buckets.
+     *
+     * @param task registered or retiring exchange
+     * @return the same stripe throughout the lifetime of the task
+     */
+    private PendingTasks stripeFor(MatchedTask task) {
+      return pendingMatches[(System.identityHashCode(task) >>> 16) & (pendingMatches.length - 1)];
     }
 
     /**
@@ -2984,7 +3222,16 @@ public final class Shoostr {
 
     /** One selected exchange; canceled queue tombstones retain no app or request references. */
     private static final class MatchedTask implements Runnable {
-      private final ReentrantLock lock;
+      private static final VarHandle ADMISSION_HANDLE;
+
+      static {
+        try {
+          ADMISSION_HANDLE =
+              MethodHandles.lookup().findVarHandle(MatchedTask.class, "admission", Thread.class);
+        } catch (ReflectiveOperationException failure) {
+          throw new ExceptionInInitializerError(failure);
+        }
+      }
 
       private @Nullable ApplicationHandler owner;
       private RadixRoutes.@Nullable Endpoint endpoint;
@@ -2992,8 +3239,10 @@ public final class Shoostr {
       private @Nullable Response response;
       private @Nullable Callback callback;
       private @Nullable Completion observation;
-      private @Nullable Thread admission;
-      private boolean claimed;
+
+      // Null once execution, submission recovery or shutdown has claimed the exchange.
+      @SuppressWarnings("java:S3077") // Only thread identity participates in the atomic claim.
+      private volatile @Nullable Thread admission;
 
       /**
        * Retains the exchange only until worker processing or queued cancellation finishes.
@@ -3012,7 +3261,6 @@ public final class Shoostr {
           Response response,
           Callback callback,
           @Nullable Completion observation) {
-        this.lock = new ReentrantLock();
         this.owner = owner;
         this.endpoint = endpoint;
         this.request = request;
@@ -3079,8 +3327,25 @@ public final class Shoostr {
         }
       }
 
-      /** Cancels only unstarted work, never interrupting a borrowed executor's running worker. */
-      private void cancel() {
+      /**
+       * Cancels only unstarted work, leaving a borrowed executor's running worker alone.
+       *
+       * @param previous earlier ordinary shutdown failure, if any
+       * @return accumulated ordinary shutdown failure, if any
+       */
+      private @Nullable IOException cancel(@Nullable IOException previous) {
+        try {
+          cancelUnstarted();
+          return previous;
+        } catch (RuntimeException failure) {
+          return appendCloseFailure(previous, "Could not cancel queued request", failure);
+        }
+      }
+
+      /** Claims the queued exchange and completes both owners before releasing the task. */
+      @SuppressWarnings(
+          "java:S1181") // Finish both owners before propagating fatal cancellation failures.
+      private void cancelUnstarted() {
         if (!claim(false)) {
           return;
         }
@@ -3093,18 +3358,36 @@ public final class Shoostr {
         activeRequest.acquireOwnership();
         final var failure = new RejectedExecutionException("Application stopped");
 
-        try {
-          activeResponse.fail();
+        Throwable cleanup = null;
 
-          activeOwner.finishRequest(
-              activeRequest,
-              activeResponse,
-              activeObservation,
-              completionCallback,
-              failure,
-              failure);
+        try {
+          try {
+            activeResponse.fail();
+          } catch (RuntimeException | Error responseFailure) {
+            cleanup = responseFailure;
+          }
+
+          try {
+            activeOwner.finishRequest(
+                activeRequest,
+                activeResponse,
+                activeObservation,
+                completionCallback,
+                failure,
+                failure);
+          } catch (RuntimeException | Error requestFailure) {
+            cleanup = mergeCloseFailure(cleanup, requestFailure);
+          }
         } finally {
           discard(activeOwner);
+        }
+
+        if (cleanup instanceof Error fatal) {
+          throw fatal;
+        }
+
+        if (cleanup instanceof RuntimeException ordinary) {
+          throw ordinary;
         }
       }
 
@@ -3116,23 +3399,17 @@ public final class Shoostr {
        * @throws RejectedExecutionException if work runs inline on the submitting thread
        */
       private boolean claim(boolean running) {
-        return Objects.requireNonNull(
-            getUnderLock(
-                lock,
-                () -> {
-                  if (claimed) {
-                    return false;
-                  }
+        final var submitter = admission;
+        if (submitter == null) {
+          return false;
+        }
 
-                  if (running && Thread.currentThread() == admission) {
-                    throw new RejectedExecutionException(
-                        "Endpoint executor must not run on the submitting thread");
-                  }
+        if (running && Thread.currentThread() == submitter) {
+          throw new RejectedExecutionException(
+              "Endpoint executor must not run on the submitting thread");
+        }
 
-                  claimed = true;
-
-                  return true;
-                }));
+        return ADMISSION_HANDLE.compareAndSet(this, submitter, null);
       }
 
       /**
@@ -3141,18 +3418,13 @@ public final class Shoostr {
        * @param owner dispatch implementation whose task registry must release this exchange
        */
       private void discard(ApplicationHandler owner) {
-        runUnderLock(
-            lock,
-            () -> {
-              owner.forgetTask(this);
-              this.owner = null;
-              endpoint = null;
-              request = null;
-              response = null;
-              callback = null;
-              observation = null;
-              admission = null;
-            });
+        owner.forgetTask(this);
+        this.owner = null;
+        endpoint = null;
+        request = null;
+        response = null;
+        callback = null;
+        observation = null;
       }
     }
   }

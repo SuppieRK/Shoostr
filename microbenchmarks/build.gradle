@@ -4,6 +4,8 @@ plugins {
 
 dependencies {
 	implementation dependencies.project(':core')
+	implementation 'com.fasterxml.jackson.core:jackson-databind:2.23.0'
+	implementation 'org.hdrhistogram:HdrHistogram:2.2.2'
 	implementation dependencies.project(':micrometer')
 	implementation dependencies.project(':opentelemetry')
 	implementation 'io.opentelemetry:opentelemetry-sdk:1.68.0'

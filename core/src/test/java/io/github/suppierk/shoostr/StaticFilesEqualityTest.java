@@ -31,6 +31,7 @@ class StaticFilesEqualityTest {
           .withPrefabValues(ResourceFactory.Closeable.class, firstFactory, secondFactory)
           .withPrefabValues(
               Resource.class, firstFactory.newResource(first), secondFactory.newResource(second))
+          .withIgnoredFields("cache")
           .withNonnullFields("mount", "options", "resourceFactory", "source")
           .suppress(Warning.NONFINAL_FIELDS)
           .verify();

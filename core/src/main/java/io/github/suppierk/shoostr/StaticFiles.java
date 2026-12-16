@@ -8,6 +8,7 @@ import java.io.Closeable;
 import java.io.IOException;
 import java.net.URLConnection;
 import java.net.URLDecoder;
+import java.nio.ByteBuffer;
 import java.nio.channels.SeekableByteChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.FileSystem;
@@ -15,14 +16,20 @@ import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.LinkOption;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import org.eclipse.jetty.http.content.CachingHttpContentFactory;
+import org.eclipse.jetty.http.content.HttpContent;
+import org.eclipse.jetty.http.content.ResourceHttpContent;
 import org.eclipse.jetty.util.URIUtil;
+import org.eclipse.jetty.util.resource.MemoryResource;
 import org.eclipse.jetty.util.resource.Resource;
 import org.eclipse.jetty.util.resource.ResourceFactory;
 import org.jspecify.annotations.Nullable;
@@ -34,6 +41,7 @@ import org.jspecify.annotations.Nullable;
  * equality and hash codes; registration ownership is tracked by identity.
  */
 final class StaticFiles implements Closeable {
+  private static final String NO_CACHE = "no-cache";
   private static final String BINARY_CONTENT_TYPE = "application/octet-stream";
 
   private final String mount;
@@ -41,6 +49,7 @@ final class StaticFiles implements Closeable {
   private final boolean filesystem;
   private final ResourceFactory.Closeable resourceFactory;
   private final Resource source;
+  private final @Nullable FileCache cache;
   private @Nullable EndpointBehavior behavior;
 
   /**
@@ -158,6 +167,7 @@ final class StaticFiles implements Closeable {
       }
 
       this.source = resolved;
+      this.cache = filesystem ? new FileCache(this::loadContent) : null;
     } catch (RuntimeException | Error failure) {
       try {
         resourceFactory.close();
@@ -325,7 +335,13 @@ final class StaticFiles implements Closeable {
   /** Releases the owned native resource factory, including mounted classpath archives. */
   @Override
   public void close() {
-    resourceFactory.close();
+    try {
+      if (cache != null) {
+        cache.flushCache();
+      }
+    } finally {
+      resourceFactory.close();
+    }
   }
 
   /**
@@ -342,21 +358,66 @@ final class StaticFiles implements Closeable {
       return;
     }
 
-    final var selected = filesystemResource(relative);
-    if (selected == null) {
+    final var resource = source.resolve(URIUtil.encodePath(relative));
+    final var attributes = checkedFile(resource);
+    if (attributes == null) {
       throw new NotFoundException();
     }
 
+    final var files = Objects.requireNonNull(cache);
+    if (attributes.size() <= files.getMaxCachedFileSize()) {
+      try {
+        final var content = files.lookup(version(relative, attributes), response.canLoadFile());
+        if (content != null) {
+          response
+              .setHeader(HttpHeaders.CACHE_CONTROL.value(), NO_CACHE)
+              .cachedFile(
+                  content,
+                  attributes.lastModifiedTime().toInstant(),
+                  content.getContentTypeValue());
+          return;
+        }
+      } catch (NoSuchFileException changed) {
+        // A changed file needs fresh selection. A null loader result would cache a miss.
+        final var current = source.resolve(URIUtil.encodePath(relative));
+        if (checkedFile(current) == null) {
+          throw new NotFoundException();
+        }
+
+        serveChannel(current, response);
+        return;
+      }
+    }
+
+    serveChannel(resource, response);
+  }
+
+  /**
+   * Transfers ownership of an uncached file to the response.
+   *
+   * @param resource freshly checked file
+   * @param response admitted response
+   * @throws IOException if the file cannot be opened or staged
+   */
+  @SuppressWarnings("java:S1181") // Preserve the staging failure when closing a failed transfer.
+  private void serveChannel(Resource resource, Response response) throws IOException {
+    final var selected = filesystemResource(resource);
+
     try {
       response
-          .setHeader(HttpHeaders.CACHE_CONTROL.value(), "no-cache")
+          .setHeader(HttpHeaders.CACHE_CONTROL.value(), NO_CACHE)
           .resource(
               selected.channel(),
               selected.length(),
               selected.lastModified(),
               contentType(selected.name()));
-    } catch (IOException | RuntimeException failure) {
-      selected.close();
+    } catch (IOException | RuntimeException | Error failure) {
+      try {
+        selected.close();
+      } catch (IOException | RuntimeException | Error cleanup) {
+        failure.addSuppressed(cleanup);
+      }
+
       throw failure;
     }
   }
@@ -379,25 +440,76 @@ final class StaticFiles implements Closeable {
     }
 
     response
-        .setHeader(HttpHeaders.CACHE_CONTROL.value(), "no-cache")
+        .setHeader(HttpHeaders.CACHE_CONTROL.value(), NO_CACHE)
         .resource(resource, contentType(resource.getFileName()));
+  }
+
+  /**
+   * Separates versions without interpreting any characters in the relative name.
+   *
+   * @param relative safe relative name
+   * @param attributes current file attributes
+   * @return cache key for this file version
+   */
+  private static String version(String relative, BasicFileAttributes attributes) {
+    final var modified = attributes.lastModifiedTime().toInstant();
+    return attributes.size()
+        + ":"
+        + modified.getEpochSecond()
+        + ":"
+        + modified.getNano()
+        + "/"
+        + relative;
+  }
+
+  /**
+   * Only admitted, bounded full requests can populate the cache.
+   *
+   * @param key version and safe relative name
+   * @return content backed by private bytes that remain valid after eviction
+   * @throws NoSuchFileException if the file disappears or changes during loading
+   * @throws IOException if the verified file cannot be read
+   */
+  private HttpContent loadContent(String key) throws IOException {
+    final var relative = key.substring(key.indexOf('/') + 1);
+    final var resource = source.resolve(URIUtil.encodePath(relative));
+    final var attributes = checkedFile(resource);
+    if (attributes == null || !key.equals(version(relative, attributes))) {
+      throw new NoSuchFileException(relative);
+    }
+
+    final var path = Objects.requireNonNull(resource.getPath());
+    final var bytes = new byte[Math.toIntExact(attributes.size())];
+
+    try (var channel =
+        Files.newByteChannel(path, StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS)) {
+      final var buffer = ByteBuffer.wrap(bytes);
+      while (buffer.hasRemaining()) {
+        if (channel.read(buffer) < 0) {
+          throw new NoSuchFileException(relative);
+        }
+      }
+    }
+
+    final var current = checkedFile(source.resolve(URIUtil.encodePath(relative)));
+    if (current == null || !key.equals(version(relative, current))) {
+      throw new NoSuchFileException(relative);
+    }
+
+    return new ResourceHttpContent(
+        new MemoryResource(path.toUri(), bytes), contentType(resource.getFileName()));
   }
 
   /**
    * Opens the selected pathname after admission and retains its channel for response completion.
    * Length comes from the channel; modification time is sampled from the trusted pathname.
    *
-   * @param relative validated relative resource path
-   * @return selected channel and metadata, or null when the resource is unavailable
+   * @param resource checked filesystem resource
+   * @return selected channel and metadata
    * @throws IOException if opening or reading metadata fails
    */
   @SuppressWarnings("java:S1181") // Release the channel if metadata selection fails fatally.
-  private @Nullable Selected filesystemResource(String relative) throws IOException {
-    final var resource = source.resolve(URIUtil.encodePath(relative));
-    if (!readable(resource)) {
-      return null;
-    }
-
+  private static Selected filesystemResource(Resource resource) throws IOException {
     final var path = Objects.requireNonNull(resource.getPath());
     final var channel =
         Files.newByteChannel(path, StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS);
@@ -551,16 +663,65 @@ final class StaticFiles implements Closeable {
    * @return whether the selected resource is a readable file within this mount
    */
   private boolean readable(Resource resource) {
-    if (!resource.exists()
-        || resource.isDirectory()
+    if (filesystem) {
+      return checkedFile(resource) != null;
+    }
+
+    return resource.exists()
+        && !resource.isDirectory()
+        && resource.isReadable()
+        && !resource.isAlias()
+        && source.contains(resource);
+  }
+
+  /**
+   * Checks the current path at selection and again after admission, including on hits.
+   *
+   * @param resource freshly resolved child
+   * @return current attributes, or null for an unavailable or aliased file
+   */
+  private @Nullable BasicFileAttributes checkedFile(Resource resource) {
+    final var path = resource.getPath();
+    if (path == null
         || !resource.isReadable()
         || resource.isAlias()
         || !source.contains(resource)) {
-      return false;
+      return null;
     }
 
-    final var path = resource.getPath();
-    return !filesystem || (path != null && Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS));
+    try {
+      final var attributes =
+          Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+      return attributes.isRegularFile() ? attributes : null;
+    } catch (IOException unavailable) {
+      return null;
+    }
+  }
+
+  /** Jetty owns storage and eviction. Partial requests may reuse bytes without loading a file. */
+  private static final class FileCache extends CachingHttpContentFactory {
+    /**
+     * Limits individual fills and retained content separately for each mount.
+     *
+     * @param loader reads a checked version on a miss
+     */
+    private FileCache(HttpContent.Factory loader) {
+      super(loader, null);
+      setMaxCachedFileSize(1024 * 1024);
+      setMaxCacheSize(16L * 1024 * 1024);
+    }
+
+    /**
+     * Looks up a version without filling the cache for partial or conditional requests.
+     *
+     * @param key file version
+     * @param load whether to load an absent version
+     * @return the selected content, or null on a lookup-only miss
+     * @throws IOException if loading fails
+     */
+    private @Nullable HttpContent lookup(String key, boolean load) throws IOException {
+      return load ? getContent(key) : getCache().get(key);
+    }
   }
 
   /** One open filesystem channel and its captured metadata. */

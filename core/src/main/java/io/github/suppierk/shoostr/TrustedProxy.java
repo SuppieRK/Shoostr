@@ -32,10 +32,8 @@ final class TrustedProxy {
   private static final String X_FORWARDED_PORT = "X-Forwarded-Port";
   private static final String X_FORWARDED_PROTO = "X-Forwarded-Proto";
   private static final String PROTO_FIELD = "proto";
-  private static final Pattern IPV4 = Pattern.compile("\\d{1,3}(?:\\.\\d{1,3}){3}");
   private static final Pattern IPV6 = Pattern.compile("[0-9A-Fa-f:.]+");
   private static final Pattern OBFUSCATED = Pattern.compile("_[A-Za-z0-9._-]+");
-  private static final Pattern DIGITS = Pattern.compile("\\d+");
   private static final QuotedStringTokenizer PARAMETERS =
       forwardingTokenizer(HttpCharacters.SEMICOLON_SIGN_STRING);
   private static final QuotedStringTokenizer ELEMENTS =
@@ -349,22 +347,26 @@ final class TrustedProxy {
 
       name = value.substring(0, separator);
       final var disclosedPort = value.substring(separator + 1);
-      if (!OBFUSCATED.matcher(disclosedPort).matches()) {
+      if (!obfuscated(disclosedPort)) {
         sourcePort = port(disclosedPort);
       }
     }
 
-    if ("unknown".equalsIgnoreCase(name) || OBFUSCATED.matcher(name).matches()) {
+    if ("unknown".equalsIgnoreCase(name) || obfuscated(name)) {
       return null;
     }
 
-    if (name.indexOf(HttpCharacters.PERCENT_SIGN) >= 0
-        || (!name.startsWith(HttpCharacters.OPEN_SQUARE_BRACKET_STRING)
-            && !IPV4.matcher(name).matches())) {
-      throw new IllegalArgumentException("Invalid forwarding address");
-    }
-
     return new InetSocketAddress(literalAddress(name), sourcePort);
+  }
+
+  /**
+   * Checks the obfuscated form only for nodes and ports with its required prefix.
+   *
+   * @param value unquoted node name or port
+   * @return whether the value is an obfuscated identifier
+   */
+  private static boolean obfuscated(String value) {
+    return value.startsWith("_") && OBFUSCATED.matcher(value).matches();
   }
 
   /**
@@ -376,19 +378,8 @@ final class TrustedProxy {
    */
   private static InetAddress literalAddress(String value) {
     try {
-      if (IPV4.matcher(value).matches()) {
-        final var octets = value.split("\\.", -1);
-        final var bytes = new byte[4];
-        for (var index = 0; index < bytes.length; index++) {
-          final var octet = Integer.parseInt(octets[index]);
-          if (octet > 255) {
-            throw new IllegalArgumentException("Invalid forwarding address");
-          }
-
-          bytes[index] = (byte) octet;
-        }
-
-        return InetAddress.getByAddress(bytes);
+      if (value.indexOf(HttpCharacters.COLON_SIGN) < 0) {
+        return InetAddress.getByAddress(ipv4Bytes(value));
       }
 
       var literal = value;
@@ -411,6 +402,29 @@ final class TrustedProxy {
     } catch (UnknownHostException failure) {
       throw new IllegalArgumentException("Invalid forwarding address", failure);
     }
+  }
+
+  /**
+   * Decodes exactly four ASCII decimal octets, including leading zeros.
+   *
+   * @param value unbracketed IPv4 address
+   * @return the four address bytes in network order
+   * @throws IllegalArgumentException if the value is not a dotted decimal address
+   */
+  private static byte[] ipv4Bytes(String value) {
+    final var bytes = new byte[4];
+    var start = 0;
+    for (var index = 0; index < bytes.length; index++) {
+      final var end = index == 3 ? value.length() : value.indexOf(HttpCharacters.DOT, start);
+      if (end - start > 3) {
+        throw new IllegalArgumentException("Invalid forwarding address");
+      }
+
+      bytes[index] = (byte) decimal(value, start, end, 255);
+      start = end + 1;
+    }
+
+    return bytes;
   }
 
   /**
@@ -451,16 +465,38 @@ final class TrustedProxy {
    * @throws IllegalArgumentException if the value is not a TCP port in range
    */
   private static int port(String value) {
-    if (!DIGITS.matcher(value).matches()) {
-      throw new IllegalArgumentException("Invalid forwarding port");
+    return decimal(value, 0, value.length(), 65535);
+  }
+
+  /**
+   * Reads an ASCII decimal octet or port, checking the bound before another digit can overflow.
+   *
+   * @param value forwarding field component
+   * @param start first digit
+   * @param end exclusive end of the digits
+   * @param maximum largest permitted value, either 255 or 65535
+   * @return the decoded number
+   * @throws IllegalArgumentException if the digits are absent, malformed or out of range
+   */
+  private static int decimal(String value, int start, int end, int maximum) {
+    if (start >= end) {
+      throw new IllegalArgumentException("Missing forwarding digits");
     }
 
-    final var port = Integer.parseInt(value);
-    if (port > 65535) {
-      throw new IllegalArgumentException("Invalid forwarding port");
+    var result = 0;
+    for (var index = start; index < end; index++) {
+      final var digit = value.charAt(index) - '0';
+      if (digit < 0 || digit > 9) {
+        throw new IllegalArgumentException("Invalid forwarding digit");
+      }
+
+      result = result * 10 + digit;
+      if (result > maximum) {
+        throw new IllegalArgumentException("Forwarding number out of range");
+      }
     }
 
-    return port;
+    return result;
   }
 
   /**

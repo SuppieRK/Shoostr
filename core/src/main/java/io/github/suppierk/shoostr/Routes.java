@@ -44,6 +44,11 @@ import org.jspecify.annotations.Nullable;
  * Options#setVirtualThreads(Boolean)} for virtual execution. Request observation context is
  * explicitly attached; arbitrary thread-local state and application-created child tasks are not
  * propagated.
+ *
+ * <p>WebSocket routes use Jetty's server context by default. Its context path is null, and ordinary
+ * HTTP handlers run without a WebSocket context scope. Enabling sessions or registering a native
+ * server, HTTP configuration or TLS callback retains a root context with path {@code /}. Route
+ * paths are the same in both cases.
  */
 public final class Routes {
   static final String EMPTY_PATH = "";
@@ -1965,7 +1970,8 @@ public final class Routes {
 
   /**
    * Mounts a filesystem directory below this scope. Explicit endpoint routes always take
-   * precedence, and only existing regular GET or HEAD resources are selected.
+   * precedence, and only existing regular GET or HEAD resources are selected. See {@link
+   * #staticFiles(String, Path, StaticOptions)} for file cache behavior.
    *
    * @param path relative mounted path
    * @param directory source directory
@@ -1980,6 +1986,12 @@ public final class Routes {
   /**
    * Mounts a filesystem directory with optional welcome-file and SPA fallback behavior. Explicit
    * endpoints retain precedence over this mount.
+   *
+   * <p>Each mount can cache up to 16 MiB of file content, with a limit of 1 MiB per file. Requests
+   * recheck the path after admission. The cache identifies files by relative name, size and last
+   * modification time. Publish changed content under a new name or change its modification time.
+   * Reusing the same name, size and timestamp can serve earlier bytes until eviction or application
+   * shutdown.
    *
    * @param path relative mounted path
    * @param directory source directory

@@ -334,6 +334,27 @@ class StaticResourcesTest {
   }
 
   @Test
+  void includesNewlyAvailableStaticMethodsAlongsideRegisteredMethodsAfterHeaderHooks()
+      throws Exception {
+    var app = new Shoostr();
+
+    try (Closeable cleanup = app::close) {
+      app.routes().put("/assets/new.txt", (request, response) -> {});
+      app.routes().post("/assets/new.txt", (request, response) -> {});
+      app.routes().staticFiles("/assets", temporaryDirectory);
+      app.onRequestHeaders(
+          (request, response) -> Files.writeString(temporaryDirectory.resolve("new.txt"), "hello"));
+
+      try (var test = TestServer.start(app)) {
+        var result = test.send(request -> request.path("/assets/new.txt"));
+
+        assertEquals(405, result.statusCode());
+        assertEquals("GET, HEAD, POST, PUT", result.headers().firstValue("Allow").orElseThrow());
+      }
+    }
+  }
+
+  @Test
   void negotiatesMethodsForExistingMountedFilesOnly() throws Exception {
     Files.writeString(temporaryDirectory.resolve("existing.txt"), "hello");
     var app = new Shoostr();
@@ -2296,6 +2317,146 @@ class StaticResourcesTest {
   }
 
   @Test
+  void reusesVerifiedBytesUntilTheFileVersionChanges() throws Exception {
+    var file = Files.writeString(temporaryDirectory.resolve("site.txt"), "first");
+    var original = Files.getLastModifiedTime(file);
+    var app = new Shoostr();
+
+    try (Closeable cleanup = app::close) {
+      app.routes().staticFiles("/assets", temporaryDirectory);
+
+      try (var server = TestServer.start(app)) {
+        assertEquals("first", mountedText(server));
+
+        Files.writeString(file, "other");
+        Files.setLastModifiedTime(file, original);
+        assertEquals("first", mountedText(server));
+
+        Files.setLastModifiedTime(file, FileTime.fromMillis(original.toMillis() - 5000));
+        assertEquals("other", mountedText(server));
+
+        Files.writeString(file, "longer");
+        Files.setLastModifiedTime(file, original);
+        assertEquals("longer", mountedText(server));
+      }
+    }
+  }
+
+  private static String mountedText(TestServer server) throws Exception {
+    var response =
+        server.send(
+            request -> request.path("/assets/site.txt"), HttpResponse.BodyHandlers.ofString());
+
+    assertEquals(200, response.statusCode());
+    return response.body();
+  }
+
+  @Test
+  void rangesReuseCachedBytesWithoutPopulatingTheCache() throws Exception {
+    var file = Files.writeString(temporaryDirectory.resolve("site.txt"), "first");
+    var original = Files.getLastModifiedTime(file);
+    var app = new Shoostr();
+
+    try (Closeable cleanup = app::close) {
+      app.routes().staticFiles("/assets", temporaryDirectory);
+
+      try (var server = TestServer.start(app)) {
+        assertEquals("irs", mountedInterval(server));
+
+        Files.writeString(file, "other");
+        Files.setLastModifiedTime(file, original);
+        assertEquals("other", mountedText(server));
+
+        Files.writeString(file, "third");
+        Files.setLastModifiedTime(file, original);
+        assertEquals("the", mountedInterval(server));
+      }
+    }
+  }
+
+  private static String mountedInterval(TestServer server) throws Exception {
+    var response =
+        server.send(
+            request -> request.path("/assets/site.txt").header("Range", "bytes=1-3"),
+            HttpResponse.BodyHandlers.ofString());
+
+    assertEquals(206, response.statusCode());
+    assertEquals("bytes 1-3/5", response.headers().firstValue("Content-Range").orElseThrow());
+    return response.body();
+  }
+
+  @Test
+  @Timeout(30)
+  void retainsSelectedBytesWhenEvictedBeforeFlush() throws Exception {
+    var file = Files.writeString(temporaryDirectory.resolve("site.txt"), "first");
+    var original = Files.getLastModifiedTime(file);
+    var staged = new CountDownLatch(1);
+    var release = new CountDownLatch(1);
+    var app = new Shoostr();
+
+    try (Closeable cleanup = app::close) {
+      app.beforeResponseFlush((request, response) -> {
+        if ("/assets/site.txt".equals(request.path()) && staged.getCount() > 0) {
+          staged.countDown();
+          assertTrue(release.await(20, TimeUnit.SECONDS));
+        }
+      });
+      app.routes().staticFiles("/assets", temporaryDirectory);
+
+      try (var server = TestServer.start(app);
+          var clients = Executors.newVirtualThreadPerTaskExecutor()) {
+        var pending = clients.submit(() -> mountedText(server));
+
+        try {
+          assertTrue(staged.await(5, TimeUnit.SECONDS));
+          Files.writeString(file, "other");
+          Files.setLastModifiedTime(file, original);
+          assertEquals("first", mountedText(server));
+
+          fillMountCache(server);
+          assertEquals("other", mountedText(server));
+        } finally {
+          release.countDown();
+        }
+
+        assertEquals("first", pending.get(5, TimeUnit.SECONDS));
+      }
+    }
+  }
+
+  private void fillMountCache(TestServer server) throws Exception {
+    var bytes = new byte[1024 * 1024];
+    for (int index = 0; index < 17; index++) {
+      var name = index + ".bin";
+      Files.write(temporaryDirectory.resolve(name), bytes);
+      var result =
+          server.send(
+              request -> request.path("/assets/" + name), HttpResponse.BodyHandlers.discarding());
+      assertEquals(200, result.statusCode());
+    }
+  }
+
+  @Test
+  void servesOversizedFilesFromTheCurrentChannelEvenWithAnUnchangedTimestamp() throws Exception {
+    var bytes = new byte[1024 * 1024 + 1];
+    var file = Files.write(temporaryDirectory.resolve("site.txt"), bytes);
+    var original = Files.getLastModifiedTime(file);
+    var app = new Shoostr();
+
+    try (Closeable cleanup = app::close) {
+      app.routes().staticFiles("/assets", temporaryDirectory);
+
+      try (var server = TestServer.start(app)) {
+        assertEquals(bytes.length, mountedText(server).length());
+        bytes[0] = 'x';
+        Files.write(file, bytes);
+        Files.setLastModifiedTime(file, original);
+        assertEquals('x', mountedText(server).charAt(0));
+      }
+    }
+  }
+
+  @Test
   void resolvesTheCurrentFilesystemFileForEachRequest() throws Exception {
     var file = temporaryDirectory.resolve("site.txt");
     Files.writeString(file, "first");
@@ -2328,19 +2489,28 @@ class StaticResourcesTest {
     }
   }
 
-  @Test
-  void rejectsAnAliasedMountReplacedAfterRouteAdmission() throws Exception {
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void rejectsAnAliasedMountReplacedAfterRouteAdmission(boolean warm) throws Exception {
     var publicDirectory = Files.createDirectory(temporaryDirectory.resolve("public"));
     var relocatedDirectory = temporaryDirectory.resolve("relocated");
     var externalDirectory = Files.createDirectory(temporaryDirectory.resolve("external"));
-    Files.writeString(publicDirectory.resolve("site.txt"), "mounted content");
-    Files.writeString(externalDirectory.resolve("site.txt"), "external content");
+    var mounted = Files.writeString(publicDirectory.resolve("site.txt"), "mounted content");
+    var external = Files.writeString(externalDirectory.resolve("site.txt"), "outside content");
+    Files.setLastModifiedTime(external, Files.getLastModifiedTime(mounted));
+    assertEquals(Files.size(mounted), Files.size(external));
+    assertEquals(Files.getLastModifiedTime(mounted), Files.getLastModifiedTime(external));
 
     {
       var app = new Shoostr();
+      var admissions = new AtomicInteger();
 
       try (Closeable appCleanup45 = app::close) {
         app.beforeRouteHandler((ignoredRequest, ignoredResponse) -> {
+          if (warm && admissions.getAndIncrement() == 0) {
+            return;
+          }
+
           Files.move(publicDirectory, relocatedDirectory);
           directoryLink(publicDirectory, externalDirectory);
         });
@@ -2348,15 +2518,60 @@ class StaticResourcesTest {
 
         try (var test = TestServer.start(app)) {
 
+          if (warm) {
+            assertEquals("mounted content", mountedText(test));
+          }
+
           var result =
               test.send(
                   request -> request.path("/assets/site.txt"),
                   HttpResponse.BodyHandlers.ofString());
 
           assertEquals(404, result.statusCode());
-          assertFalse(result.body().contains("external content"));
+          assertFalse(result.body().contains("outside content"));
+          assertFalse(result.body().contains("mounted content"));
         }
       }
+    }
+  }
+
+  @Test
+  void rejectsCachedContentWhenAdmissionRevokesReadPermission() throws Exception {
+    var file = Files.writeString(temporaryDirectory.resolve("site.txt"), "mounted content");
+    assumeTrue(Files.getFileStore(file).supportsFileAttributeView("posix"));
+    var original = Files.getPosixFilePermissions(file);
+    var denied = EnumSet.noneOf(PosixFilePermission.class);
+
+    try {
+      Files.setPosixFilePermissions(file, denied);
+      assumeTrue(!Files.isReadable(file), "Privileged host bypasses read permissions");
+      Files.setPosixFilePermissions(file, original);
+
+      var app = new Shoostr();
+      var admissions = new AtomicInteger();
+
+      try (Closeable cleanup = app::close) {
+        app.beforeRouteHandler((request, response) -> {
+          if (admissions.incrementAndGet() == 2) {
+            Files.setPosixFilePermissions(file, denied);
+          }
+        });
+        app.routes().staticFiles("/assets", temporaryDirectory);
+
+        try (var server = TestServer.start(app)) {
+          assertEquals("mounted content", mountedText(server));
+          var result =
+              server.send(
+                  request -> request.path("/assets/site.txt"),
+                  HttpResponse.BodyHandlers.ofString());
+
+          assertEquals(2, admissions.get());
+          assertEquals(404, result.statusCode());
+          assertFalse(result.body().contains("mounted content"));
+        }
+      }
+    } finally {
+      Files.setPosixFilePermissions(file, original);
     }
   }
 

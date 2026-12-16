@@ -1,6 +1,5 @@
 package io.github.suppierk.shoostr;
 
-import static io.github.suppierk.shoostr.Locks.getUnderLock;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -20,7 +19,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
-import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
@@ -28,7 +26,6 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.locks.Lock;
 import nl.jqno.equalsverifier.EqualsVerifier;
 import nl.jqno.equalsverifier.Warning;
 import nl.jqno.equalsverifier.api.ConfiguredEqualsVerifier;
@@ -43,10 +40,9 @@ import org.junit.jupiter.api.Test;
 
 class ApplicationOwnerEqualityTest {
   private static Object pendingTask(Shoostr app) throws ReflectiveOperationException {
-    var pending = (Set<?>) field(app, "pendingMatches");
-    var lock = (Lock) field(app, "pendingMatchesLock");
-
-    return Objects.requireNonNull(getUnderLock(lock, () -> pending.iterator().next()));
+    var snapshot = Shoostr.class.getDeclaredMethod("pendingTasks");
+    snapshot.setAccessible(true);
+    return ((List<?>) snapshot.invoke(app)).getFirst();
   }
 
   private static Object field(Object owner, String name) throws ReflectiveOperationException {

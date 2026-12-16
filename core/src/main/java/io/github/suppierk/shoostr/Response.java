@@ -1,7 +1,5 @@
 package io.github.suppierk.shoostr;
 
-import static io.github.suppierk.shoostr.Locks.runUnderLock;
-
 import io.github.suppierk.shoostr.http.Cookie;
 import io.github.suppierk.shoostr.http.HttpCharacters;
 import io.github.suppierk.shoostr.http.HttpHeaders;
@@ -13,9 +11,12 @@ import io.github.suppierk.shoostr.http.exceptions.AuthorizationDeniedException;
 import io.github.suppierk.shoostr.http.exceptions.NotAcceptableException;
 import java.io.IOException;
 import java.io.InputStream;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.VarHandle;
 import java.net.URI;
 import java.nio.ByteBuffer;
 import java.nio.channels.SeekableByteChannel;
+import java.nio.charset.CharacterCodingException;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.FileSystems;
@@ -25,18 +26,19 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.TreeMap;
-import java.util.TreeSet;
-import java.util.concurrent.locks.ReentrantLock;
+import java.util.concurrent.atomic.AtomicReference;
 import org.eclipse.jetty.compression.Compression;
 import org.eclipse.jetty.compression.server.CompressionConfig;
 import org.eclipse.jetty.compression.server.CompressionHandler;
 import org.eclipse.jetty.compression.server.internal.CompressionResponse;
 import org.eclipse.jetty.http.HttpDateTime;
 import org.eclipse.jetty.http.HttpField;
+import org.eclipse.jetty.http.HttpFields;
 import org.eclipse.jetty.http.HttpHeader;
 import org.eclipse.jetty.http.HttpVersion;
 import org.eclipse.jetty.http.MimeTypes;
@@ -48,9 +50,12 @@ import org.eclipse.jetty.http.content.ResourceHttpContent;
 import org.eclipse.jetty.http.pathmap.PathMappings;
 import org.eclipse.jetty.io.ByteBufferPool;
 import org.eclipse.jetty.io.Content;
+import org.eclipse.jetty.io.RetainableByteBuffer;
 import org.eclipse.jetty.server.Session;
 import org.eclipse.jetty.session.AbstractSessionManager;
 import org.eclipse.jetty.session.ManagedSession;
+import org.eclipse.jetty.util.Blocker;
+import org.eclipse.jetty.util.BufferUtil;
 import org.eclipse.jetty.util.Callback;
 import org.eclipse.jetty.util.resource.Resource;
 import org.eclipse.jetty.util.resource.ResourceFactory;
@@ -60,6 +65,10 @@ import org.jspecify.annotations.Nullable;
 public sealed class Response implements AutoCloseable {
   static final String EVENT_STREAM_CONTENT_TYPE = "text/event-stream; charset=utf-8";
 
+  // Avoid pool and callback costs for small bodies and fresh direct allocations above Jetty's
+  // default pool limit.
+  private static final int MIN_POOLED_BYTES = 16 * 1024;
+  private static final int MAX_POOLED_BYTES = 64 * 1024;
   private static final byte[] EMPTY = new byte[0];
   private static final List<HttpHeaders> CORS_RESPONSE_HEADERS =
       List.of(
@@ -83,6 +92,20 @@ public sealed class Response implements AutoCloseable {
   private static final HttpField JSON =
       new PreEncodedHttpField(HttpHeaders.CONTENT_TYPE.value(), "application/json");
 
+  // Ordinary fields preserve Jetty's charset inference and protocol-specific encoding.
+  private static final HttpField PLAIN = new HttpField(HttpHeader.CONTENT_TYPE, "text/plain");
+  private static final HttpField HTML = new HttpField(HttpHeader.CONTENT_TYPE, "text/html");
+  private static final HttpField BINARY =
+      new HttpField(HttpHeader.CONTENT_TYPE, "application/octet-stream");
+  private static final HttpField EVENT_STREAM =
+      new HttpField(HttpHeader.CONTENT_TYPE, EVENT_STREAM_CONTENT_TYPE);
+
+  private static final Map<HttpStatusCodes, byte[]> REASONS = reasons();
+
+  private static final int HTTP_DATE_LENGTH = 29;
+  private static final AtomicReference<Map.@Nullable Entry<String, Instant>> LAST_RESPONSE_DATE =
+      new AtomicReference<>();
+
   private final org.eclipse.jetty.server.Response delegate;
   private final Options options;
   private final Callback completion;
@@ -93,6 +116,10 @@ public sealed class Response implements AutoCloseable {
   private @Nullable Runnable afterFlush;
   private State state;
   private byte[] body;
+  private boolean bodySelected;
+  private boolean sharedBody;
+  // Finite bodies and pending stream batches are mutually exclusive.
+  private RetainableByteBuffer.@Nullable Mutable snapshot;
   private @Nullable Stream stream;
   private boolean frameworkClosing;
   private boolean flushCallback;
@@ -107,15 +134,14 @@ public sealed class Response implements AutoCloseable {
   private boolean encodingUnacceptable;
   private boolean encodingRejected;
   private boolean fileSelected;
-  private long headContentLength;
-  private @Nullable ResourceHttpContent resourceContent;
+  private @Nullable HttpContent resourceContent;
   private @Nullable SeekableByteChannel resourceChannel;
   private long resourceOffset;
   private long resourceLength;
   private @Nullable String requiredAllow;
   private @Nullable String requiredChallenge;
   private int requiredChallengeStatus;
-  private @Nullable Map<String, String> requiredCorsHeaders;
+  private @Nullable HttpFields requiredCorsHeaders;
   private @Nullable Throwable afterFlushFailure;
 
   /**
@@ -143,9 +169,22 @@ public sealed class Response implements AutoCloseable {
     this.flushCallback = false;
     this.beforeFlushFailed = false;
     this.discardInputBeforeFlush = false;
-    this.headContentLength = -1;
     this.state = State.OPEN;
     this.body = EMPTY;
+  }
+
+  /**
+   * Encodes the fixed reason phrases once for built-in error handling.
+   *
+   * @return UTF-8 bytes by status, shared only through read-only buffers
+   */
+  private static Map<HttpStatusCodes, byte[]> reasons() {
+    final var reasons = new EnumMap<HttpStatusCodes, byte[]>(HttpStatusCodes.class);
+    for (final var status : HttpStatusCodes.values()) {
+      reasons.put(status, status.reasonPhrase().getBytes(StandardCharsets.UTF_8));
+    }
+
+    return reasons;
   }
 
   /**
@@ -800,7 +839,7 @@ public sealed class Response implements AutoCloseable {
    *
    * @param headers immutable policy-selected fields, including cache variation
    */
-  void corsHeaders(Map<String, String> headers) {
+  void corsHeaders(HttpFields headers) {
     requiredCorsHeaders = headers;
   }
 
@@ -825,43 +864,50 @@ public sealed class Response implements AutoCloseable {
    *
    * @param fields immutable CORS decision for this invocation
    */
-  private void protectCorsHeaders(Map<String, String> fields) {
+  private void protectCorsHeaders(HttpFields fields) {
     for (final var header : CORS_RESPONSE_HEADERS) {
       delegate.getHeaders().remove(header.value());
     }
 
-    for (final var entry : fields.entrySet()) {
-      if (HttpHeaders.VARY.equalsIgnoreCase(entry.getKey())) {
-        mergeVary(entry.getValue());
+    final var existing = delegate.getHeaders().getValuesList(HttpHeaders.VARY.value());
+    for (var index = 0; index < fields.size(); index++) {
+      final var field = fields.getField(index);
+      if (field.getHeader() == HttpHeader.VARY) {
+        mergeVary(existing, field);
       } else {
-        delegate.getHeaders().put(entry.getKey(), entry.getValue());
+        delegate.getHeaders().put(field);
       }
     }
   }
 
   /**
-   * Merges the required cache variation without weakening an existing wildcard.
+   * Appends a required field only if neither its name nor a wildcard is already present.
    *
-   * @param required comma-separated field names selected by policy
+   * @param existing original Vary lines
+   * @param required one required field
    */
-  private void mergeVary(String required) {
-    final var existing = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
-    for (final var value : delegate.getHeaders().getValuesList(HttpHeaders.VARY.value())) {
+  private void mergeVary(List<String> existing, HttpField required) {
+    for (final var value : existing) {
       for (final var token : value.split(HttpCharacters.COMMA_SIGN_STRING, -1)) {
-        existing.add(token.trim());
+        final var name = token.trim();
+        if (HttpCharacters.ASTERISK_STRING.equals(name)
+            || required.getValue().equalsIgnoreCase(name)) {
+          return;
+        }
       }
     }
 
-    if (existing.contains(HttpCharacters.ASTERISK_STRING)) {
-      return;
-    }
+    delegate.getHeaders().add(required);
+  }
 
-    for (final var token : required.split(HttpCharacters.COMMA_SIGN_STRING, -1)) {
-      final var name = token.trim();
-      if (existing.add(name)) {
-        delegate.getHeaders().add(HttpHeaders.VARY.value(), name);
-      }
-    }
+  /**
+   * Stages built-in text with the same checks as application text.
+   *
+   * @param value shared UTF-8 bytes owned by the framework
+   */
+  final void generated(byte[] value) {
+    stageBody(TEXT_CONTENT_TYPE, value, true);
+    sharedBody = true;
   }
 
   /**
@@ -874,7 +920,7 @@ public sealed class Response implements AutoCloseable {
   public Response text(String value) {
     Objects.requireNonNull(value);
 
-    return body(TEXT_CONTENT_TYPE, value.getBytes(StandardCharsets.UTF_8));
+    return stageBody(TEXT_CONTENT_TYPE, value.getBytes(StandardCharsets.UTF_8), true);
   }
 
   /**
@@ -899,7 +945,7 @@ public sealed class Response implements AutoCloseable {
             : MediaType.TEXT_PLAIN.withCharset(charset).value();
     requireEncodedBody(contentType);
 
-    return body(contentType, value.getBytes(charset));
+    return stageBody(contentType, value.getBytes(charset), Request.isStandardCharset(charset));
   }
 
   /**
@@ -980,17 +1026,7 @@ public sealed class Response implements AutoCloseable {
    * @throws IllegalStateException if file output is already selected
    */
   public Response body(String contentType, byte[] value) {
-    requireBodySelection();
-
-    Objects.requireNonNull(value);
-    if (value.length > options.getMaxResponseBytes()) {
-      throw new IllegalArgumentException("Finite response exceeds limit");
-    }
-
-    contentType(contentType);
-    headContentLength = -1;
-    body = value.clone();
-    return this;
+    return stageBody(contentType, value, false);
   }
 
   /**
@@ -1004,6 +1040,87 @@ public sealed class Response implements AutoCloseable {
    */
   public Response body(MediaType contentType, byte[] value) {
     return body(Objects.requireNonNull(contentType).value(), value);
+  }
+
+  /**
+   * Stages an encoded body after validating the selection and byte limit.
+   *
+   * @param contentType media type for the response
+   * @param value encoded bytes
+   * @param owned whether only Shoostr can access the encoded bytes
+   * @return this response
+   * @throws IllegalArgumentException if the body exceeds the configured limit
+   * @throws IllegalStateException if finite output is unavailable
+   */
+  private Response stageBody(String contentType, byte[] value, boolean owned) {
+    requireBodySelection();
+
+    Objects.requireNonNull(value);
+    if (value.length > options.getMaxResponseBytes()) {
+      throw new IllegalArgumentException("Finite response exceeds limit");
+    }
+
+    contentType(contentType);
+
+    if (!owned && !head && value.length >= MIN_POOLED_BYTES && value.length <= MAX_POOLED_BYTES) {
+      final var copied = copySnapshot(value, value.length, value.length);
+
+      discardBody();
+      snapshot = copied;
+    } else {
+      final var copied = owned ? value : value.clone();
+
+      discardBody();
+      body = copied;
+    }
+
+    bodySelected = true;
+    return this;
+  }
+
+  /**
+   * Copies borrowed bytes into the request's Jetty pool before publishing a new selection.
+   *
+   * @param value source bytes
+   * @param length prefix to preserve
+   * @param capacity space for the entire pending write
+   * @return the staged buffer owned by this response
+   */
+  private RetainableByteBuffer.Mutable copySnapshot(byte[] value, int length, int capacity) {
+    final var buffer = nativeRequest().getComponents().getByteBufferPool().acquire(capacity, true);
+
+    var copied = false;
+
+    try {
+      buffer.put(value, 0, length);
+      copied = true;
+      return buffer;
+    } finally {
+      if (!copied) {
+        buffer.release();
+      }
+    }
+  }
+
+  /**
+   * Returns the size of the selected representation.
+   *
+   * @return staged byte count
+   */
+  private int bodyLength() {
+    return snapshot == null ? body.length : snapshot.remaining();
+  }
+
+  /** Releases unsubmitted storage, including output abandoned by a native upgrade. */
+  final void discardBody() {
+    bodySelected = false;
+    sharedBody = false;
+    body = EMPTY;
+    if (snapshot != null) {
+      final var discarded = snapshot;
+      snapshot = null;
+      discarded.release();
+    }
   }
 
   /**
@@ -1041,7 +1158,8 @@ public sealed class Response implements AutoCloseable {
 
       if (head) {
         contentType(contentType);
-        headContentLength = -1;
+        // GET can replace an empty selection with a stream whose length is unknown.
+        bodySelected = bodyLength() != 0;
         return this;
       }
 
@@ -1093,7 +1211,38 @@ public sealed class Response implements AutoCloseable {
       throw new IOException("Only default-filesystem paths are supported");
     }
 
-    return resource(ResourceFactory.root().newResource(resource), contentType);
+    // Jetty probes nonzero offsets before its path copier owns cleanup. Keep that probe
+    // independent of the connector pool, which may reject an acquisition.
+    final var buffers =
+        nativeRequest().getHeaders().contains(HttpHeader.RANGE) ? null : pathBuffers();
+    return resource(ResourceFactory.root().newResource(resource), contentType, buffers);
+  }
+
+  /**
+   * Preserves the first write boundary if a file is truncated after selection. Jetty fills the path
+   * copier's entire backing buffer before writing, even if a pool rounds the size up.
+   *
+   * @return transfer buffers with the original path copier capacity
+   */
+  private ByteBufferPool.Sized pathBuffers() {
+    final var pool = nativeRequest().getComponents().getByteBufferPool();
+    return new ByteBufferPool.Sized(pool, true, ByteBufferPool.SIZED_NON_POOLING.getSize()) {
+      /**
+       * Borrows a buffer if its capacity matches the path copier's original write size.
+       *
+       * @return an exact-size pooled buffer or Jetty's unpooled fallback
+       */
+      @Override
+      public RetainableByteBuffer.Mutable acquire() {
+        final var buffer = super.acquire();
+        if (buffer.getByteBuffer().capacity() == getSize()) {
+          return buffer;
+        }
+
+        buffer.release();
+        return ByteBufferPool.SIZED_NON_POOLING.acquire();
+      }
+    };
   }
 
   /**
@@ -1125,11 +1274,27 @@ public sealed class Response implements AutoCloseable {
    * @throws IllegalArgumentException if a selected entity tag is invalid
    */
   Response resource(Resource resource, String contentType) throws IOException {
+    return resource(resource, contentType, null);
+  }
+
+  /**
+   * Stages metadata and selects the interval before Jetty opens the resource.
+   *
+   * @param resource selected file or classpath resource
+   * @param contentType response media type
+   * @param buffers transfer buffers, or null for Jetty's default resource policy
+   * @return this response
+   * @throws IOException if metadata is unavailable
+   * @throws IllegalArgumentException if the entity tag is invalid
+   */
+  private Response resource(
+      Resource resource, String contentType, ByteBufferPool.@Nullable Sized buffers)
+      throws IOException {
     Objects.requireNonNull(resource);
     requireFileSelection();
 
     fileSelected = true;
-    final var content = new ResourceHttpContent(resource, contentType);
+    final var content = new ResourceHttpContent(resource, contentType, buffers);
     final var length = content.getContentLengthValue();
     if (length < 0) {
       throw new IOException("File length is unavailable");
@@ -1177,6 +1342,49 @@ public sealed class Response implements AutoCloseable {
 
     fileSelected = true;
     resourceChannel = channel;
+    fileHeaders(length, lastModified, contentType);
+    return this;
+  }
+
+  /**
+   * Avoids reading a cold file in full for partial or potentially bodyless responses.
+   *
+   * @return whether this request can populate the filesystem cache
+   */
+  boolean canLoadFile() {
+    final var headers = nativeRequest().getHeaders();
+    return !head
+        && !headers.contains(HttpHeader.RANGE)
+        && !headers.contains(HttpHeader.IF_MATCH)
+        && !headers.contains(HttpHeader.IF_NONE_MATCH)
+        && !headers.contains(HttpHeader.IF_MODIFIED_SINCE)
+        && !headers.contains(HttpHeader.IF_UNMODIFIED_SINCE);
+  }
+
+  /**
+   * Stages immutable bytes with the original file's validators, even after cache eviction.
+   *
+   * @param content selected memory-backed content
+   * @param lastModified source modification time
+   * @param contentType selected media type
+   */
+  void cachedFile(HttpContent content, Instant lastModified, String contentType) {
+    requireFileSelection();
+    fileSelected = true;
+    if (fileHeaders(content.getContentLengthValue(), lastModified, contentType)) {
+      resourceContent = content;
+    }
+  }
+
+  /**
+   * Applies the same metadata and preconditions to open channels and cached bytes.
+   *
+   * @param length full representation length
+   * @param lastModified source modification time
+   * @param contentType selected media type
+   * @return whether to retain the representation for transfer
+   */
+  private boolean fileHeaders(long length, Instant lastModified, String contentType) {
     contentType(contentType);
     final var effectiveLastModified =
         Objects.requireNonNull(effectiveLastModified(lastModified, responseDate()));
@@ -1188,8 +1396,7 @@ public sealed class Response implements AutoCloseable {
     delegate.getHeaders().put(HttpHeaders.ACCEPT_RANGES.value(), BYTES_RANGES);
     delegate.getHeaders().put(HttpHeader.CONTENT_LENGTH, length);
 
-    selectResourceInterval(length, tag, effectiveLastModified);
-    return this;
+    return selectResourceInterval(length, tag, effectiveLastModified);
   }
 
   /**
@@ -1199,7 +1406,7 @@ public sealed class Response implements AutoCloseable {
    */
   private void requireFileSelection() {
     require(State.OPEN);
-    if (gating || body.length != 0 || fileSelected) {
+    if (gating || bodyLength() != 0 || fileSelected) {
       throw new IllegalStateException("Response cannot become a file");
     }
   }
@@ -1314,9 +1521,23 @@ public sealed class Response implements AutoCloseable {
    */
   private Instant responseDate() {
     final var value = delegate.getHeaders().get(HttpHeaders.DATE.value());
-    final var epoch = value == null ? -1 : HttpDateTime.parseToEpoch(value);
-    if (epoch >= 0) {
-      return Instant.ofEpochMilli(epoch);
+    final var cached = LAST_RESPONSE_DATE.get();
+    if (cached != null && cached.getKey().equals(value)) {
+      return cached.getValue();
+    }
+
+    if (value != null) {
+      final var epoch = HttpDateTime.parseToEpoch(value);
+      if (epoch >= 0) {
+        final var parsed = Instant.ofEpochMilli(epoch);
+
+        // Jetty normally shares one date per second. Bound retention for custom headers.
+        if (value.length() == HTTP_DATE_LENGTH) {
+          LAST_RESPONSE_DATE.set(Map.entry(value, parsed));
+        }
+
+        return parsed;
+      }
     }
 
     final var date = Instant.now();
@@ -1509,7 +1730,7 @@ public sealed class Response implements AutoCloseable {
       throw new IllegalStateException("SSE route requires an event stream");
     }
 
-    if (gating || body.length != 0 || fileSelected || !permitsBody()) {
+    if (gating || bodyLength() != 0 || fileSelected || !permitsBody()) {
       throw new IllegalStateException("Response cannot become a stream");
     }
 
@@ -1859,7 +2080,6 @@ public sealed class Response implements AutoCloseable {
 
     if (fileSelected) {
       discardResource();
-      headContentLength = -1;
       delegate.getHeaders().remove(HttpHeaders.ETAG.value());
       delegate.getHeaders().remove(HttpHeaders.LAST_MODIFIED.value());
       delegate.getHeaders().remove(HttpHeaders.ACCEPT_RANGES.value());
@@ -1869,7 +2089,7 @@ public sealed class Response implements AutoCloseable {
     delegate.getHeaders().remove(HttpHeaders.CONTENT_TYPE.value());
     delegate.getHeaders().remove(HttpHeaders.CONTENT_LENGTH.value());
     delegate.getHeaders().remove(HttpHeaders.CONTENT_RANGE.value());
-    body = EMPTY;
+    discardBody();
     return this;
   }
 
@@ -1901,8 +2121,13 @@ public sealed class Response implements AutoCloseable {
   void error(HttpStatusCodes status) throws IOException {
     reset(status);
     delegate.getHeaders().put(TEXT);
-    final var message = status.reasonPhrase().getBytes(StandardCharsets.UTF_8);
-    body = message.length <= options.getMaxResponseBytes() ? message : EMPTY;
+    final var message = Objects.requireNonNull(REASONS.get(status));
+    if (message.length <= options.getMaxResponseBytes()) {
+      body = message;
+      bodySelected = true;
+      sharedBody = true;
+    }
+
     complete();
   }
 
@@ -1927,13 +2152,12 @@ public sealed class Response implements AutoCloseable {
     }
 
     state = State.OPEN;
-    body = EMPTY;
+    discardBody();
     stream = null;
     eventStreamOnly = false;
     discardResource();
     requiredAllow = null;
     afterFlushFailure = null;
-    headContentLength = -1;
     status(status.value());
   }
 
@@ -1943,9 +2167,8 @@ public sealed class Response implements AutoCloseable {
    */
   void preflight() {
     require(State.OPEN);
-    body = EMPTY;
+    discardBody();
     discardResource();
-    headContentLength = -1;
     delegate.getHeaders().remove(HttpHeaders.CONTENT_TYPE.value());
     delegate.getHeaders().remove(HttpHeaders.CONTENT_LENGTH.value());
     delegate.getHeaders().remove(HttpHeaders.CONTENT_RANGE.value());
@@ -2012,28 +2235,76 @@ public sealed class Response implements AutoCloseable {
       return;
     }
 
-    if (!permitsBody() && !head && body.length != 0) {
+    if (!permitsBody() && !head && bodyLength() != 0) {
       throw new IllegalStateException("Status does not allow a body");
     }
 
-    stageContentLength();
-    notifyBeforeFlush(true, body.length);
+    if (!head && permitsBody()) {
+      delegate.getHeaders().put(HttpHeader.CONTENT_LENGTH, bodyLength());
+    }
+
+    final var last = !head || stageHeadLength();
+    notifyBeforeFlush(true, bodyLength());
     // End application access before handing the buffer to a potentially asynchronous write.
     state = State.CLOSED;
     protectRequiredHeaders();
-    final var bytes = ByteBuffer.wrap(body);
-    body = EMPTY;
     if (head && compressionHandler != null && permitsBody()) {
       Content.Sink.write(delegate, false, ByteBuffer.wrap(EMPTY));
     }
 
     if (afterFlush == null) {
-      delegate.write(true, bytes, completion);
+      submitBody(last, completion);
     } else {
       final var flushing = new FlushCompletion();
 
-      delegate.write(true, bytes, flushing);
+      submitBody(last, flushing);
       flushing.afterFlush();
+    }
+  }
+
+  /**
+   * Transfers snapshot ownership to the transport until its write completes.
+   *
+   * @param last whether this write completes the response
+   * @param callback completion for this submission
+   */
+  private void submitBody(boolean last, Callback callback) {
+    if (snapshot == null) {
+      // Each write owns its cursor. Native wrappers must not receive writable shared bytes.
+      final var bytes =
+          sharedBody ? ByteBuffer.wrap(body).asReadOnlyBuffer() : ByteBuffer.wrap(body);
+
+      sharedBody = false;
+      body = EMPTY;
+
+      delegate.write(last, bytes, callback);
+      return;
+    }
+
+    submitSnapshot(last, callback);
+  }
+
+  /**
+   * Transfers the pending buffer to the callback, even if the submitting thread stops waiting.
+   *
+   * @param last whether the write completes the response
+   * @param callback downstream completion
+   */
+  private void submitSnapshot(boolean last, Callback callback) {
+    final var pending = Objects.requireNonNull(snapshot);
+    final var bytes = pending.getByteBuffer();
+    final var write = new SnapshotCompletion(pending, callback);
+    snapshot = null;
+
+    var submitted = false;
+
+    try {
+      delegate.write(last, bytes, write);
+      submitted = true;
+    } finally {
+      if (!submitted) {
+        write.release();
+      }
     }
   }
 
@@ -2047,7 +2318,7 @@ public sealed class Response implements AutoCloseable {
 
     write(true, activeStream.used);
     activeStream.used = 0;
-    body = EMPTY;
+    discardBody();
     state = State.CLOSED;
 
     completion.succeeded();
@@ -2059,6 +2330,7 @@ public sealed class Response implements AutoCloseable {
    * @throws IOException if the transport cannot complete the response
    */
   private void completeResource() throws IOException {
+    final var last = !head || stageHeadLength();
     notifyBeforeFlush(true, resourceLength);
     state = State.CLOSED;
     protectRequiredHeaders();
@@ -2070,7 +2342,7 @@ public sealed class Response implements AutoCloseable {
         Content.Sink.write(delegate, false, ByteBuffer.wrap(EMPTY));
       }
 
-      delegate.write(true, ByteBuffer.wrap(EMPTY), flushing);
+      delegate.write(last, ByteBuffer.wrap(EMPTY), flushing);
       flushing.afterFlush();
       return;
     }
@@ -2081,7 +2353,7 @@ public sealed class Response implements AutoCloseable {
 
       try {
         channel.position(resourceOffset);
-        source = Content.Source.from(ByteBufferPool.SIZED_NON_POOLING, channel, 0, resourceLength);
+        source = Content.Source.from(channelBuffers(), channel, 0, resourceLength);
       } catch (IOException | RuntimeException failure) {
         closeResourceChannel();
         throw failure;
@@ -2102,6 +2374,16 @@ public sealed class Response implements AutoCloseable {
     flushing.afterFlush();
   }
 
+  /**
+   * Uses the request's pool with the direct buffer size used by Jetty's ResourceHandler.
+   *
+   * @return buffer policy for a file transfer
+   */
+  private ByteBufferPool.Sized channelBuffers() {
+    return new ByteBufferPool.Sized(
+        nativeRequest().getComponents().getByteBufferPool(), true, 32_768);
+  }
+
   /** Closes an unsubmitted filesystem descriptor without masking response cleanup. */
   private void closeResourceChannel() {
     final var channel = resourceChannel;
@@ -2115,15 +2397,28 @@ public sealed class Response implements AutoCloseable {
     }
   }
 
-  /** Sets the finite representation length when the selected status permits one. */
-  private void stageContentLength() {
-    if (permitsBody() && !head) {
-      delegate.getHeaders().put(HttpHeader.CONTENT_LENGTH, body.length);
-    } else if (head && headContentLength >= 0) {
-      delegate.getHeaders().put(HttpHeader.CONTENT_LENGTH, headContentLength);
-    } else if (head && body.length > 0) {
-      delegate.getHeaders().put(HttpHeader.CONTENT_LENGTH, body.length);
+  /**
+   * Stages known HEAD lengths before flush hooks. Jetty infers a length from a final first write,
+   * so let the channel finish after a nonfinal write when the GET length is unknown.
+   *
+   * @return whether the body submission can be final
+   */
+  private boolean stageHeadLength() {
+    if (requiredAllow != null && permitsBody()) {
+      // A custom file renderer can already have staged the length of the rejection.
+      delegate.getHeaders().remove(HttpHeader.CONTENT_LENGTH);
+    } else if (!fileSelected && bodySelected) {
+      if (bodyLength() > 0) {
+        delegate.getHeaders().put(HttpHeader.CONTENT_LENGTH, bodyLength());
+      }
+
+      return true;
     }
+
+    // Compression already commits the headers with a separate nonfinal write.
+    return !permitsBody()
+        || compressionHandler != null
+        || delegate.getHeaders().contains(HttpHeader.CONTENT_LENGTH);
   }
 
   /**
@@ -2144,7 +2439,7 @@ public sealed class Response implements AutoCloseable {
   void requireWebSocketUpgrade() {
     require(State.OPEN);
     if (delegate.isCommitted()
-        || body.length != 0
+        || bodyLength() != 0
         || fileSelected
         || status() != HttpStatusCodes.OK.value()
         || delegate.getHeaders().contains(HttpHeaders.CONTENT_TYPE.value())) {
@@ -2158,13 +2453,13 @@ public sealed class Response implements AutoCloseable {
    * bytes.
    */
   void fail() {
-    closeResourceChannel();
-    body = EMPTY;
     state = State.FAILED;
+    closeResourceChannel();
+    discardBody();
   }
 
   /**
-   * Validates the media type and reuses pre-encoded fields for common responses.
+   * Validates the media type and reuses fields for common responses.
    *
    * @param value media type to send
    */
@@ -2185,6 +2480,10 @@ public sealed class Response implements AutoCloseable {
       case TEXT_CONTENT_TYPE -> TEXT;
       case "text/plain;charset=utf-8" -> COMPACT_TEXT;
       case "application/json" -> JSON;
+      case "text/plain" -> PLAIN;
+      case "text/html" -> HTML;
+      case "application/octet-stream" -> BINARY;
+      case EVENT_STREAM_CONTENT_TYPE -> EVENT_STREAM;
       default -> new HttpField(HttpHeader.CONTENT_TYPE, value);
     };
   }
@@ -2202,9 +2501,9 @@ public sealed class Response implements AutoCloseable {
   }
 
   /**
-   * Returns the transport request required by conditional and range file handling.
+   * Returns the transport request for response metadata and buffer allocation.
    *
-   * @return the request retained for the selected file response
+   * @return the request paired with this response
    */
   private org.eclipse.jetty.server.Request nativeRequest() {
     return request.nativeRequest();
@@ -2234,15 +2533,27 @@ public sealed class Response implements AutoCloseable {
     final var activeStream = Objects.requireNonNull(stream);
     notifyBeforeFlush(last, length);
 
+    var flushed = false;
+
     try {
       protectRequiredHeaders();
 
-      Content.Sink.write(delegate, last, activeStream.view(length));
+      if (snapshot == null) {
+        Content.Sink.write(delegate, last, activeStream.view(length));
+      } else {
+        try (var callback = Blocker.callback()) {
+          submitSnapshot(last, callback);
+          callback.block();
+        }
+      }
+
       notifyAfterFlush();
-    } catch (IOException | RuntimeException failure) {
-      state = State.FAILED;
-      activeStream.view = null;
-      throw failure;
+      flushed = true;
+    } finally {
+      if (!flushed) {
+        state = State.FAILED;
+        activeStream.view = null;
+      }
     }
   }
 
@@ -2334,8 +2645,7 @@ public sealed class Response implements AutoCloseable {
      * @throws IOException if the transport write fails
      */
     public EventStream send(String data) throws IOException {
-      writeData(Objects.requireNonNull(data));
-      output.flush();
+      sendData(Objects.requireNonNull(data), null);
       return this;
     }
 
@@ -2360,8 +2670,7 @@ public sealed class Response implements AutoCloseable {
         output.write("retry: " + event.retry().toMillis() + "\n");
       }
 
-      writeData(event.data());
-      output.flush();
+      sendData(event.data(), null);
       return this;
     }
 
@@ -2393,23 +2702,24 @@ public sealed class Response implements AutoCloseable {
     }
 
     /**
-     * Writes every payload line as one data field without ending the event until the final line.
+     * Writes one data field per line and flushes the complete event.
      *
      * @param data event payload
+     * @param encoded validated UTF-8 snapshot of the same payload, if available
      * @throws IOException if the transport write fails
      */
-    private void writeData(String data) throws IOException {
+    private void sendData(String data, byte @Nullable [] encoded) throws IOException {
       // Check LF first so common multiline data avoids a full scan for absent CR.
       if (data.indexOf('\n') < 0 && data.indexOf('\r') < 0) {
         output.write(DATA_PREFIX);
-        output.write(data);
+        output.write(encoded == null ? data.getBytes(StandardCharsets.UTF_8) : encoded);
         output.write(EVENT_TERMINATOR);
-        return;
+      } else {
+        writeLines(data, "data: ");
+        output.write("\n");
       }
 
-      writeLines(data, "data: ");
-
-      output.write("\n");
+      output.flush();
     }
 
     /**
@@ -2467,12 +2777,27 @@ public sealed class Response implements AutoCloseable {
         Objects.requireNonNull(value);
 
         final var bytes = Objects.requireNonNull(codec.write(value), "Codec returned null bytes");
-        // Reporting decoding rejects malformed output before even a data prefix is written.
-        final var text =
-            StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString();
 
-        super.send(text);
+        // A flush hook can mutate the codec's array while later bytes are still pending.
+        final var snapshot = bytes.clone();
+        super.sendData(decodeEvent(snapshot), snapshot);
         return this;
+      }
+
+      /**
+       * Distinguishes a literal replacement character from a decoding error before any write.
+       *
+       * @param snapshot private copy of the encoded event
+       * @return the complete, valid event text
+       * @throws CharacterCodingException if the codec returned malformed UTF-8
+       */
+      private static String decodeEvent(byte[] snapshot) throws CharacterCodingException {
+        final var text = new String(snapshot, StandardCharsets.UTF_8);
+        if (text.indexOf('�') >= 0) {
+          StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(snapshot));
+        }
+
+        return text;
       }
 
       /** {@inheritDoc} */
@@ -2505,23 +2830,87 @@ public sealed class Response implements AutoCloseable {
     }
   }
 
-  /** Coordinates transport completion with the post-flush callback exactly once. */
-  private final class FlushCompletion implements Callback {
-    private final ReentrantLock completionLock;
-    private CompletionProgress progress;
-    private @Nullable Throwable afterFailure;
-    private @Nullable Throwable transportFailure;
+  /** Releases the snapshot once even if a callback runs inline and submission throws. */
+  private static final class SnapshotCompletion implements Callback {
+    private final AtomicReference<@Nullable RetainableByteBuffer> buffer;
+    private final Callback downstream;
 
-    /** Creates an independent lock for this submission's completion state. */
-    private FlushCompletion() {
-      this.completionLock = new ReentrantLock();
-      this.progress = CompletionProgress.WAITING_FOR_BOTH;
+    /**
+     * Takes ownership of a write's bytes.
+     *
+     * @param buffer submitted snapshot
+     * @param downstream original transport callback
+     */
+    private SnapshotCompletion(RetainableByteBuffer buffer, Callback downstream) {
+      this.buffer = new AtomicReference<>(buffer);
+      this.downstream = downstream;
     }
 
-    /** Marks the response submission as successful from the transport's perspective. */
+    /**
+     * Preserves the invocation policy of the original callback.
+     *
+     * @return the downstream invocation type
+     */
+    @Override
+    public InvocationType getInvocationType() {
+      return downstream.getInvocationType();
+    }
+
+    /** Returns the snapshot before reporting a successful write. */
     @Override
     public void succeeded() {
-      runUnderLock(completionLock, () -> complete(CompletionProgress.WAITING_FOR_AFTER_FLUSH));
+      release();
+      downstream.succeeded();
+    }
+
+    /**
+     * Returns the snapshot before reporting a failed write.
+     *
+     * @param failure transport failure
+     */
+    @Override
+    public void failed(Throwable failure) {
+      release();
+      downstream.failed(failure);
+    }
+
+    /** Returns the buffer to Jetty on the first terminal signal. */
+    private void release() {
+      final var acquired = buffer.getAndSet(null);
+      if (acquired != null) {
+        acquired.release();
+      }
+    }
+  }
+
+  /** Coordinates transport completion with the post-flush callback exactly once. */
+  private final class FlushCompletion implements Callback {
+    private static final VarHandle PROGRESS_HANDLE;
+
+    static {
+      try {
+        PROGRESS_HANDLE =
+            MethodHandles.lookup().findVarHandle(FlushCompletion.class, "progress", Object.class);
+      } catch (ReflectiveOperationException failure) {
+        throw new ExceptionInInitializerError(failure);
+      }
+    }
+
+    // While the hook runs, a Throwable represents the latest failed transport arrival.
+    @SuppressWarnings("java:S1068") // PROGRESS_HANDLE reads and updates this field atomically.
+    private Object progress;
+
+    private @Nullable Throwable afterFailure;
+
+    /** Starts with both the write and the hook pending. */
+    private FlushCompletion() {
+      this.progress = CompletionProgress.PENDING;
+    }
+
+    /** Records a successful write without erasing a pending transport failure. */
+    @Override
+    public void succeeded() {
+      transport(CompletionProgress.SUCCEEDED);
     }
 
     /**
@@ -2531,49 +2920,59 @@ public sealed class Response implements AutoCloseable {
      */
     @Override
     public void failed(Throwable failure) {
-      runUnderLock(
-          completionLock,
-          () -> {
-            transportFailure = failure;
-            complete(CompletionProgress.WAITING_FOR_AFTER_FLUSH);
-          });
-    }
-
-    /** Runs post-flush observation and releases the terminal callback once both sides finish. */
-    private void afterFlush() {
-      runUnderLock(
-          completionLock,
-          () -> {
-            try {
-              notifyAfterFlush();
-            } catch (RuntimeException failure) {
-              afterFailure = failure;
-              afterFlushFailure = failure;
-            }
-
-            complete(CompletionProgress.WAITING_FOR_TRANSPORT);
-          });
+      transport(failure);
     }
 
     /**
-     * Records an arrival and completes when the other event has already finished.
+     * Returns immediately when the hook is still running. Once it finishes, exactly one transport
+     * callback can claim the terminal signal.
      *
-     * @param waitingFor remaining event after this arrival
+     * @param result successful write marker or transport failure
      */
-    private void complete(CompletionProgress waitingFor) {
-      if (progress == CompletionProgress.COMPLETED || progress == waitingFor) {
-        return;
+    private void transport(Object result) {
+      while (true) {
+        final var current = PROGRESS_HANDLE.getVolatile(this);
+        if (current == CompletionProgress.COMPLETED
+            || (result == CompletionProgress.SUCCEEDED && current instanceof Throwable)) {
+          return;
+        }
+
+        final var ready = current == CompletionProgress.AFTER_FLUSH;
+        if (PROGRESS_HANDLE.compareAndSet(
+            this, current, ready ? CompletionProgress.COMPLETED : result)) {
+          if (ready) {
+            complete(result);
+          }
+
+          return;
+        }
+      }
+    }
+
+    /** Publishes the hook result or claims the pending write after the hook returns. */
+    private void afterFlush() {
+      try {
+        notifyAfterFlush();
+      } catch (RuntimeException failure) {
+        afterFailure = failure;
+        afterFlushFailure = failure;
       }
 
-      if (progress == CompletionProgress.WAITING_FOR_BOTH) {
-        progress = waitingFor;
-        return;
+      if (!PROGRESS_HANDLE.compareAndSet(
+          this, CompletionProgress.PENDING, CompletionProgress.AFTER_FLUSH)) {
+        // Only this invocation can publish AFTER_FLUSH, so the pending write is ours to claim.
+        complete(PROGRESS_HANDLE.getAndSet(this, CompletionProgress.COMPLETED));
       }
+    }
 
-      progress = CompletionProgress.COMPLETED;
-
-      if (transportFailure != null) {
-        completion.failed(transportFailure);
+    /**
+     * Forwards a claimed result, giving the transport failure precedence over the hook failure.
+     *
+     * @param result successful write marker or transport failure
+     */
+    private void complete(Object result) {
+      if (result instanceof Throwable failure) {
+        completion.failed(failure);
       } else if (afterFailure != null) {
         completion.failed(afterFailure);
       } else {
@@ -2581,11 +2980,11 @@ public sealed class Response implements AutoCloseable {
       }
     }
 
-    /** Tracks the two independent arrivals and the terminal callback claim. */
+    /** A pending failure occupies the same slot as SUCCEEDED until the hook finishes. */
     private enum CompletionProgress {
-      WAITING_FOR_BOTH,
-      WAITING_FOR_TRANSPORT,
-      WAITING_FOR_AFTER_FLUSH,
+      PENDING,
+      AFTER_FLUSH,
+      SUCCEEDED,
       COMPLETED
     }
   }
@@ -2593,6 +2992,7 @@ public sealed class Response implements AutoCloseable {
   /** Bounded writes emit when the configured capacity fills or the handler flushes explicitly. */
   public final class Stream {
     private static final int INITIAL_BUFFER_BYTES = 256;
+    private static final int POOLED_BATCH_BYTES = 8192;
     private byte[] buffer;
     private @Nullable ByteBuffer view;
     private int used;
@@ -2631,8 +3031,7 @@ public sealed class Response implements AutoCloseable {
       var offset = 0;
       while (offset < bytes.length) {
         final var count = Math.min(options.getStreamBufferBytes() - used, bytes.length - offset);
-        ensureStorage(used + count);
-        System.arraycopy(bytes, offset, buffer, used, count);
+        append(bytes, offset, count);
         used += count;
         offset += count;
         if (used == options.getStreamBufferBytes()) {
@@ -2658,12 +3057,17 @@ public sealed class Response implements AutoCloseable {
     }
 
     /**
-     * Resets this stream's heap view only after the preceding transport write succeeded.
+     * Uses Jetty's empty buffer for header-only and empty writes. Resets this stream's heap view
+     * only after the preceding transport write succeeded.
      *
      * @param length pending bytes to expose from the start of the backing array
      * @return the view positioned at zero and limited to the pending bytes
      */
     private ByteBuffer view(int length) {
+      if (length == 0) {
+        return BufferUtil.EMPTY_BUFFER;
+      }
+
       var current = view;
       if (current == null) {
         current = ByteBuffer.wrap(buffer);
@@ -2677,6 +3081,29 @@ public sealed class Response implements AutoCloseable {
     }
 
     /**
+     * Keeps small batches on heap and promotes the pending prefix only once per pooled write.
+     *
+     * @param bytes caller input
+     * @param offset first byte to copy
+     * @param count bytes fitting before the next flush
+     */
+    private void append(byte[] bytes, int offset, int count) {
+      final var required = used + count;
+      // Lease a full batch only when more than half of it will be used.
+      if (required > POOLED_BATCH_BYTES / 2
+          && options.getStreamBufferBytes() == POOLED_BATCH_BYTES) {
+        if (snapshot == null) {
+          snapshot = copySnapshot(buffer, used, POOLED_BATCH_BYTES);
+        }
+
+        snapshot.put(bytes, offset, count);
+      } else {
+        ensureStorage(required);
+        System.arraycopy(bytes, offset, buffer, used, count);
+      }
+    }
+
+    /**
      * Grows physical storage without changing the configured automatic-flush boundary.
      *
      * @param required bytes that must fit before the next copy
@@ -2686,7 +3113,8 @@ public sealed class Response implements AutoCloseable {
         return;
       }
 
-      final var limit = (int) options.getStreamBufferBytes();
+      final var configured = (int) options.getStreamBufferBytes();
+      final var limit = configured == POOLED_BATCH_BYTES ? POOLED_BATCH_BYTES / 2 : configured;
       final var doubled = buffer.length > limit / 2 ? limit : buffer.length * 2;
       final var capacity = Math.clamp(Math.max(INITIAL_BUFFER_BYTES, doubled), required, limit);
       var grown = new byte[capacity];

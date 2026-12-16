@@ -22,6 +22,7 @@ import java.nio.file.attribute.FileTime;
 import java.time.Instant;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
@@ -1021,6 +1022,45 @@ class RangeConditionalResponseTest {
                 .path("/file")
                 .header("If-None-Match", "\"different\"")
                 .header("If-Modified-Since", "Sun, 06 Nov 2094 08:49:37 GMT"),
+        HttpResponse.BodyHandlers.ofString());
+  }
+
+  @Test
+  void evaluatesFileConditionsAgainstTheSelectedResponseDateWhenItChanges() throws Exception {
+    var file = temporaryDirectory.resolve("dated.txt");
+    Files.writeString(file, "current", StandardCharsets.US_ASCII);
+    Files.setLastModifiedTime(file, FileTime.from(Instant.parse("2024-01-02T00:00:00Z")));
+    var first = "Mon, 01 Jan 2024 00:00:00 GMT";
+    var next = "Mon, 01 Jan 2024 00:00:01 GMT";
+    var app = new Shoostr();
+
+    try (Closeable cleanup = app::close) {
+      app.routes()
+          .get(
+              "/file",
+              (request, response) -> {
+                response.setHeader("Date", request.header("X-Date").orElseThrow());
+                response.file(file, "text/plain");
+              });
+
+      try (var test = TestServer.start(app)) {
+        for (var date : List.of(first, first, next, first)) {
+          var result = requestConditionalFile(test, date, first);
+
+          assertEquals(date, result.headers().firstValue("Date").orElseThrow());
+          assertEquals(date, result.headers().firstValue("Last-Modified").orElseThrow());
+          assertEquals(first.equals(date) ? 304 : 200, result.statusCode());
+          assertEquals(first.equals(date) ? "" : "current", result.body());
+        }
+      }
+    }
+  }
+
+  private HttpResponse<String> requestConditionalFile(
+      TestServer test, String date, String modifiedSince) throws IOException, InterruptedException {
+    return test.send(
+        request ->
+            request.path("/file").header("X-Date", date).header("If-Modified-Since", modifiedSince),
         HttpResponse.BodyHandlers.ofString());
   }
 

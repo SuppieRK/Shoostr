@@ -20,6 +20,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.eclipse.jetty.http.HttpFields;
+import org.eclipse.jetty.io.ArrayByteBufferPool;
+import org.eclipse.jetty.server.Components;
 import org.eclipse.jetty.server.Request;
 import org.eclipse.jetty.util.Callback;
 import org.junit.jupiter.api.Test;
@@ -38,6 +40,8 @@ class ResponseResourceTest {
   }
 
   private static Request createRequestForResponse(HttpFields requestHeaders) {
+    var components = components();
+
     return (Request)
         Proxy.newProxyInstance(
             ResponseResourceTest.class.getClassLoader(),
@@ -45,12 +49,29 @@ class ResponseResourceTest {
             (ignored, method, ignoredObjectValues) ->
                 switch (method.getName()) {
                   case "getMethod" -> "GET";
+                  case "getComponents" -> components;
                   case "getHeaders" -> requestHeaders;
                   case "getSession" -> null;
                   case "consumeAvailable" -> true;
                   case "addHttpStreamWrapper" -> null;
                   default -> throw new UnsupportedOperationException(method.getName());
                 });
+  }
+
+  private static Components components() {
+    var pool = new ArrayByteBufferPool();
+
+    return (Components)
+        Proxy.newProxyInstance(
+            ResponseResourceTest.class.getClassLoader(),
+            new Class<?>[] {Components.class},
+            (ignored, method, arguments) -> {
+              if ("getByteBufferPool".equals(method.getName())) {
+                return pool;
+              }
+
+              throw new UnsupportedOperationException(method.getName());
+            });
   }
 
   private static org.eclipse.jetty.server.Response createDelegateForResponse(

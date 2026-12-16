@@ -38,6 +38,12 @@ Register callbacks before calling `app.start()`. Shoostr holds them until startu
 Native settings can override initial transport values from `Options`. Shoostr's buffered request and staged
 response limits still apply. Shoostr rejects further registration after startup begins or the application closes.
 
+If connection bursts fill the listen backlog, use `modifyServer` to call
+[`ServerConnector.setAcceptQueueSize(int)`](https://javadoc.jetty.org/jetty-12.1/org/eclipse/jetty/server/ServerConnector.html#setAcceptQueueSize(int))
+on the affected listener. Shoostr keeps Jetty's default unless you change it. The operating system can cap the
+queue size. A larger queue lets more connections wait for acceptance. Check queue drops and response times under
+your expected load before you choose a size.
+
 ## Example
 
 `NativeConfigurationExample.application(int port)` binds to loopback and serves `ready` at `GET /health`.

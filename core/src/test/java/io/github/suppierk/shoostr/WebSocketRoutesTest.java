@@ -79,6 +79,7 @@ import org.eclipse.jetty.http2.frames.HeadersFrame;
 import org.eclipse.jetty.http2.frames.SettingsFrame;
 import org.eclipse.jetty.server.Server;
 import org.eclipse.jetty.server.ServerConnector;
+import org.eclipse.jetty.server.handler.ContextHandler;
 import org.eclipse.jetty.util.ssl.SslContextFactory;
 import org.eclipse.jetty.websocket.api.Callback;
 import org.eclipse.jetty.websocket.api.Session;
@@ -153,9 +154,10 @@ class WebSocketRoutesTest {
       HttpFields fields)
       throws Exception {
     var received = new CompletableFuture<MetaData.Response>();
+    String scheme = protocol == null ? null : "http";
     var request =
         new MetaData.ConnectRequest(
-            "http", new HostPortHttpField("127.0.0.1:" + app.port()), path, fields, protocol);
+            scheme, new HostPortHttpField("127.0.0.1:" + app.port()), path, fields, protocol);
     connection
         .newStream(
             new HeadersFrame(request, null, false),
@@ -224,9 +226,12 @@ class WebSocketRoutesTest {
   }
 
   private static List<String> handshake(Shoostr app, int version) throws Exception {
+    return responseHeaders(app, createRequestForHandshake(version));
+  }
+
+  private static List<String> responseHeaders(Shoostr app, String request) throws Exception {
     try (var socket = new Socket(InetAddress.getAllByName("127.0.0.1")[0], app.port())) {
       socket.setSoTimeout(3000);
-      var request = createRequestForHandshake(version);
       socket.getOutputStream().write(request.getBytes(StandardCharsets.US_ASCII));
       var reader =
           new BufferedReader(
@@ -636,11 +641,10 @@ class WebSocketRoutesTest {
 
     var configuredOptions = new Options();
     configuredOptions.setHttp2(true);
+    configuredOptions.setPort(0);
 
     {
-      var app =
-          new Shoostr(configuredOptions)
-              .modifyServer(server -> ((ServerConnector) server.getConnectors()[0]).setPort(0));
+      var app = new Shoostr(configuredOptions);
 
       try (Closeable appCleanup2 = app::close;
           var http =
@@ -660,10 +664,12 @@ class WebSocketRoutesTest {
         app.routes()
             .websocket(
                 "/connect",
-                (request, ignored) -> {
+                (request, upgrade) -> {
                   factories.incrementAndGet();
 
                   assertEquals(secure, request.isSecure());
+                  assertEquals(
+                      secure ? "/" : null, upgrade.getRequest().getContext().getContextPath());
 
                   return new EchoListener();
                 });
@@ -842,6 +848,30 @@ class WebSocketRoutesTest {
         "/authenticated",
         "websocket",
         HttpFields.build(fields).put("Authorization", "Bearer secret").asImmutable());
+  }
+
+  @Test
+  @Timeout(15)
+  void declinesAnAuthorityOnlyConnectBeforeDispatchWhenWebSocketsAreRegistered() throws Exception {
+    var options = new Options();
+    options.setHttp2(true);
+    options.setPort(0);
+    var app = new Shoostr(options);
+    var outcomes = new AtomicInteger();
+
+    try (Closeable cleanup = app::close;
+        var client = new HTTP2Client()) {
+      app.routes().websocket("/echo", events -> events.onText(WebSocketConnection::send));
+      app.afterRequest(result -> outcomes.incrementAndGet());
+      app.start();
+
+      var connection = connectHttp2(client, app);
+      var result = http2ConnectResponse(connection, app, null, null, HttpFields.EMPTY);
+
+      assertEquals(404, result.getStatus());
+    }
+
+    assertEquals(0, outcomes.get());
   }
 
   @Test
@@ -1816,6 +1846,76 @@ class WebSocketRoutesTest {
 
   @Test
   @Timeout(10)
+  void redirectsQueryOnlyOptionsBeforeWebSocketRouteDispatch() throws Exception {
+    var options = new Options();
+    options.setPort(0);
+    var app = new Shoostr(options);
+    var outcomes = new AtomicInteger();
+
+    try (Closeable cleanup = app::close) {
+      app.routes().websocket("/echo", events -> events.onText(WebSocketConnection::send));
+      app.afterRequest(result -> outcomes.incrementAndGet());
+      app.start();
+
+      var headers = responseHeaders(app, "OPTIONS ?x HTTP/1.1\r\nHost: localhost\r\n\r\n");
+
+      assertTrue(headers.getFirst().contains(" 301 "), headers.toString());
+      assertTrue(headers.stream().anyMatch("Location: //?x"::equalsIgnoreCase));
+    }
+
+    assertEquals(0, outcomes.get());
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"default", "sessions", "server", "http"})
+  @Timeout(10)
+  void sharesTheServerContextOnlyWithoutSessionsOrNativeConfiguration(String configuration)
+      throws Exception {
+    var options = new Options();
+    options.setPort(0);
+    var app = new Shoostr(options);
+    var handshakeContext = new CompletableFuture<String>();
+
+    try (Closeable cleanup = app::close;
+        var client = HttpClient.newHttpClient()) {
+      switch (configuration) {
+        case "sessions" -> app.sessions(ignored -> {});
+        case "server" -> app.modifyServer(ignored -> {});
+        case "http" -> app.modifyHttpConfiguration(ignored -> {});
+        default -> assertEquals("default", configuration);
+      }
+
+      app.routes()
+          .get(
+              "/wire",
+              (request, response) ->
+                  response.text(ContextHandler.getCurrentContext() == null ? "server" : "scoped"));
+      app.routes()
+          .websocket(
+              "/wire",
+              (request, upgrade) -> {
+                handshakeContext.complete(upgrade.getRequest().getContext().getContextPath());
+
+                return new EchoListener();
+              });
+      app.start();
+
+      var uri = URI.create("http://127.0.0.1:" + app.port() + "/wire");
+      var get = HttpRequest.newBuilder(uri).build();
+      var result = client.send(get, HttpResponse.BodyHandlers.ofString());
+      var shared = "default".equals(configuration);
+
+      assertEquals(200, result.statusCode());
+      assertEquals(shared ? "server" : "scoped", result.body());
+      assertTrue(handshake(app, 12).getFirst().contains(" 426 "));
+      assertFalse(handshakeContext.isDone());
+      assertTrue(handshake(app, 13).getFirst().contains(" 101 "));
+      assertEquals(shared ? null : "/", handshakeContext.get(3, TimeUnit.SECONDS));
+    }
+  }
+
+  @Test
+  @Timeout(10)
   void completesInvalidUpgradeWith426AndAllowsFactoryHandshakeHeader() throws Exception {
     var factoryCalls = new AtomicInteger();
 
@@ -1908,9 +2008,11 @@ class WebSocketRoutesTest {
                 .get(3, TimeUnit.SECONDS));
   }
 
-  @Test
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
   @Timeout(10)
-  void retainsFactoryFailureWhenTheErrorResponseFlushHookAlsoFails() throws Exception {
+  void retainsFactoryFailureWhenTheErrorResponseFlushHookAlsoFails(boolean siblingOnly)
+      throws Exception {
     var original = new BadRequestException();
     var postFlush = new IOException("after flush");
     var outcome = new CompletableFuture<RequestOutcome>();
@@ -1923,10 +2025,19 @@ class WebSocketRoutesTest {
 
       try (Closeable appCleanup22 = app::close;
           var client = HttpClient.newHttpClient()) {
-        app.afterRequest(result -> {
-          notifications.incrementAndGet();
-          outcome.complete(result);
-        });
+        if (siblingOnly) {
+          app.routes()
+              .get(
+                  "/other",
+                  (request, response) -> response.text("ok"),
+                  lifecycle -> lifecycle.afterRequest(ignored -> notifications.incrementAndGet()));
+        } else {
+          app.afterRequest(result -> {
+            notifications.incrementAndGet();
+            outcome.complete(result);
+          });
+        }
+
         app.afterResponseFlush((ignoredRequest, ignoredResponse) -> {
           throw postFlush;
         });
@@ -1950,9 +2061,14 @@ class WebSocketRoutesTest {
             assertInstanceOf(WebSocketHandshakeException.class, failure.getCause())
                 .getResponse()
                 .statusCode());
-        assertSame(original, outcome.get(3, TimeUnit.SECONDS).applicationFailure());
+        if (siblingOnly) {
+          await().atMost(Duration.ofSeconds(3)).until(() -> original.getSuppressed().length > 0);
+        } else {
+          assertSame(original, outcome.get(3, TimeUnit.SECONDS).applicationFailure());
+        }
+
         assertArrayEquals(new Throwable[] {postFlush}, original.getSuppressed());
-        assertEquals(1, notifications.get());
+        assertEquals(siblingOnly ? 0 : 1, notifications.get());
       }
     }
   }

@@ -8,9 +8,12 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import io.github.suppierk.shoostr.testing.TestServer;
 import java.io.Closeable;
+import java.nio.ByteBuffer;
+import java.nio.CharBuffer;
 import java.nio.charset.Charset;
 import java.nio.charset.CharsetDecoder;
 import java.nio.charset.CharsetEncoder;
+import java.nio.charset.CoderResult;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -41,6 +44,63 @@ class ResponseTextCharsetTest {
       @Override
       public CharsetEncoder newEncoder() {
         throw new UnsupportedOperationException("Encoder was called");
+      }
+    };
+  }
+
+  @Test
+  void snapshotsOutputRetainedByAnEncoderNamedUtf8() throws Exception {
+    var output = new AtomicReference<ByteBuffer>();
+    var charset = retainingCharset(output);
+    var app = new Shoostr();
+
+    try (Closeable cleanup = app::close) {
+      app.routes()
+          .get(
+              "/snapshot",
+              (request, response) -> {
+                response.text("ok", charset);
+                output.get().put(0, (byte) 'X');
+              });
+
+      try (var test = TestServer.start(app)) {
+        var result = test.send(request -> request.path("/snapshot"));
+
+        assertEquals(200, result.statusCode());
+        assertArrayEquals(new byte[] {'o', 'k'}, result.body());
+      }
+    }
+  }
+
+  private static Charset retainingCharset(AtomicReference<ByteBuffer> output) {
+    return new Charset("UTF-8", new String[0]) {
+      @Override
+      public boolean contains(Charset other) {
+        return equals(other);
+      }
+
+      @Override
+      public CharsetDecoder newDecoder() {
+        return StandardCharsets.US_ASCII.newDecoder();
+      }
+
+      @Override
+      public CharsetEncoder newEncoder() {
+        return new CharsetEncoder(this, 1, 1) {
+          @Override
+          protected CoderResult encodeLoop(CharBuffer input, ByteBuffer target) {
+            output.set(target);
+            while (input.hasRemaining()) {
+              if (!target.hasRemaining()) {
+                return CoderResult.OVERFLOW;
+              }
+
+              target.put((byte) input.get());
+            }
+
+            return CoderResult.UNDERFLOW;
+          }
+        };
       }
     };
   }

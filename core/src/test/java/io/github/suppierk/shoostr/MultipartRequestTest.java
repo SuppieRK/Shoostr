@@ -304,7 +304,16 @@ class MultipartRequestTest {
 
   @ParameterizedTest
   @ValueSource(
-      strings = {"", "text/plain", "application/json", "application/x-www-form-urlencoded"})
+      strings = {
+        "",
+        "text/plain",
+        "application/json",
+        "application/x-www-form-urlencoded",
+        "multipart/mixed",
+        "multipart/form-data-extra",
+        "multipart/form-data-extra; boundary=test",
+        " \t ; boundary=multipart/form-data"
+      })
   void preservesNonmultipartBodyBytesWhenFileAccessorsAreCalledFirst(String contentType)
       throws Exception {
     {
@@ -736,7 +745,7 @@ class MultipartRequestTest {
     multipart.setMaxPartHeadersBytes(8192);
     multipart.setMaxMemoryPartBytes(1024L);
     multipart.setTemporaryDirectory(directory);
-    var completed = new CompletableFuture<Void>();
+    var storageEmptyAtObservation = new CompletableFuture<Boolean>();
 
     var configuredOptions = new Options();
     configuredOptions.setMultipart(multipart);
@@ -745,7 +754,13 @@ class MultipartRequestTest {
       var app = new Shoostr(configuredOptions);
 
       try (Closeable appCleanup9 = app::close) {
-        app.afterRequest(ignoredRequestOutcome -> completed.complete(null));
+        app.afterRequest(ignoredRequestOutcome -> {
+          try (var files = Files.list(directory)) {
+            storageEmptyAtObservation.complete(files.findAny().isEmpty());
+          } catch (IOException failure) {
+            storageEmptyAtObservation.completeExceptionally(failure);
+          }
+        });
         app.routes()
             .post(
                 "/upload",
@@ -778,8 +793,7 @@ class MultipartRequestTest {
           assertEquals(200, result.statusCode());
           assertArrayEquals(content.getBytes(StandardCharsets.UTF_8), result.body());
 
-          completed.get(3, TimeUnit.SECONDS);
-          awaitFile(directory, false);
+          assertTrue(storageEmptyAtObservation.get(3, TimeUnit.SECONDS));
         }
       }
     }
@@ -1139,8 +1153,9 @@ class MultipartRequestTest {
         HttpResponse.BodyHandlers.ofString());
   }
 
-  @Test
-  void preservesRepeatedMultipartTextFieldsInArrivalOrder() throws Exception {
+  @ParameterizedTest
+  @ValueSource(strings = {"multipart/form-data", "Multipart/Form-Data", "MuLtIpArT/FoRm-DaTa \t"})
+  void preservesRepeatedMultipartTextFieldsInArrivalOrder(String type) throws Exception {
     {
       var app = new Shoostr();
 
@@ -1158,7 +1173,7 @@ class MultipartRequestTest {
                 });
 
         try (var test = TestServer.start(app)) {
-          var result = sendResultForPreservesRepeatedMultipartTextFieldsInArrivalOrder(test);
+          var result = sendResultForPreservesRepeatedMultipartTextFieldsInArrivalOrder(test, type);
 
           assertEquals(200, result.statusCode());
           assertEquals("first,second", result.body());
@@ -1168,13 +1183,13 @@ class MultipartRequestTest {
   }
 
   private HttpResponse<String> sendResultForPreservesRepeatedMultipartTextFieldsInArrivalOrder(
-      TestServer test) throws IOException, InterruptedException {
+      TestServer test, String type) throws IOException, InterruptedException {
     return test.send(
         request ->
             request
                 .path("/upload")
                 .timeout(Duration.ofSeconds(3))
-                .header("Content-Type", "multipart/form-data; boundary=" + BOUNDARY)
+                .header("Content-Type", type + "; boundary=" + BOUNDARY)
                 .method("POST")
                 .body(repeatedTextBody()),
         HttpResponse.BodyHandlers.ofString());

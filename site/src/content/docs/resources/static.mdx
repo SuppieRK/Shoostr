@@ -40,6 +40,13 @@ it can still serve its SPA fallback from the mount root.
 - Serve untrusted executable HTML and JavaScript from a separate origin on a separate host. Keep application cookies
   host-only. See the [browser trust guidance](../../security/csrf/#description).
 
+A filesystem mount can cache up to 16 MiB of file content in memory. Files larger than 1 MiB bypass
+the cache. Shoostr rechecks the path after route admission, even for cached files.
+
+When you replace a file, use a new filename or update its modification time. If you reuse the
+same path, size and modification time, Shoostr can serve the previous content until the cache
+evicts it or the application stops. This also applies when you replace the mounted directory.
+
 ## Example
 
 | Prefix     | Source                               | Behavior                                                                                                                             |

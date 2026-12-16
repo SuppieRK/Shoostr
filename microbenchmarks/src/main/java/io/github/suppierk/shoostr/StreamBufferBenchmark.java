@@ -47,14 +47,9 @@ public class StreamBufferBenchmark {
   private HttpFields.Mutable headers;
   private org.eclipse.jetty.server.Response delegate;
   private Request nativeRequest;
-  private ByteBuffer submitted;
+  private int largestWriteCapacity;
   private int bytesWritten;
   private int writes;
-
-  /** Initializes the view retained by the benchmark transport fixture. */
-  public StreamBufferBenchmark() {
-    this.submitted = ByteBuffer.allocate(0);
-  }
 
   /** Prepares immutable payloads and a callback-completing transport outside measured work. */
   @Setup
@@ -88,7 +83,8 @@ public class StreamBufferBenchmark {
                       case "isCommitted" -> writes != 0;
                       case "write" -> {
                         writes++;
-                        submitted = (ByteBuffer) arguments[1];
+                        var submitted = (ByteBuffer) arguments[1];
+                        largestWriteCapacity = Math.max(largestWriteCapacity, submitted.capacity());
                         bytesWritten += submitted.remaining();
 
                         ((Callback) arguments[2]).succeeded();
@@ -104,12 +100,15 @@ public class StreamBufferBenchmark {
    * @return native request fixture
    */
   private Request nativeRequest() {
+    var components = FiniteResponseBenchmark.components();
+
     return (Request)
         Proxy.newProxyInstance(
             StreamBufferBenchmark.class.getClassLoader(),
             new Class<?>[] {Request.class},
             (ignored, method, ignoredObjectValues) ->
                 switch (method.getName()) {
+                  case "getComponents" -> components;
                   case "getMethod" -> "GET";
                   case "getHeaders" -> HttpFields.EMPTY;
                   case "addHttpStreamWrapper" -> null;
@@ -237,6 +236,7 @@ public class StreamBufferBenchmark {
    * @return fresh response whose construction is included in both timing and allocation
    */
   private Response freshResponse(Options selected) {
+    largestWriteCapacity = 0;
     bytesWritten = 0;
     writes = 0;
     headers.clear();
@@ -256,12 +256,12 @@ public class StreamBufferBenchmark {
   }
 
   /**
-   * Exposes the retained transport view to fixture tests.
+   * Reports transport capacity without retaining a buffer after completion.
    *
-   * @return the most recently submitted view
+   * @return largest capacity observed during this response
    */
-  ByteBuffer submitted() {
-    return submitted;
+  int largestWriteCapacity() {
+    return largestWriteCapacity;
   }
 
   /** Holds the parameters used only by {@link #fixedTotalWriteMatrix(FixedTotalWriteState)}. */

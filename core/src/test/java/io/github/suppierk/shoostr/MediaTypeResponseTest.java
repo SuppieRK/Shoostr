@@ -904,6 +904,44 @@ class MediaTypeResponseTest {
     }
   }
 
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "text/html",
+        "Text/HTML",
+        "text/plain",
+        "application/octet-stream",
+        "text/event-stream; charset=utf-8",
+        "text/plain; charset=UTF-8"
+      })
+  void preservesTheSelectedContentTypeThroughReplacementAndFlush(String type) throws Exception {
+    var app = new Shoostr();
+    var before = new AtomicReference<List<String>>();
+
+    try (Closeable cleanup = app::close) {
+      app.beforeResponseFlush((request, response) -> before.set(response.headers("Content-Type")));
+      app.routes()
+          .get(
+              "/replace",
+              (request, response) -> {
+                response.body(MediaType.APPLICATION_JSON, new byte[] {1});
+                response.body(type, new byte[] {2});
+                assertThrows(
+                    IllegalArgumentException.class,
+                    () -> response.body(type + "\r", new byte[] {3}));
+              });
+
+      try (var test = TestServer.start(app)) {
+        var result = test.send(request -> request.path("/replace"));
+
+        assertEquals(200, result.statusCode());
+        assertEquals(List.of(type), before.get());
+        assertEquals(List.of(type), result.headers().allValues("Content-Type"));
+        assertArrayEquals(new byte[] {2}, result.body());
+      }
+    }
+  }
+
   @Test
   void retainsParameterizedStringContentTypes() throws Exception {
     {

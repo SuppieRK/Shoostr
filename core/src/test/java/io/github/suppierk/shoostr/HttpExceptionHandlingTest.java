@@ -1,5 +1,6 @@
 package io.github.suppierk.shoostr;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -172,6 +173,39 @@ class HttpExceptionHandlingTest {
 
           assertEquals(500, result.statusCode());
           assertEquals("Internal Server Error", result.body());
+        }
+      }
+    }
+  }
+
+  @Test
+  void keepsGeneratedAndExceptionNotFoundBodiesDistinctAfterHead() throws Exception {
+    var app = new Shoostr();
+
+    try (Closeable cleanup = app::close) {
+      app.routes()
+          .get(
+              "/failure",
+              (request, response) -> {
+                response.text("discard");
+                throw new NotFoundException();
+              });
+
+      try (var test = TestServer.start(app)) {
+        var head = test.send(request -> request.path("/missing").method("HEAD"));
+
+        assertEquals(404, head.statusCode());
+        assertEquals("9", head.headers().firstValue("Content-Length").orElseThrow());
+        assertEquals(0, head.body().length);
+
+        for (var attempt = 0; attempt < 2; attempt++) {
+          var missing = test.send(request -> request.path("/missing"));
+          var failure = test.send(request -> request.path("/failure"));
+
+          assertEquals(404, missing.statusCode());
+          assertArrayEquals("Not found".getBytes(StandardCharsets.UTF_8), missing.body());
+          assertEquals(404, failure.statusCode());
+          assertArrayEquals("Not Found".getBytes(StandardCharsets.UTF_8), failure.body());
         }
       }
     }

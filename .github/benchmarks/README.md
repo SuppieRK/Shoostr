@@ -179,6 +179,114 @@ Unlike HTTP campaigns, tracing JMH uses a fixed 512 MiB G1 heap per fork and no 
 or total-process RAM cap. HTTP-mode CPU/RAM inputs do not apply. Runner/container limits and
 effective JVM settings are recorded explicitly; heap size is not a total-memory limit.
 
+## Local socket reference
+
+Run [reference.py](reference.py) locally to compare raw Jetty and Shoostr over loopback.
+This command runs independently of the Actions campaigns. Use x86-64 Linux, a JDK 21
+on `PATH`, Python 3, jq, GNU time, taskset, curl and Node.js with `node --test` support. Run the commands from the repository root.
+Choose disjoint CPU lists that use different physical cores on your machine.
+The example uses two logical CPUs for the server and six for the client.
+
+```sh
+cmdshape lscpu -e=CPU,CORE
+cmdshape bash .github/benchmarks/install-zrk.sh /tmp/shoostr-g1-zrk
+cmdshape ./gradlew :microbenchmarks:installDist :microbenchmarks:test
+ZRK_BINARY=/tmp/shoostr-g1-zrk/zrk cmdshape node --test .github/benchmarks/zrk.test.mjs
+cmdshape python3 .github/benchmarks/reference_test.py
+cmdshape python3 .github/benchmarks/reference.py --zrk /tmp/shoostr-g1-zrk/zrk --server-cpus 0,2 --client-cpus 4,6,8,10,12,14 benchmark-results/reference
+```
+
+Use a new output directory for each run. The script starts a fresh
+[server](../../microbenchmarks/src/main/java/io/github/suppierk/shoostr/ReferenceServer.java)
+for each scenario in both orders. It stops the server before removing the temporary
+files. The default seed is `70625`. Repeat with `--seed 70626` to check a suspected gain.
+
+**HTTP.** Each case runs at 1,000 requests/s with four connections, then in closed
+loop with one and four connections. Each load uses a two-second warmup and a
+five-second measurement. Compare scheduled latency only within the fixed-rate runs.
+In closed loop each connection waits for its previous reply. Compare achieved rates
+and latency at the same concurrency. The [Lua script](http.lua) pairs each request
+with its expected response on one connection per worker. For example, the small
+`POST /echo` case requires HTTP 200 and all 1,024 binary bytes unchanged.
+The file cases keep Jetty’s stock resource handler and Shoostr’s static routes.
+
+Check the [zrk validation rules](check-zrk.jq) and [fixture tests](zrk.test.mjs).
+Use the measurement JSON for completed requests, errors, bytes/s and percentiles.
+Subtract completed requests from `workload.next.calls` to count prepared requests
+without a validated response at cutoff. Stock zrk cannot establish how many of
+those requests reached the server. Keep warmup JSON separate.
+
+**WebSocket.** The [JDK client](../../microbenchmarks/src/main/java/io/github/suppierk/shoostr/SocketEcho.java)
+checks raw Jetty, Shoostr native and Shoostr managed binary echoes. Each of one or
+four connections warms up with 2,000 messages before the shared measurement window.
+Each connection has one outstanding message. Round-trip time starts at send initiation
+and ends at final fragment arrival. The client verifies every byte before counting a
+sample. Handshake, warmup and close are outside timing. See the
+[delivery tests](../../microbenchmarks/src/test/java/io/github/suppierk/shoostr/SocketEchoTest.java).
+
+Discard failed or client-limited comparisons. Check the companion `.cpu` files
+for elapsed, user and system seconds over the whole client process. Aggregate CPU
+usage can hide a saturated worker. Inspect zrk’s script time and schedule lag too.
+Treat sparse p99.9 samples and differences that reverse with run order as uncertain.
+
+**Acceptance measurements.** Use the short matrix above to check the fixtures. To
+assess a change, select one workload and load per run. Build the unchanged revision
+with the same benchmark sources and Jetty dependencies. Save its installed
+distribution outside the checkout before building the candidate. Verify that both
+builds use the same JDK and only the intended change differs. For example, run
+the first three commands on the unchanged revision. Run the remaining commands
+after applying the change in the same shell.
+
+```sh
+cmdshape ./gradlew :microbenchmarks:installDist
+before=$(cmdshape --raw mktemp -d)
+cmdshape cp -R microbenchmarks/build/install/microbenchmarks/lib "$before/lib"
+
+cmdshape ./gradlew :microbenchmarks:installDist
+cmdshape python3 .github/benchmarks/reference.py --zrk /tmp/shoostr-g1-zrk/zrk \
+  --server-cpus 0,2 --client-cpus 4,6,8,10,12,14 --baseline-lib "$before/lib" \
+  --accept largeEcho benchmark-results/echo
+cmdshape python3 .github/benchmarks/reference.py \
+  --server-cpus 0,2 --client-cpus 4,6,8,10,12,14 --baseline-lib "$before/lib" \
+  --accept ws-managed --size 16384 --load closed-4 benchmark-results/managed
+```
+
+Choose `plain`, `smallEcho`, `largeEcho`, `receipt`, `smallFile` or `largeFile` for HTTP.
+The default fixed load uses four connections at 1,000 requests/s total.
+Use `--load closed-1` or `--load closed-4` for closed-loop comparisons.
+For `ws-native` and `ws-managed`, specify `--size 64` or `--size 16384`.
+WebSocket uses closed load only and defaults to four connections.
+
+Allow at least 25 minutes per invocation. Each of five blocks uses a new seed
+(starting at `--seed`, default 70625) and varies server order. Each block starts
+three fresh server JVMs, one at a time. Jetty and the candidate use the current
+distribution. Only unchanged Shoostr uses the saved distribution. The client
+always uses the current tools. The runner compares HTTP inputs and expected
+responses within each block and stops on a mismatch. Each server gets at least
+40 seconds of warmup and 60 seconds of measurement. WebSocket starts a new
+client for each phase. Both clients also warm each connection with 2,000 messages.
+
+Check for stability before interpreting the measurements. The filenames identify
+block, position, arm, workload and load. The `.timing` file records the seed,
+server classpath and phase bounds in nanoseconds since just before server launch.
+These bounds include client setup and validation. Cross-check GNU time's
+`.cpu` elapsed seconds against the monotonic phase span and client duration.
+Wall-clock adjustments can distort elapsed time. If the values conflict, rerun
+the affected block before using elapsed time to assess client headroom.
+
+Compare the phase bounds approximately
+with the JVM uptime in the `.gc` log of collections and safepoints. Inspect HTTP
+one-second `.ndjson` intervals for trends. Intervals can lag completions. Use
+final measurement JSON for percentiles. WebSocket reports whole windows only.
+If pauses or latency still change with warmup, repeat all arms with a longer
+`--warmup`. Use `--seconds` to extend sparse measurements. Both options take seconds.
+
+Report startup separately. Keep every block, identify failed or client-limited
+trials and rerun affected blocks under matched conditions. Compare p50, p99,
+p99.9 and throughput within each block before summarizing variation and the
+median of each metric across runs. Report both Shoostr gaps relative to Jetty.
+A change of direction across blocks warrants investigation before claiming a gain.
+
 ## Local static-file selection diagnostic
 
 The [HTTP fixture](src/main/java/io/github/suppierk/shoostr/bench/ServerMain.java) accepts

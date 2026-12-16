@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.suppierk.shoostr.http.HttpHeaders;
 import io.github.suppierk.shoostr.http.HttpStatusCodes;
@@ -168,6 +169,57 @@ class BufferedRequestLifecycleTest {
     assertEquals(200, outcome.statusCode());
     assertNull(outcome.applicationFailure());
     assertNull(outcome.transportFailure());
+  }
+
+  @Test
+  void preservesCustomizedInputDisposalForAnEmptyRequest() throws Exception {
+    var app = app();
+    var discarded = new CompletableFuture<Boolean>();
+
+    try (Closeable cleanup = app::close) {
+      app.modifyHttpConfiguration(config ->
+          config.addCustomizer((request, headers) ->
+              new Wrapper(request) {
+                @Override
+                public boolean consumeAvailable() {
+                  var consumed = super.consumeAvailable();
+                  discarded.complete(consumed);
+                  return consumed;
+                }
+              }));
+      app.routes().get("/empty", (request, response) -> response.text("ok"));
+
+      try (var test = TestServer.start(app)) {
+        var result = test.send(request -> request.path("/empty"));
+
+        assertEquals(200, result.statusCode());
+        assertTrue(discarded.getNow(false));
+      }
+    }
+  }
+
+  @Test
+  void advertisesClosureEvenForEmptyInputWhenJettyDisablesDiscardReads() throws Exception {
+    var app = app();
+
+    try (Closeable cleanup = app::close) {
+      app.modifyHttpConfiguration(config -> config.setMaxUnconsumedRequestContentReads(0));
+      app.routes().get("/empty", (request, response) -> response.text("ok"));
+
+      try (var test = TestServer.start(app);
+          var socket = new Socket()) {
+        connect(socket, test.baseUri().getPort());
+        var request = "GET /empty HTTP/1.1\r\nHost: localhost\r\n\r\n";
+        socket.getOutputStream().write(request.getBytes(StandardCharsets.US_ASCII));
+        socket.getOutputStream().flush();
+        var result = receive(HttpTester.from(socket.getInputStream()));
+
+        assertEquals(200, result.getStatus());
+        assertEquals("ok", result.getContent());
+        assertEquals("close", result.get(HttpHeaders.CONNECTION.value()));
+        assertEquals(-1, socket.getInputStream().read());
+      }
+    }
   }
 
   @ParameterizedTest
@@ -461,9 +513,9 @@ class BufferedRequestLifecycleTest {
   }
 
   @ParameterizedTest
-  @ValueSource(booleans = {false, true})
-  void keepsHttp2ConnectionsAvailableAfterFiniteResponsesWithUnreadInput(boolean afterFlush)
-      throws Exception {
+  @CsvSource({"false,32", "true,32", "false,0", "true,0", "false,-1", "true,-1"})
+  void keepsHttp2ConnectionsAvailableAfterFiniteResponsesWithUnreadInput(
+      boolean afterFlush, int declaredLength) throws Exception {
     var configuredOptions = new Options();
     configuredOptions.setHttp2(true);
 
@@ -494,7 +546,7 @@ class BufferedRequestLifecycleTest {
           var response = new Http2Response();
           var request =
               createRequestForKeepsHttp2ConnectionsAvailableAfterFiniteResponsesWithUnreadInput(
-                  test);
+                  test, declaredLength);
           connection
               .newStream(new HeadersFrame(request, null, false), response)
               .get(3, TimeUnit.SECONDS);
@@ -529,12 +581,17 @@ class BufferedRequestLifecycleTest {
 
   private org.eclipse.jetty.http.MetaData.Request
       createRequestForKeepsHttp2ConnectionsAvailableAfterFiniteResponsesWithUnreadInput(
-          TestServer test) {
+          TestServer test, int declaredLength) {
+    var fields = HttpFields.build();
+    if (declaredLength >= 0) {
+      fields.put(HttpHeaders.CONTENT_LENGTH.value(), Integer.toString(declaredLength));
+    }
+
     return new MetaData.Request(
         "POST",
         HttpURI.from(test.baseUri().resolve("early").toString()),
         HttpVersion.HTTP_2,
-        HttpFields.build().put(HttpHeaders.CONTENT_LENGTH.value(), "32"));
+        fields);
   }
 
   @ParameterizedTest

@@ -73,6 +73,7 @@ public class SseFramingBenchmark {
             .withId("cursor-7")
             .withRetry(Duration.ofSeconds(2));
 
+    var components = FiniteResponseBenchmark.components();
     nativeRequest =
         (Request)
             Proxy.newProxyInstance(
@@ -80,6 +81,7 @@ public class SseFramingBenchmark {
                 new Class<?>[] {Request.class},
                 (ignored, method, ignoredObjectValues) ->
                     switch (method.getName()) {
+                      case "getComponents" -> components;
                       case "getMethod" -> "GET";
                       case "getHeaders" -> HttpFields.EMPTY;
                       case "addHttpStreamWrapper" -> null;

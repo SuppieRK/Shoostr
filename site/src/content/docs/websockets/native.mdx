@@ -17,8 +17,11 @@ import test from '../../../../../examples/11-websockets/src/test/java/io/github/
 
 Choose the native `routes.websocket(...)` overload when you need a Jetty `Session.Listener`, explicit demand,
 subprotocol selection or connection limits. Call `Session.demand()` to let Jetty deliver the next event to a
-listener that uses explicit demand. For sequential application callbacks on complete messages, use
-[managed WebSockets](../managed/).
+listener that uses explicit demand.
+
+Jetty invokes the listener directly. Keep callbacks short and avoid blocking. To send one reply at a time,
+start the asynchronous send in the callback and call `demand()` again only after the write succeeds.
+If your handler needs to wait for a database query or a write, use [managed WebSockets](../managed/).
 
 The factory runs during HTTP admission and creates a fresh listener for each accepted connection. Copy any path
 or identity values the listener needs before the factory returns. Keep the live handshake request and upgrade

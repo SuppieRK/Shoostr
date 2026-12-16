@@ -214,6 +214,92 @@ class CsrfConcurrencyTest {
 
   @Test
   @Timeout(15)
+  void rejectsProofAfterSessionIdChangesWhileVerificationWaitsForPublication() throws Exception {
+    var csrf = new Csrf();
+    var pending = new CompletableFuture<String>();
+    var release = new CountDownLatch(1);
+    var verifying = new CountDownLatch(1);
+    var app = new Shoostr();
+
+    try (Closeable appCleanup = app::close;
+        var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+      registerTokenEndpoints(app, new AtomicReference<>());
+      app.routes()
+          .get(
+              "/publish",
+              (request, response) -> {
+                var session = request.getOrCreateSession();
+                session.setAttribute("probe", publicationProbe(csrf, request, pending, release));
+
+                try {
+                  response.text(csrf.token(request));
+                } finally {
+                  session.removeAttribute("probe");
+                }
+              })
+          .post(
+              "/check",
+              (request, response) -> {
+                verifying.countDown();
+                csrf.verify(request, response);
+                response.text("accepted");
+              });
+
+      try (var server = TestServer.start(app, this::configureClient)) {
+        var cookie = createSession(server);
+        var publication = executor.submit(() -> requestToken(server, cookie, "/publish"));
+
+        try {
+          var proof = pending.get(5, TimeUnit.SECONDS);
+          // A second publication can finish while the first listener is still running.
+          var independent = requestToken(server, createSession(server));
+          assertEquals(200, independent.statusCode());
+          assertNotEquals(proof, independent.body());
+
+          var check =
+              executor.submit(() -> verifyToken(server, cookie, proof, app.port(), "/check"));
+
+          assertTrue(verifying.await(5, TimeUnit.SECONDS));
+          assertThrows(TimeoutException.class, () -> check.get(200, TimeUnit.MILLISECONDS));
+
+          var renewed = requestToken(server, cookie, "/renew");
+          assertEquals(200, renewed.statusCode());
+          release.countDown();
+
+          assertEquals(403, check.get(5, TimeUnit.SECONDS).statusCode());
+          assertEquals(proof, publication.get(5, TimeUnit.SECONDS).body());
+        } finally {
+          release.countDown();
+        }
+      }
+    }
+  }
+
+  private Session.ValueListener publicationProbe(
+      Csrf csrf, Request request, CompletableFuture<String> pending, CountDownLatch release) {
+    return new Session.ValueListener() {
+      @Override
+      public void onSessionAttributeUpdate(
+          Session session, String name, Object oldValue, Object newValue) {
+        if (!"probe".equals(name)) {
+          pending.complete(csrf.token(request));
+          awaitRelease(release);
+        }
+      }
+    };
+  }
+
+  private void awaitRelease(CountDownLatch release) {
+    try {
+      assertTrue(release.await(5, TimeUnit.SECONDS));
+    } catch (InterruptedException failure) {
+      Thread.currentThread().interrupt();
+      throw new IllegalStateException(failure);
+    }
+  }
+
+  @Test
+  @Timeout(15)
   void createsTokenForAnotherSessionWhilePublicationIsBlocked() throws Exception {
     var session = new AtomicReference<Session>();
     var publicationStarted = new CountDownLatch(1);
@@ -331,12 +417,7 @@ class CsrfConcurrencyTest {
         if (!"probe".equals(name)) {
           publicationStarted.countDown();
 
-          try {
-            assertTrue(releasePublication.await(5, TimeUnit.SECONDS));
-          } catch (InterruptedException failure) {
-            Thread.currentThread().interrupt();
-            throw new IllegalStateException(failure);
-          }
+          awaitRelease(releasePublication);
         }
       }
     };
@@ -537,10 +618,16 @@ class CsrfConcurrencyTest {
 
   private HttpResponse<String> verifyToken(TestServer server, String cookie, String proof, int port)
       throws IOException, InterruptedException {
+    return verifyToken(server, cookie, proof, port, "/verify");
+  }
+
+  private HttpResponse<String> verifyToken(
+      TestServer server, String cookie, String proof, int port, String path)
+      throws IOException, InterruptedException {
     return server.send(
         request ->
             request
-                .path("/verify")
+                .path(path)
                 .method("POST")
                 .header("Cookie", cookie)
                 .header("Origin", "http://127.0.0.1:" + port)

@@ -20,6 +20,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.ByteBuffer;
 import java.nio.channels.ServerSocketChannel;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -31,6 +32,7 @@ import java.util.concurrent.CompletionException;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -40,9 +42,13 @@ import java.util.stream.Stream;
 import org.eclipse.jetty.server.Connector;
 import org.eclipse.jetty.server.Handler;
 import org.eclipse.jetty.server.HttpConnectionFactory;
+import org.eclipse.jetty.server.HttpStream;
+import org.eclipse.jetty.server.Request;
+import org.eclipse.jetty.server.Response;
 import org.eclipse.jetty.server.Server;
 import org.eclipse.jetty.server.ServerConnector;
 import org.eclipse.jetty.server.handler.GracefulHandler;
+import org.eclipse.jetty.util.Callback;
 import org.eclipse.jetty.util.VirtualThreads;
 import org.eclipse.jetty.util.component.LifeCycle;
 import org.eclipse.jetty.util.thread.QueuedThreadPool;
@@ -51,6 +57,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -313,6 +320,189 @@ class ShoostrLifecycleTest {
     }
 
     assertTrue(nativeServer.get().isStopped());
+  }
+
+  @ParameterizedTest
+  @CsvSource({
+    "false,false,false", "false,true,false", "true,false,false", "true,true,false",
+    "false,false,true", "false,true,true", "true,false,true", "true,true,true"
+  })
+  void shutdownWaitsForObservedStreamCompletionAfterTheRequestCallback(
+      boolean fail, boolean multipart, boolean siblingOnly) throws Exception {
+    var nativeServer = new AtomicReference<Server>();
+    var outcomes = new LinkedBlockingQueue<RequestOutcome>();
+    var dispatched = new CompletableFuture<Void>();
+    var expectedFailure = new IOException("handler failed after commit");
+    var release = new CompletableFuture<Void>();
+    var app = new Shoostr();
+
+    try (Closeable cleanup = app::close;
+        var client = HttpClient.newHttpClient()) {
+      app.modifyServer(server -> {
+        nativeServer.set(server);
+        ((ServerConnector) server.getConnectors()[0]).setPort(0);
+        server.setHandler(deferCompletion(server.getHandler(), dispatched, release));
+      });
+      if (siblingOnly) {
+        app.routes()
+            .get(
+                "/observed",
+                (request, response) -> response.text("unused"),
+                lifecycle -> lifecycle.afterRequest(outcomes::add));
+      } else {
+        app.afterRequest(outcomes::add);
+      }
+
+      app.routes()
+          .post(
+              "/observed",
+              (request, response) -> {
+                if (multipart) {
+                  assertEquals("value", request.formParam("field").orElseThrow());
+                }
+
+                if (fail) {
+                  response.startStream("text/plain").write("partial").flush();
+                  throw expectedFailure;
+                }
+
+                response.text("ok");
+              });
+      app.start();
+
+      var graceful = nativeServer.get().getDescendant(GracefulHandler.class);
+      var uri = URI.create("http://127.0.0.1:" + app.port() + "/observed");
+      var pending =
+          client.sendAsync(observedRequest(uri, multipart), HttpResponse.BodyHandlers.ofString());
+
+      try {
+        await().atMost(Duration.ofSeconds(3)).until(dispatched::isDone);
+        assertEquals(fail, dispatched.isCompletedExceptionally());
+        await().atMost(Duration.ofSeconds(3)).until(() -> graceful.getCurrentRequestCount() == 0);
+        var drain = graceful.shutdown();
+        assertFalse(drain.isDone());
+        assertEquals(1, graceful.getCurrentStreamWrapperCount());
+        assertTrue(outcomes.isEmpty());
+
+        release.complete(null);
+        drain.get(3, TimeUnit.SECONDS);
+        assertEquals(0, graceful.getCurrentStreamWrapperCount());
+        if (!siblingOnly) {
+          var outcome = outcomes.poll(3, TimeUnit.SECONDS);
+          assertNotNull(outcome);
+          assertEquals("/observed", outcome.routePattern());
+          assertEquals(200, outcome.statusCode());
+          assertSame(fail ? expectedFailure : null, outcome.applicationFailure());
+          assertEquals(fail, outcome.transportFailure() != null);
+        }
+
+        assertTrue(outcomes.isEmpty());
+        if (!fail) {
+          assertEquals("ok", pending.get(3, TimeUnit.SECONDS).body());
+        }
+      } finally {
+        release.complete(null);
+      }
+    }
+  }
+
+  private static HttpRequest observedRequest(URI uri, boolean multipart) {
+    var request = HttpRequest.newBuilder(uri);
+    if (!multipart) {
+      return request.POST(HttpRequest.BodyPublishers.noBody()).build();
+    }
+
+    var body = "--b2\r\nContent-Disposition: form-data; name=\"field\"\r\n\r\nvalue\r\n--b2--\r\n";
+    return request
+        .header("Content-Type", "multipart/form-data; boundary=b2")
+        .POST(HttpRequest.BodyPublishers.ofString(body))
+        .build();
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void retainsWriteFailureUnlessStreamTerminationReportsAnotherFailure(boolean terminalFails)
+      throws Exception {
+    var writeFailure = new IOException("write");
+    var terminalFailure = new IOException("stream");
+    var outcomes = new LinkedBlockingQueue<RequestOutcome>();
+    var app = new Shoostr();
+
+    try (Closeable cleanup = app::close) {
+      app.modifyServer(server ->
+          server.setHandler(
+              separateCompletions(
+                  server.getHandler(), writeFailure, terminalFails ? terminalFailure : null)));
+      app.afterRequest(outcomes::add);
+      app.routes().get("/result", (request, response) -> response.text("ok"));
+
+      try (var test = TestServer.start(app)) {
+        assertEquals(200, test.send(request -> request.path("/result")).statusCode());
+        var outcome = outcomes.poll(3, TimeUnit.SECONDS);
+
+        assertNotNull(outcome);
+        assertSame(terminalFails ? terminalFailure : writeFailure, outcome.transportFailure());
+      }
+    }
+
+    assertTrue(outcomes.isEmpty());
+  }
+
+  private static Handler separateCompletions(
+      Handler handler, IOException writeFailure, IOException terminalFailure) {
+    return new Handler.Wrapper(handler) {
+      @Override
+      public boolean handle(Request request, Response response, Callback callback)
+          throws Exception {
+        var wrapped = failWriteBeforeTermination(response, callback, writeFailure, terminalFailure);
+
+        return super.handle(request, wrapped, Callback.NOOP);
+      }
+    };
+  }
+
+  private static Response failWriteBeforeTermination(
+      Response response, Callback terminal, IOException writeFailure, IOException terminalFailure) {
+    return new Response.Wrapper(response.getRequest(), response) {
+      @Override
+      public void write(boolean last, ByteBuffer content, Callback write) {
+        if (terminalFailure != null) {
+          response.getRequest().addHttpStreamWrapper(stream -> failStream(stream, terminalFailure));
+        }
+
+        super.write(
+            last,
+            content,
+            Callback.from(
+                () -> {
+                  write.failed(writeFailure);
+                  terminal.succeeded();
+                },
+                terminal::failed));
+      }
+    };
+  }
+
+  private static HttpStream failStream(HttpStream stream, IOException failure) {
+    return new HttpStream.Wrapper(stream) {
+      @Override
+      public void succeeded() {
+        super.failed(failure);
+      }
+    };
+  }
+
+  private static Handler deferCompletion(
+      Handler handler, CompletableFuture<Void> dispatched, CompletableFuture<Void> release) {
+    return new Handler.Wrapper(handler) {
+      @Override
+      public boolean handle(Request request, Response response, Callback callback)
+          throws Exception {
+        callback.completeWith(release.thenCompose(ignored -> dispatched));
+
+        return super.handle(request, response, Callback.from(dispatched));
+      }
+    };
   }
 
   @ParameterizedTest
