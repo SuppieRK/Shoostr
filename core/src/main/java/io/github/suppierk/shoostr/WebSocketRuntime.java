@@ -1,8 +1,5 @@
 package io.github.suppierk.shoostr;
 
-import static io.github.suppierk.shoostr.Locks.getUnderLock;
-import static io.github.suppierk.shoostr.Locks.runUnderLock;
-
 import java.io.IOException;
 import java.util.HashSet;
 import java.util.List;
@@ -38,18 +35,19 @@ final class WebSocketRuntime {
    * @return whether dispatch was accepted
    */
   boolean register(ManagedWebSocket connection) {
-    return Boolean.TRUE.equals(
-        getUnderLock(
-            lifecycleLock,
-            () -> {
-              if (stopping) {
-                return false;
-              }
+    lifecycleLock.lock();
 
-              connections.add(connection);
+    try {
+      if (stopping) {
+        return false;
+      }
 
-              return true;
-            }));
+      connections.add(connection);
+
+      return true;
+    } finally {
+      lifecycleLock.unlock();
+    }
   }
 
   /**
@@ -58,7 +56,13 @@ final class WebSocketRuntime {
    * @param connection terminated adapter
    */
   void remove(ManagedWebSocket connection) {
-    runUnderLock(lifecycleLock, () -> connections.remove(connection));
+    lifecycleLock.lock();
+
+    try {
+      connections.remove(connection);
+    } finally {
+      lifecycleLock.unlock();
+    }
   }
 
   /**
@@ -131,18 +135,19 @@ final class WebSocketRuntime {
    * @return registered connections, or an empty list if dispatch has already closed
    */
   private List<ManagedWebSocket> prepareSignal(boolean finished) {
-    return Objects.requireNonNull(
-        getUnderLock(
-            lifecycleLock,
-            () -> {
-              if (stopped) {
-                return List.of();
-              }
+    lifecycleLock.lock();
 
-              stopping = true;
-              stopped = finished;
+    try {
+      if (stopped) {
+        return List.of();
+      }
 
-              return List.copyOf(connections);
-            }));
+      stopping = true;
+      stopped = finished;
+
+      return List.copyOf(connections);
+    } finally {
+      lifecycleLock.unlock();
+    }
   }
 }

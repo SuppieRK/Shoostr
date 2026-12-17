@@ -1,8 +1,5 @@
 package io.github.suppierk.shoostr;
 
-import static io.github.suppierk.shoostr.Locks.getUnderLock;
-import static io.github.suppierk.shoostr.Locks.runUnderLock;
-
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
@@ -91,7 +88,13 @@ public sealed class WebSocketConnection implements AutoCloseable {
    * @return whether application writes remain open
    */
   public boolean isOpen() {
-    return Objects.requireNonNull(getUnderLock(lifecycleLock, () -> !terminal && session.isOpen()));
+    lifecycleLock.lock();
+
+    try {
+      return !terminal && session.isOpen();
+    } finally {
+      lifecycleLock.unlock();
+    }
   }
 
   /** Initiates normal 1000 closure without waiting for the peer's acknowledgment. */
@@ -117,22 +120,19 @@ public sealed class WebSocketConnection implements AutoCloseable {
       throw new IllegalArgumentException("Invalid WebSocket close code or reason");
     }
 
-    if (Boolean.FALSE.equals(
-        getUnderLock(
-            lifecycleLock,
-            () -> {
-              if (terminal) {
-                return false;
-              }
+    lifecycleLock.lock();
 
-              terminal = true;
-              if (pending != null) {
-                pending.completeExceptionally(new IOException("WebSocket is closing"));
-              }
+    try {
+      if (terminal) {
+        return;
+      }
 
-              return true;
-            }))) {
-      return;
+      terminal = true;
+      if (pending != null) {
+        pending.completeExceptionally(new IOException("WebSocket is closing"));
+      }
+    } finally {
+      lifecycleLock.unlock();
     }
 
     listener.closing();
@@ -161,14 +161,16 @@ public sealed class WebSocketConnection implements AutoCloseable {
    * @param failure observed transport termination
    */
   void terminate(Throwable failure) {
-    runUnderLock(
-        lifecycleLock,
-        () -> {
-          terminal = true;
-          if (pending != null) {
-            pending.completeExceptionally(failure);
-          }
-        });
+    lifecycleLock.lock();
+
+    try {
+      terminal = true;
+      if (pending != null) {
+        pending.completeExceptionally(failure);
+      }
+    } finally {
+      lifecycleLock.unlock();
+    }
   }
 
   /**
@@ -240,15 +242,17 @@ public sealed class WebSocketConnection implements AutoCloseable {
     final var completion = new Callback.Completable();
 
     try {
-      runUnderLock(
-          lifecycleLock,
-          () -> {
-            if (terminal) {
-              throw new IOException("WebSocket is closed");
-            }
+      lifecycleLock.lock();
 
-            pending = completion;
-          });
+      try {
+        if (terminal) {
+          throw new IOException("WebSocket is closed");
+        }
+
+        pending = completion;
+      } finally {
+        lifecycleLock.unlock();
+      }
 
       try {
         submit.accept(completion);
@@ -265,13 +269,16 @@ public sealed class WebSocketConnection implements AutoCloseable {
         throw failure;
       }
     } finally {
-      runUnderLock(
-          lifecycleLock,
-          () -> {
-            if (pending == completion) {
-              pending = null;
-            }
-          });
+      lifecycleLock.lock();
+
+      try {
+        if (pending == completion) {
+          pending = null;
+        }
+      } finally {
+        lifecycleLock.unlock();
+      }
+
       writes.unlock();
     }
   }
@@ -282,13 +289,15 @@ public sealed class WebSocketConnection implements AutoCloseable {
    * @throws IOException if this connection has closed
    */
   private void requireOpen() throws IOException {
-    runUnderLock(
-        lifecycleLock,
-        () -> {
-          if (terminal || !session.isOpen()) {
-            throw new IOException("WebSocket is closed");
-          }
-        });
+    lifecycleLock.lock();
+
+    try {
+      if (terminal || !session.isOpen()) {
+        throw new IOException("WebSocket is closed");
+      }
+    } finally {
+      lifecycleLock.unlock();
+    }
   }
 
   /** Codec-enabled connection; inherited text and byte sends bypass conversion. */

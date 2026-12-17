@@ -1,8 +1,5 @@
 package io.github.suppierk.shoostr;
 
-import static io.github.suppierk.shoostr.Locks.getUnderLock;
-import static io.github.suppierk.shoostr.Locks.runUnderLock;
-
 import io.github.suppierk.shoostr.http.HttpCharacters;
 import io.github.suppierk.shoostr.http.HttpMethods;
 import io.github.suppierk.shoostr.http.HttpStatusCodes;
@@ -168,13 +165,15 @@ public final class Routes {
    * @param registration callback receiving this pre-created root scope
    */
   void register(Consumer<Routes> registration) {
-    runUnderLock(
-        lock,
-        () -> {
-          beginRegistration();
-          Objects.requireNonNull(registration);
-          registration.accept(this);
-        });
+    lock.lock();
+
+    try {
+      beginRegistration();
+      Objects.requireNonNull(registration);
+      registration.accept(this);
+    } finally {
+      lock.unlock();
+    }
   }
 
   /**
@@ -186,27 +185,28 @@ public final class Routes {
    * @throws IllegalStateException if route registration or another defaults callback has begun
    */
   <C> void activate(ApplicationExtension<C> extension, Consumer<? super C> configure) {
-    runUnderLock(
-        lock,
-        () -> {
-          requireMutable();
-          if (root.configuringDefaults || root.registrationStarted) {
-            throw new IllegalStateException(
-                "Configure application defaults before registering routes");
-          }
+    lock.lock();
 
-          root.configuringDefaults = true;
+    try {
+      requireMutable();
+      if (root.configuringDefaults || root.registrationStarted) {
+        throw new IllegalStateException("Configure application defaults before registering routes");
+      }
 
-          try {
-            final var defaults =
-                configuration == null ? new Lifecycle(installed, initialize, null) : configuration;
-            defaults.activate(extension, configure);
-            requireMutable();
-            configuration = defaults;
-          } finally {
-            root.configuringDefaults = false;
-          }
-        });
+      root.configuringDefaults = true;
+
+      try {
+        final var defaults =
+            configuration == null ? new Lifecycle(installed, initialize, null) : configuration;
+        defaults.activate(extension, configure);
+        requireMutable();
+        configuration = defaults;
+      } finally {
+        root.configuringDefaults = false;
+      }
+    } finally {
+      lock.unlock();
+    }
   }
 
   /**
@@ -237,25 +237,27 @@ public final class Routes {
    * @param handler renderer receiving the original failure
    * @param codecBacked whether the caller registered through the typed view
    * @param <E> exception type
+   * @throws IllegalArgumentException if a typed handler is registered through the untyped view
    */
   private <E extends Exception> void registerException(
       Class<E> type, ExceptionHandler<? super E> handler, boolean codecBacked) {
-    runUnderLock(
-        lock,
-        () -> {
-          requireMutable();
-          Objects.requireNonNull(type);
-          Objects.requireNonNull(handler);
-          if (!codecBacked && handler instanceof ExceptionHandler.Typed<?>) {
-            throw new IllegalArgumentException(
-                "Register typed exception handlers through Routes.Typed");
-          }
+    lock.lock();
 
-          errors.put(
-              type,
-              (failure, request, response) ->
-                  handler.handle(type.cast(failure), request, response));
-        });
+    try {
+      requireMutable();
+      Objects.requireNonNull(type);
+      Objects.requireNonNull(handler);
+      if (!codecBacked && handler instanceof ExceptionHandler.Typed<?>) {
+        throw new IllegalArgumentException(
+            "Register typed exception handlers through Routes.Typed");
+      }
+
+      errors.put(
+          type,
+          (failure, request, response) -> handler.handle(type.cast(failure), request, response));
+    } finally {
+      lock.unlock();
+    }
   }
 
   /**
@@ -296,34 +298,35 @@ public final class Routes {
       "java:S2093") // Closing a borrowed scope would close the root's shared registration.
   private Routes pathScope(
       String path, Consumer<Routes> registration, @Nullable Consumer<Lifecycle> configure) {
-    return Objects.requireNonNull(
-        getUnderLock(
-            lock,
-            () -> {
-              final var previousDepth = root.activeGroupDepth;
-              final var nextDepth = nextGroupDepth(previousDepth);
+    lock.lock();
 
-              beginRegistration();
-              Objects.requireNonNull(registration);
+    try {
+      final var previousDepth = root.activeGroupDepth;
+      final var nextDepth = nextGroupDepth(previousDepth);
 
-              var group = join(prefix, path);
-              RadixRoutes.parameters(group);
-              if (group.charAt(group.length() - 1) == HttpCharacters.PATH_SEPARATOR) {
-                group = group.substring(0, group.length() - 1);
-              }
+      beginRegistration();
+      Objects.requireNonNull(registration);
 
-              root.activeGroupDepth = nextDepth;
+      var group = join(prefix, path);
+      RadixRoutes.parameters(group);
+      if (group.charAt(group.length() - 1) == HttpCharacters.PATH_SEPARATOR) {
+        group = group.substring(0, group.length() - 1);
+      }
 
-              try {
-                final var local = configureGroup(configure);
-                final var child = new Routes(this, group, conditions, local, nextDepth);
-                registration.accept(child);
-              } finally {
-                root.activeGroupDepth = previousDepth;
-              }
+      root.activeGroupDepth = nextDepth;
 
-              return this;
-            }));
+      try {
+        final var local = configureGroup(configure);
+        final var child = new Routes(this, group, conditions, local, nextDepth);
+        registration.accept(child);
+      } finally {
+        root.activeGroupDepth = previousDepth;
+      }
+
+      return this;
+    } finally {
+      lock.unlock();
+    }
   }
 
   /**
@@ -376,30 +379,31 @@ public final class Routes {
    * @return this scope
    */
   public Routes when(Predicate<Request> condition, Consumer<Routes> registration) {
-    return Objects.requireNonNull(
-        getUnderLock(
-            lock,
-            () -> {
-              final var previousDepth = root.activeGroupDepth;
-              final var nextDepth = nextGroupDepth(previousDepth);
+    lock.lock();
 
-              beginRegistration();
-              Objects.requireNonNull(registration);
+    try {
+      final var previousDepth = root.activeGroupDepth;
+      final var nextDepth = nextGroupDepth(previousDepth);
 
-              final var inherited = new ArrayList<>(conditions);
-              inherited.add(Objects.requireNonNull(condition));
-              final var child = new Routes(this, prefix, inherited, configuration, nextDepth);
+      beginRegistration();
+      Objects.requireNonNull(registration);
 
-              root.activeGroupDepth = nextDepth;
+      final var inherited = new ArrayList<>(conditions);
+      inherited.add(Objects.requireNonNull(condition));
+      final var child = new Routes(this, prefix, inherited, configuration, nextDepth);
 
-              try {
-                registration.accept(child);
-              } finally {
-                root.activeGroupDepth = previousDepth;
-              }
+      root.activeGroupDepth = nextDepth;
 
-              return this;
-            }));
+      try {
+        registration.accept(child);
+      } finally {
+        root.activeGroupDepth = previousDepth;
+      }
+
+      return this;
+    } finally {
+      lock.unlock();
+    }
   }
 
   /**
@@ -1476,13 +1480,15 @@ public final class Routes {
       BiFunction<Request, ServerUpgradeResponse, Session.Listener> listenerFactory,
       @Nullable Consumer<Lifecycle> configure) {
     Objects.requireNonNull(listenerFactory);
-    return Objects.requireNonNull(
-        getUnderLock(
-            lock,
-            () -> {
-              final var endpoint = createWebsocketEndpoint(path, executor, listenerFactory);
-              return registerEndpoint(endpoint, configure, true);
-            }));
+
+    lock.lock();
+
+    try {
+      final var endpoint = createWebsocketEndpoint(path, executor, listenerFactory);
+      return registerEndpoint(endpoint, configure, true);
+    } finally {
+      lock.unlock();
+    }
   }
 
   /**
@@ -1541,22 +1547,24 @@ public final class Routes {
       @Nullable Consumer<Lifecycle> extensions) {
     Objects.requireNonNull(configuration);
     Objects.requireNonNull(callbacks);
-    return Objects.requireNonNull(
-        getUnderLock(
-            lock,
-            () -> {
-              final var endpoint = createManagedWebsocketEndpoint(path, executor, callbacks);
-              return registerEndpoint(
-                  endpoint,
-                  local -> {
-                    configuration.accept(callbacks);
-                    callbacks.freeze();
-                    if (extensions != null) {
-                      extensions.accept(local);
-                    }
-                  },
-                  true);
-            }));
+
+    lock.lock();
+
+    try {
+      final var endpoint = createManagedWebsocketEndpoint(path, executor, callbacks);
+      return registerEndpoint(
+          endpoint,
+          local -> {
+            configuration.accept(callbacks);
+            callbacks.freeze();
+            if (extensions != null) {
+              extensions.accept(local);
+            }
+          },
+          true);
+    } finally {
+      lock.unlock();
+    }
   }
 
   /**
@@ -1747,14 +1755,15 @@ public final class Routes {
    * @throws IllegalStateException if route registration has ended
    */
   public Routes route(String method, String path, Handler handler) {
-    return Objects.requireNonNull(
-        getUnderLock(
-            lock,
-            () -> {
-              requireMutable();
-              final var endpoint = createEndpoint(parseMethod(method), path, null, handler);
-              return registerEndpoint(endpoint, null, false);
-            }));
+    lock.lock();
+
+    try {
+      requireMutable();
+      final var endpoint = createEndpoint(parseMethod(method), path, null, handler);
+      return registerEndpoint(endpoint, null, false);
+    } finally {
+      lock.unlock();
+    }
   }
 
   /**
@@ -1848,13 +1857,14 @@ public final class Routes {
       @Nullable ExecutorService executor,
       Handler handler,
       @Nullable Consumer<Lifecycle> configure) {
-    return Objects.requireNonNull(
-        getUnderLock(
-            lock,
-            () -> {
-              final var endpoint = createEndpoint(method, path, executor, handler);
-              return registerEndpoint(endpoint, configure, false);
-            }));
+    lock.lock();
+
+    try {
+      final var endpoint = createEndpoint(method, path, executor, handler);
+      return registerEndpoint(endpoint, configure, false);
+    } finally {
+      lock.unlock();
+    }
   }
 
   /**
@@ -2046,35 +2056,36 @@ public final class Routes {
   @SuppressWarnings(
       "java:S1181") // Close unpublished resources on Error without replacing its cause.
   private Routes staticSource(String path, Function<String, StaticFiles> source) {
-    return Objects.requireNonNull(
-        getUnderLock(
-            lock,
-            () -> {
-              beginRegistration();
-              final var mount = staticMount(path);
-              StaticFiles files = null;
+    lock.lock();
 
-              try {
-                files = source.apply(mount);
-                final var behavior = behavior(null, mount, null, List.of());
-                files.behavior(behavior);
-                requireMutable();
-                staticFiles.add(files);
-                staticScopes.put(files, this);
-                publish(behavior, List.of());
-                return this;
-              } catch (RuntimeException | Error failure) {
-                if (files != null) {
-                  try {
-                    files.close();
-                  } catch (RuntimeException cleanup) {
-                    failure.addSuppressed(cleanup);
-                  }
-                }
+    try {
+      beginRegistration();
+      final var mount = staticMount(path);
+      StaticFiles files = null;
 
-                throw failure;
-              }
-            }));
+      try {
+        files = source.apply(mount);
+        final var behavior = behavior(null, mount, null, List.of());
+        files.behavior(behavior);
+        requireMutable();
+        staticFiles.add(files);
+        staticScopes.put(files, this);
+        publish(behavior, List.of());
+        return this;
+      } catch (RuntimeException | Error failure) {
+        if (files != null) {
+          try {
+            files.close();
+          } catch (RuntimeException cleanup) {
+            failure.addSuppressed(cleanup);
+          }
+        }
+
+        throw failure;
+      }
+    } finally {
+      lock.unlock();
+    }
   }
 
   /**
@@ -2218,7 +2229,13 @@ public final class Routes {
 
   /** Ends registration across all scopes without disposing pending registration resources. */
   void endRegistration() {
-    runUnderLock(lock, () -> root.closed = true);
+    lock.lock();
+
+    try {
+      root.closed = true;
+    } finally {
+      lock.unlock();
+    }
   }
 
   /**
@@ -2231,25 +2248,27 @@ public final class Routes {
    * entries releases references but does not shrink the collections' backing capacity.
    */
   void disposeRegistration() {
-    runUnderLock(
-        lock,
-        () -> {
-          root.closed = true;
-          registrations.clear();
-          websocketRegistrations.clear();
+    lock.lock();
 
-          try {
-            closeStaticFiles();
-          } finally {
-            staticFiles.clear();
-            endpointScopes.clear();
-            staticScopes.clear();
-            routeKeys.clear();
-            websocketRouteKeys.clear();
-            notifications.clear();
-            installed.clear();
-          }
-        });
+    try {
+      root.closed = true;
+      registrations.clear();
+      websocketRegistrations.clear();
+
+      try {
+        closeStaticFiles();
+      } finally {
+        staticFiles.clear();
+        endpointScopes.clear();
+        staticScopes.clear();
+        routeKeys.clear();
+        websocketRouteKeys.clear();
+        notifications.clear();
+        installed.clear();
+      }
+    } finally {
+      lock.unlock();
+    }
   }
 
   /** Closes every uncompiled static source before reporting aggregated failures. */
@@ -2304,7 +2323,13 @@ public final class Routes {
    * @return whether setup completed
    */
   boolean installed(Extension extension) {
-    return Objects.requireNonNull(getUnderLock(lock, () -> installed.contains(extension)));
+    lock.lock();
+
+    try {
+      return installed.contains(extension);
+    } finally {
+      lock.unlock();
+    }
   }
 
   /**
@@ -2314,14 +2339,16 @@ public final class Routes {
    * @throws IllegalArgumentException if the instance is already installed
    */
   void validateInstallation(Extension extension) {
-    runUnderLock(
-        lock,
-        () -> {
-          requireMutable();
-          if (installed.contains(extension)) {
-            throw new IllegalArgumentException("An extension instance can only be installed once");
-          }
-        });
+    lock.lock();
+
+    try {
+      requireMutable();
+      if (installed.contains(extension)) {
+        throw new IllegalArgumentException("An extension instance can only be installed once");
+      }
+    } finally {
+      lock.unlock();
+    }
   }
 
   /**
@@ -2330,12 +2357,14 @@ public final class Routes {
    * @param extension claimed and configured capability
    */
   void install(Extension extension) {
-    runUnderLock(
-        lock,
-        () -> {
-          validateInstallation(extension);
-          installed.add(extension);
-        });
+    lock.lock();
+
+    try {
+      validateInstallation(extension);
+      installed.add(extension);
+    } finally {
+      lock.unlock();
+    }
   }
 
   /** Runs cold HTTP binding notifications after compilation and before provider finalization. */

@@ -1,7 +1,5 @@
 package io.github.suppierk.shoostr;
 
-import static io.github.suppierk.shoostr.Locks.getUnderLock;
-import static io.github.suppierk.shoostr.Locks.runUnderLock;
 import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -26,7 +24,6 @@ import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.FutureTask;
@@ -95,7 +92,10 @@ class RoutesRegistrationTest {
       var closedScope = retained.get();
 
       assertThrows(IllegalStateException.class, () -> closedScope.afterRequest(ignored -> {}));
-      routes.get("/retry", (request, response) -> response.text("ready"));
+      // Reentrant registration on this thread could hide a leaked lock after the failure.
+      CompletableFuture.runAsync(
+              () -> routes.get("/retry", (request, response) -> response.text("ready")))
+          .get(5, TimeUnit.SECONDS);
 
       try (var test = TestServer.start(app)) {
         assertEquals(
@@ -189,13 +189,16 @@ class RoutesRegistrationTest {
       var closer = Thread.ofPlatform().unstarted(closing);
 
       try {
-        runUnderLock(
-            lock,
-            () -> {
-              closer.start();
-              await().atMost(Duration.ofSeconds(5)).until(() -> lock.hasQueuedThread(closer));
-              assertThrows(IllegalStateException.class, app::start);
-            });
+        lock.lock();
+
+        try {
+          closer.start();
+          await().atMost(Duration.ofSeconds(5)).until(() -> lock.hasQueuedThread(closer));
+          assertThrows(IllegalStateException.class, app::start);
+        } finally {
+          lock.unlock();
+        }
+
         closing.get(5, TimeUnit.SECONDS);
       } finally {
         closer.join(TimeUnit.SECONDS.toMillis(5));
@@ -402,7 +405,14 @@ class RoutesRegistrationTest {
     var field = Routes.class.getDeclaredField("lock");
     field.setAccessible(true);
     var lock = (ReentrantLock) field.get(routes);
-    return Objects.requireNonNull(getUnderLock(lock, () -> lockedRegistrationSizes(routes)));
+
+    lock.lock();
+
+    try {
+      return lockedRegistrationSizes(routes);
+    } finally {
+      lock.unlock();
+    }
   }
 
   private Map<String, Integer> lockedRegistrationSizes(Routes routes)

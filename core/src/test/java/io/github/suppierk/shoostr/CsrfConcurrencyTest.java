@@ -1,6 +1,5 @@
 package io.github.suppierk.shoostr;
 
-import static io.github.suppierk.shoostr.Locks.runUnderLock;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -62,12 +61,25 @@ class CsrfConcurrencyTest {
           assertEquals(200, result.statusCode());
           assertFalse(result.body().isBlank());
           assertNotNull(completedSession);
-          runUnderLock(guard, () -> assertFalse(registry.containsKey(completedSession)));
+
+          guard.lock();
+
+          try {
+            assertFalse(registry.containsKey(completedSession));
+          } finally {
+            guard.unlock();
+          }
         } finally {
           var completedSession = session.get();
           if (completedSession != null) {
             // Retire only this test's session so a failed mutation cannot retain it.
-            runUnderLock(guard, () -> registry.remove(completedSession));
+            guard.lock();
+
+            try {
+              registry.remove(completedSession);
+            } finally {
+              guard.unlock();
+            }
           }
         }
       }

@@ -1,8 +1,5 @@
 package io.github.suppierk.shoostr;
 
-import static io.github.suppierk.shoostr.Locks.getUnderLock;
-import static io.github.suppierk.shoostr.Locks.runUnderLock;
-
 import io.github.suppierk.shoostr.http.HttpCharacters;
 import io.github.suppierk.shoostr.http.HttpHeaders;
 import io.github.suppierk.shoostr.http.HttpMethods;
@@ -439,15 +436,16 @@ public final class Csrf implements ApplicationExtension<Csrf>, RouteExtension<Cs
      * @return reserved session lock
      */
     private static SessionLock reserve(Session session) {
-      return Objects.requireNonNull(
-          getUnderLock(
-              SESSION_LOCKS_GUARD,
-              () -> {
-                final var sessionLock = SESSION_LOCKS.computeIfAbsent(session, SessionLock::new);
-                sessionLock.reservations++;
+      SESSION_LOCKS_GUARD.lock();
 
-                return sessionLock;
-              }));
+      try {
+        final var sessionLock = SESSION_LOCKS.computeIfAbsent(session, SessionLock::new);
+        sessionLock.reservations++;
+
+        return sessionLock;
+      } finally {
+        SESSION_LOCKS_GUARD.unlock();
+      }
     }
 
     /**
@@ -470,14 +468,16 @@ public final class Csrf implements ApplicationExtension<Csrf>, RouteExtension<Cs
 
     /** Retires this entry only when no acquired scope or waiter still reserves it. */
     private void releaseReservation() {
-      runUnderLock(
-          SESSION_LOCKS_GUARD,
-          () -> {
-            reservations--;
-            if (reservations == 0) {
-              SESSION_LOCKS.remove(session);
-            }
-          });
+      SESSION_LOCKS_GUARD.lock();
+
+      try {
+        reservations--;
+        if (reservations == 0) {
+          SESSION_LOCKS.remove(session);
+        }
+      } finally {
+        SESSION_LOCKS_GUARD.unlock();
+      }
     }
 
     /**

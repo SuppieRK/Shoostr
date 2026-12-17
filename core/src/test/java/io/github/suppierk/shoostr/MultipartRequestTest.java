@@ -1,6 +1,5 @@
 package io.github.suppierk.shoostr;
 
-import static io.github.suppierk.shoostr.Locks.getUnderLock;
 import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -1513,7 +1512,13 @@ class MultipartRequestTest {
     streamsField.setAccessible(true);
     var streams = (List<?>) Objects.requireNonNull(streamsField.get(upload));
 
-    return Objects.requireNonNull(getUnderLock(guard, streams::size));
+    guard.lock();
+
+    try {
+      return streams.size();
+    } finally {
+      guard.unlock();
+    }
   }
 
   @Test

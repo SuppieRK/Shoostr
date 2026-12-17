@@ -1,7 +1,5 @@
 package io.github.suppierk.shoostr;
 
-import static io.github.suppierk.shoostr.Locks.runUnderLock;
-
 import java.security.Principal;
 import java.util.Map;
 import java.util.Objects;
@@ -59,12 +57,15 @@ public sealed class WebSocket {
    * @return this configuration
    */
   public WebSocket beforeUpgrade(Handler handler) {
-    runUnderLock(
-        registrationLock,
-        () -> {
-          requireMutable();
-          beforeUpgrade = Objects.requireNonNull(handler);
-        });
+    registrationLock.lock();
+
+    try {
+      requireMutable();
+      beforeUpgrade = Objects.requireNonNull(handler);
+    } finally {
+      registrationLock.unlock();
+    }
+
     return this;
   }
 
@@ -96,12 +97,15 @@ public sealed class WebSocket {
    * @return this configuration
    */
   public WebSocket onOpen(WebSocket.ConnectionHandler handler) {
-    runUnderLock(
-        registrationLock,
-        () -> {
-          requireMutable();
-          open = Objects.requireNonNull(handler);
-        });
+    registrationLock.lock();
+
+    try {
+      requireMutable();
+      open = Objects.requireNonNull(handler);
+    } finally {
+      registrationLock.unlock();
+    }
+
     return this;
   }
 
@@ -121,12 +125,15 @@ public sealed class WebSocket {
    * @return this configuration
    */
   public WebSocket onBinary(WebSocket.MessageHandler<byte[]> handler) {
-    runUnderLock(
-        registrationLock,
-        () -> {
-          requireMutable();
-          binary = Objects.requireNonNull(handler);
-        });
+    registrationLock.lock();
+
+    try {
+      requireMutable();
+      binary = Objects.requireNonNull(handler);
+    } finally {
+      registrationLock.unlock();
+    }
+
     return this;
   }
 
@@ -148,12 +155,15 @@ public sealed class WebSocket {
    * @return this configuration
    */
   public WebSocket onClose(WebSocket.CloseHandler handler) {
-    runUnderLock(
-        registrationLock,
-        () -> {
-          requireMutable();
-          close = Objects.requireNonNull(handler);
-        });
+    registrationLock.lock();
+
+    try {
+      requireMutable();
+      close = Objects.requireNonNull(handler);
+    } finally {
+      registrationLock.unlock();
+    }
+
     return this;
   }
 
@@ -175,12 +185,15 @@ public sealed class WebSocket {
    * @return this configuration
    */
   public WebSocket onError(WebSocket.MessageHandler<Throwable> handler) {
-    runUnderLock(
-        registrationLock,
-        () -> {
-          requireMutable();
-          error = Objects.requireNonNull(handler);
-        });
+    registrationLock.lock();
+
+    try {
+      requireMutable();
+      error = Objects.requireNonNull(handler);
+    } finally {
+      registrationLock.unlock();
+    }
+
     return this;
   }
 
@@ -200,12 +213,15 @@ public sealed class WebSocket {
    * @return this configuration
    */
   public WebSocket onText(WebSocket.MessageHandler<String> handler) {
-    runUnderLock(
-        registrationLock,
-        () -> {
-          requireMutable();
-          text = Objects.requireNonNull(handler);
-        });
+    registrationLock.lock();
+
+    try {
+      requireMutable();
+      text = Objects.requireNonNull(handler);
+    } finally {
+      registrationLock.unlock();
+    }
+
     return this;
   }
 
@@ -220,7 +236,13 @@ public sealed class WebSocket {
 
   /** Prevents changes after the route configuration callback returns. */
   void freeze() {
-    runUnderLock(registrationLock, () -> frozen = true);
+    registrationLock.lock();
+
+    try {
+      frozen = true;
+    } finally {
+      registrationLock.unlock();
+    }
   }
 
   /**

@@ -1,6 +1,5 @@
 package io.github.suppierk.shoostr;
 
-import static io.github.suppierk.shoostr.Locks.getUnderLock;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -117,14 +116,16 @@ class NativeShutdownFailureTest {
     var lockField = Shoostr.class.getDeclaredField("lock");
     lockField.setAccessible(true);
     var lock = (ReentrantLock) lockField.get(app);
-    return Objects.requireNonNull(
-        getUnderLock(
-            lock,
-            () -> {
-              var field = Shoostr.class.getDeclaredField("shutdownHook");
-              field.setAccessible(true);
-              return (Thread) field.get(app);
-            }));
+
+    lock.lock();
+
+    try {
+      var field = Shoostr.class.getDeclaredField("shutdownHook");
+      field.setAccessible(true);
+      return (Thread) Objects.requireNonNull(field.get(app));
+    } finally {
+      lock.unlock();
+    }
   }
 
   private AbstractLifeCycle failingStop(

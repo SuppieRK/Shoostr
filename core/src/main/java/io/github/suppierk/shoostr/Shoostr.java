@@ -1,8 +1,5 @@
 package io.github.suppierk.shoostr;
 
-import static io.github.suppierk.shoostr.Locks.getUnderLock;
-import static io.github.suppierk.shoostr.Locks.runUnderLock;
-
 import io.github.suppierk.shoostr.http.ForwardedHeaders;
 import io.github.suppierk.shoostr.http.HttpCharacters;
 import io.github.suppierk.shoostr.http.HttpHeaders;
@@ -632,15 +629,18 @@ public final class Shoostr {
    * @throws NullPointerException if configuration is null
    */
   public Shoostr modifyServer(Consumer<Server> configuration) {
-    runUnderLock(
-        lock,
-        () -> {
-          if (started || closed) {
-            throw new IllegalStateException("Jetty must be configured before startup");
-          }
+    lock.lock();
 
-          serverConfigurations.add(Objects.requireNonNull(configuration));
-        });
+    try {
+      if (started || closed) {
+        throw new IllegalStateException("Jetty must be configured before startup");
+      }
+
+      serverConfigurations.add(Objects.requireNonNull(configuration));
+    } finally {
+      lock.unlock();
+    }
+
     return this;
   }
 
@@ -656,15 +656,18 @@ public final class Shoostr {
    * @throws NullPointerException if configuration is null
    */
   public Shoostr modifyHttpConfiguration(Consumer<HttpConfiguration> configuration) {
-    runUnderLock(
-        lock,
-        () -> {
-          if (started || closed) {
-            throw new IllegalStateException("HTTP must be configured before startup");
-          }
+    lock.lock();
 
-          httpConfigurations.add(Objects.requireNonNull(configuration));
-        });
+    try {
+      if (started || closed) {
+        throw new IllegalStateException("HTTP must be configured before startup");
+      }
+
+      httpConfigurations.add(Objects.requireNonNull(configuration));
+    } finally {
+      lock.unlock();
+    }
+
     return this;
   }
 
@@ -681,15 +684,18 @@ public final class Shoostr {
    * @throws NullPointerException if configuration is null
    */
   public Shoostr tls(Consumer<SslContextFactory.Server> configuration) {
-    runUnderLock(
-        lock,
-        () -> {
-          if (started || closed || tlsConfiguration != null) {
-            throw new IllegalStateException("TLS must be configured once before startup");
-          }
+    lock.lock();
 
-          tlsConfiguration = Objects.requireNonNull(configuration);
-        });
+    try {
+      if (started || closed || tlsConfiguration != null) {
+        throw new IllegalStateException("TLS must be configured once before startup");
+      }
+
+      tlsConfiguration = Objects.requireNonNull(configuration);
+    } finally {
+      lock.unlock();
+    }
+
     return this;
   }
 
@@ -730,19 +736,19 @@ public final class Shoostr {
    * @throws NullPointerException if codec is null
    */
   public Typed codec(Codec codec) {
-    return Objects.requireNonNull(
-        getUnderLock(
-            lock,
-            () -> {
-              if (started || closed || installing || this.codec != null) {
-                throw new IllegalStateException(
-                    "Configure one codec before starting or closing the app");
-              }
+    lock.lock();
 
-              this.codec = Objects.requireNonNull(codec);
+    try {
+      if (started || closed || installing || this.codec != null) {
+        throw new IllegalStateException("Configure one codec before starting or closing the app");
+      }
 
-              return new Typed(this, codec);
-            }));
+      this.codec = Objects.requireNonNull(codec);
+
+      return new Typed(this, codec);
+    } finally {
+      lock.unlock();
+    }
   }
 
   /**
@@ -784,20 +790,21 @@ public final class Shoostr {
    * @throws IllegalStateException if startup, closure or another setup callback has begun
    */
   private void ensureExtension(Extension extension) {
-    runUnderLock(
-        lock,
-        () -> {
-          if (started || closed || installing) {
-            throw new IllegalStateException(
-                "Configure extensions before starting or closing the app");
-          }
+    lock.lock();
 
-          if (routes.installed(extension)) {
-            return;
-          }
+    try {
+      if (started || closed || installing) {
+        throw new IllegalStateException("Configure extensions before starting or closing the app");
+      }
 
-          installExtension(extension);
-        });
+      if (routes.installed(extension)) {
+        return;
+      }
+
+      installExtension(extension);
+    } finally {
+      lock.unlock();
+    }
   }
 
   /**
@@ -916,16 +923,19 @@ public final class Shoostr {
    * @throws NullPointerException if trusted or headers is null
    */
   public Shoostr trustedProxies(Predicate<InetAddress> trusted, ForwardedHeaders headers) {
-    runUnderLock(
-        lock,
-        () -> {
-          if (started || closed || trustedProxy != null) {
-            throw new IllegalStateException("Proxy trust must be configured once before startup");
-          }
+    lock.lock();
 
-          trustedProxy =
-              new TrustedProxy(Objects.requireNonNull(trusted), Objects.requireNonNull(headers));
-        });
+    try {
+      if (started || closed || trustedProxy != null) {
+        throw new IllegalStateException("Proxy trust must be configured once before startup");
+      }
+
+      trustedProxy =
+          new TrustedProxy(Objects.requireNonNull(trusted), Objects.requireNonNull(headers));
+    } finally {
+      lock.unlock();
+    }
+
     return this;
   }
 
@@ -1015,15 +1025,18 @@ public final class Shoostr {
    * @throws NullPointerException if configuration is null
    */
   public Shoostr sessions(Consumer<SessionHandler> configuration) {
-    runUnderLock(
-        lock,
-        () -> {
-          if (started || closed || sessionConfiguration != null) {
-            throw new IllegalStateException("Sessions must be configured once before startup");
-          }
+    lock.lock();
 
-          sessionConfiguration = Objects.requireNonNull(configuration);
-        });
+    try {
+      if (started || closed || sessionConfiguration != null) {
+        throw new IllegalStateException("Sessions must be configured once before startup");
+      }
+
+      sessionConfiguration = Objects.requireNonNull(configuration);
+    } finally {
+      lock.unlock();
+    }
+
     return this;
   }
 
@@ -1071,30 +1084,32 @@ public final class Shoostr {
    */
   public <E extends Exception> Shoostr exception(
       Class<E> type, ExceptionHandler<? super E> handler) {
-    runUnderLock(
-        lock,
-        () -> {
-          if (started || closed) {
-            throw new IllegalStateException("Exception handlers must be registered before startup");
-          }
+    lock.lock();
 
-          Objects.requireNonNull(type);
-          Objects.requireNonNull(handler);
-          if (handler instanceof ExceptionHandler.Typed<?>) {
-            throw new IllegalArgumentException(
-                "Register typed exception handlers through Routes.Typed");
-          }
+    try {
+      if (started || closed) {
+        throw new IllegalStateException("Exception handlers must be registered before startup");
+      }
 
-          if (exceptionHandlers.containsKey(type)) {
-            throw new IllegalArgumentException(
-                "An exception handler is already registered for " + type.getName());
-          }
+      Objects.requireNonNull(type);
+      Objects.requireNonNull(handler);
+      if (handler instanceof ExceptionHandler.Typed<?>) {
+        throw new IllegalArgumentException(
+            "Register typed exception handlers through Routes.Typed");
+      }
 
-          exceptionHandlers.put(
-              type,
-              (failure, request, response) ->
-                  handler.handle(type.cast(failure), request, response));
-        });
+      if (exceptionHandlers.containsKey(type)) {
+        throw new IllegalArgumentException(
+            "An exception handler is already registered for " + type.getName());
+      }
+
+      exceptionHandlers.put(
+          type,
+          (failure, request, response) -> handler.handle(type.cast(failure), request, response));
+    } finally {
+      lock.unlock();
+    }
+
     return this;
   }
 
@@ -1110,18 +1125,20 @@ public final class Shoostr {
    * @throws NullPointerException if handler is null
    */
   public Shoostr status(int status, Handler handler) {
-    runUnderLock(
-        lock,
-        () -> {
-          if (started || closed) {
-            throw new IllegalStateException("Status handlers must be registered before startup");
-          }
+    lock.lock();
 
-          if (statusHandlers.putIfAbsent(status, Objects.requireNonNull(handler)) != null) {
-            throw new IllegalArgumentException(
-                "A status handler is already registered for " + status);
-          }
-        });
+    try {
+      if (started || closed) {
+        throw new IllegalStateException("Status handlers must be registered before startup");
+      }
+
+      if (statusHandlers.putIfAbsent(status, Objects.requireNonNull(handler)) != null) {
+        throw new IllegalArgumentException("A status handler is already registered for " + status);
+      }
+    } finally {
+      lock.unlock();
+    }
+
     return this;
   }
 
@@ -1174,15 +1191,18 @@ public final class Shoostr {
    * @throws NullPointerException if callback is null
    */
   private <T> Shoostr register(List<T> callbacks, T callback, String name) {
-    runUnderLock(
-        lock,
-        () -> {
-          if (started || closed) {
-            throw new IllegalStateException(name + " must be registered before startup");
-          }
+    lock.lock();
 
-          callbacks.add(Objects.requireNonNull(callback));
-        });
+    try {
+      if (started || closed) {
+        throw new IllegalStateException(name + " must be registered before startup");
+      }
+
+      callbacks.add(Objects.requireNonNull(callback));
+    } finally {
+      lock.unlock();
+    }
+
     return this;
   }
 
@@ -1198,34 +1218,36 @@ public final class Shoostr {
   @SuppressWarnings(
       "java:S1181") // Startup cleanup must also run when Jetty or a callback throws Error.
   public Shoostr start() throws Exception {
-    runUnderLock(
-        lock,
-        () -> {
-          if (started || closed || installing) {
-            throw new IllegalStateException(
-                "Shoostr can only start once and cannot start after close");
-          }
+    lock.lock();
 
-          router = routes.compile(sessionConfiguration != null);
-          websocketRouter = routes.websocketRouter();
+    try {
+      if (started || closed || installing) {
+        throw new IllegalStateException("Shoostr can only start once and cannot start after close");
+      }
 
-          try {
-            started = true;
-            routes.prepare();
-            for (final var extension : extensions) {
-              extension.beforeStart();
-            }
-            startServer();
-          } catch (Exception | Error failure) {
-            try {
-              close();
-            } catch (IOException cleanup) {
-              failure.addSuppressed(cleanup);
-            }
+      router = routes.compile(sessionConfiguration != null);
+      websocketRouter = routes.websocketRouter();
 
-            throw failure;
-          }
-        });
+      try {
+        started = true;
+        routes.prepare();
+        for (final var extension : extensions) {
+          extension.beforeStart();
+        }
+        startServer();
+      } catch (Exception | Error failure) {
+        try {
+          close();
+        } catch (IOException cleanup) {
+          failure.addSuppressed(cleanup);
+        }
+
+        throw failure;
+      }
+    } finally {
+      lock.unlock();
+    }
+
     return this;
   }
 
@@ -1460,16 +1482,17 @@ public final class Shoostr {
    * @throws IllegalStateException if the application is not running
    */
   public int port() {
-    return Objects.requireNonNull(
-        getUnderLock(
-            lock,
-            () -> {
-              if (closed || connector == null || server == null || !server.isStarted()) {
-                throw new IllegalStateException("Shoostr is not running");
-              }
+    lock.lock();
 
-              return connector.getLocalPort();
-            }));
+    try {
+      if (closed || connector == null || server == null || !server.isStarted()) {
+        throw new IllegalStateException("Shoostr is not running");
+      }
+
+      return connector.getLocalPort();
+    } finally {
+      lock.unlock();
+    }
   }
 
   /**
@@ -1514,42 +1537,42 @@ public final class Shoostr {
    * @throws Error if a shutdown callback or cleanup fails fatally
    */
   private void closeApplication() throws IOException {
-    runUnderLock(
-        lock,
-        () -> {
-          if (closed) {
-            return;
-          }
+    lock.lock();
 
-          closed = true;
-          stoppingMatches = true;
-          Throwable failure = null;
+    try {
+      if (closed) {
+        return;
+      }
 
-          try {
+      closed = true;
+      stoppingMatches = true;
+      Throwable failure = null;
+
+      try {
+        failure =
+            runCloseCallbacks(beforeCloseCallbacks, null, "Could not run beforeClose callback");
+      } finally {
+        try {
+          failure = closeResourcesAfterCallbacks(failure);
+        } finally {
+          if (!installing) {
             failure =
-                runCloseCallbacks(beforeCloseCallbacks, null, "Could not run beforeClose callback");
-          } finally {
-            try {
-              failure = closeResourcesAfterCallbacks(failure);
-            } finally {
-              if (!installing) {
-                failure =
-                    runCloseCallbacks(
-                        afterCloseCallbacks.reversed(),
-                        failure,
-                        "Could not run afterClose callback");
-              }
-            }
+                runCloseCallbacks(
+                    afterCloseCallbacks.reversed(), failure, "Could not run afterClose callback");
           }
+        }
+      }
 
-          if (failure instanceof Error fatal) {
-            throw fatal;
-          }
+      if (failure instanceof Error fatal) {
+        throw fatal;
+      }
 
-          if (failure instanceof IOException ordinary) {
-            throw ordinary;
-          }
-        });
+      if (failure instanceof IOException ordinary) {
+        throw ordinary;
+      }
+    } finally {
+      lock.unlock();
+    }
   }
 
   /**
@@ -1820,7 +1843,13 @@ public final class Shoostr {
   private List<ApplicationHandler.MatchedTask> pendingTasks() {
     var tasks = new ArrayList<ApplicationHandler.MatchedTask>();
     for (var stripe : pendingMatches) {
-      runUnderLock(stripe.lock, () -> tasks.addAll(stripe.tasks));
+      stripe.lock.lock();
+
+      try {
+        tasks.addAll(stripe.tasks);
+      } finally {
+        stripe.lock.unlock();
+      }
     }
     return tasks;
   }
@@ -3177,8 +3206,13 @@ public final class Shoostr {
      */
     private boolean admitTask(MatchedTask task) {
       var stripe = stripeFor(task);
-      return Objects.requireNonNull(
-          getUnderLock(stripe.lock, () -> !stoppingMatches && stripe.tasks.add(task)));
+      stripe.lock.lock();
+
+      try {
+        return !stoppingMatches && stripe.tasks.add(task);
+      } finally {
+        stripe.lock.unlock();
+      }
     }
 
     /**

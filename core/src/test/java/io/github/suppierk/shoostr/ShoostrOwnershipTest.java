@@ -1,6 +1,5 @@
 package io.github.suppierk.shoostr;
 
-import static io.github.suppierk.shoostr.Locks.getUnderLock;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -173,14 +172,17 @@ class ShoostrOwnershipTest {
   }
 
   private Thread ownedHook(Shoostr app) throws ReflectiveOperationException {
-    return Objects.requireNonNull(
-        getUnderLock(
-            applicationLock(app),
-            () -> {
-              var field = Shoostr.class.getDeclaredField("shutdownHook");
-              field.setAccessible(true);
-              return (Thread) field.get(app);
-            }));
+    var lock = applicationLock(app);
+
+    lock.lock();
+
+    try {
+      var field = Shoostr.class.getDeclaredField("shutdownHook");
+      field.setAccessible(true);
+      return (Thread) Objects.requireNonNull(field.get(app));
+    } finally {
+      lock.unlock();
+    }
   }
 
   private void assertRegistered(Thread hook) {
@@ -338,8 +340,15 @@ class ShoostrOwnershipTest {
   }
 
   private Map<String, Integer> ownedStateSizes(Shoostr app) throws ReflectiveOperationException {
-    return Objects.requireNonNull(
-        getUnderLock(applicationLock(app), () -> lockedOwnedStateSizes(app)));
+    var lock = applicationLock(app);
+
+    lock.lock();
+
+    try {
+      return lockedOwnedStateSizes(app);
+    } finally {
+      lock.unlock();
+    }
   }
 
   private Map<String, Integer> lockedOwnedStateSizes(Shoostr app)

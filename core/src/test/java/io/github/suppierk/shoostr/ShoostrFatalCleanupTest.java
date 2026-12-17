@@ -1,6 +1,5 @@
 package io.github.suppierk.shoostr;
 
-import static io.github.suppierk.shoostr.Locks.getUnderLock;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -124,7 +123,14 @@ class ShoostrFatalCleanupTest {
     var lockField = Shoostr.class.getDeclaredField("lock");
     lockField.setAccessible(true);
     var lock = (ReentrantLock) lockField.get(app);
-    return Objects.requireNonNull(getUnderLock(lock, () -> lockedOwnedSizes(app, fields)));
+
+    lock.lock();
+
+    try {
+      return lockedOwnedSizes(app, fields);
+    } finally {
+      lock.unlock();
+    }
   }
 
   private Map<String, Integer> lockedOwnedSizes(Shoostr app, List<String> fields)

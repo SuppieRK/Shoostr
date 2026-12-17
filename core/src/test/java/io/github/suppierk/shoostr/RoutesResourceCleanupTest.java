@@ -1,6 +1,5 @@
 package io.github.suppierk.shoostr;
 
-import static io.github.suppierk.shoostr.Locks.getUnderLock;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -262,7 +261,14 @@ class RoutesResourceCleanupTest {
     var field = Routes.class.getDeclaredField("lock");
     field.setAccessible(true);
     var lock = (ReentrantLock) field.get(routes);
-    return Objects.requireNonNull(getUnderLock(lock, () -> lockedRegistrationSizes(routes)));
+
+    lock.lock();
+
+    try {
+      return lockedRegistrationSizes(routes);
+    } finally {
+      lock.unlock();
+    }
   }
 
   private Map<String, Integer> lockedRegistrationSizes(Routes routes)

@@ -1,7 +1,5 @@
 package io.github.suppierk.shoostr;
 
-import static io.github.suppierk.shoostr.Locks.runUnderLock;
-
 import io.github.suppierk.shoostr.http.HttpCharacters;
 import io.github.suppierk.shoostr.http.HttpHeaders;
 import io.github.suppierk.shoostr.http.HttpMethods;
@@ -1537,14 +1535,18 @@ public sealed class Request {
 
     try {
       final var parts = multipartPublished.get();
-      runUnderLock(
-          Objects.requireNonNull(multipartLock),
-          () -> {
-            if (multipartClosed) {
-              parts.close();
-              throw new IOException("Multipart request completed before parsing finished");
-            }
-          });
+      final var lock = Objects.requireNonNull(multipartLock);
+
+      lock.lock();
+
+      try {
+        if (multipartClosed) {
+          parts.close();
+          throw new IOException("Multipart request completed before parsing finished");
+        }
+      } finally {
+        lock.unlock();
+      }
 
       return parts;
     } catch (InterruptedException failure) {
@@ -1563,24 +1565,28 @@ public sealed class Request {
    * @throws CompletionException if multipart metadata is invalid
    */
   private MultiPartFormData.Parts publishMultipart(MultiPartFormData.Parts parts) {
-    runUnderLock(
-        Objects.requireNonNull(multipartLock),
-        () -> {
-          if (multipartClosed) {
-            parts.close();
+    final var lock = Objects.requireNonNull(multipartLock);
 
-            return;
-          }
+    lock.lock();
 
-          try {
-            checkMultipartParts(parts);
-          } catch (RuntimeException failure) {
-            parts.close();
-            throw new CompletionException(failure);
-          }
+    try {
+      if (multipartClosed) {
+        parts.close();
 
-          multipart = parts;
-        });
+        return parts;
+      }
+
+      try {
+        checkMultipartParts(parts);
+      } catch (RuntimeException failure) {
+        parts.close();
+        throw new CompletionException(failure);
+      }
+
+      multipart = parts;
+    } finally {
+      lock.unlock();
+    }
 
     return parts;
   }
@@ -1685,18 +1691,22 @@ public sealed class Request {
 
   /** Closes multipart temporary resources after Jetty completes the request exchange. */
   private void closeMultipart() {
-    runUnderLock(
-        Objects.requireNonNull(multipartLock),
-        () -> {
-          multipartClosed = true;
-          for (final var upload : uploads) {
-            upload.close();
-          }
+    final var lock = Objects.requireNonNull(multipartLock);
 
-          if (multipart != null) {
-            multipart.close();
-          }
-        });
+    lock.lock();
+
+    try {
+      multipartClosed = true;
+      for (final var upload : uploads) {
+        upload.close();
+      }
+
+      if (multipart != null) {
+        multipart.close();
+      }
+    } finally {
+      lock.unlock();
+    }
   }
 
   /**

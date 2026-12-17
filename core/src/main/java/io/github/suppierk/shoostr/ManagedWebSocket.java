@@ -1,7 +1,5 @@
 package io.github.suppierk.shoostr;
 
-import static io.github.suppierk.shoostr.Locks.runUnderLock;
-
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.security.Principal;
@@ -89,23 +87,24 @@ public final class ManagedWebSocket implements Session.Listener {
    * @return whether runtime admission succeeded
    */
   private boolean register(Session opened) {
-    return Objects.requireNonNull(
-        Locks.getUnderLock(
-            events,
-            () -> {
-              session = opened;
-              connection = configuration.connection(opened, path, parameters, principal, this);
-              if (deliveryState != DeliveryState.CLOSED) {
-                deliveryState = DeliveryState.OPEN_PENDING;
-              }
+    events.lock();
 
-              final var registered = runtime.register(this);
-              if (!registered && terminalNotification == TerminalNotification.PENDING) {
-                terminalNotification = TerminalNotification.SUPPRESSED;
-              }
+    try {
+      session = opened;
+      connection = configuration.connection(opened, path, parameters, principal, this);
+      if (deliveryState != DeliveryState.CLOSED) {
+        deliveryState = DeliveryState.OPEN_PENDING;
+      }
 
-              return registered;
-            }));
+      final var registered = runtime.register(this);
+      if (!registered && terminalNotification == TerminalNotification.PENDING) {
+        terminalNotification = TerminalNotification.SUPPRESSED;
+      }
+
+      return registered;
+    } finally {
+      events.unlock();
+    }
   }
 
   /**
@@ -153,6 +152,7 @@ public final class ManagedWebSocket implements Session.Listener {
   private void acceptMessage(Object received) {
     final boolean closed;
     final DispatchTask pending;
+
     events.lock();
 
     try {
@@ -182,13 +182,15 @@ public final class ManagedWebSocket implements Session.Listener {
    */
   @Override
   public void onWebSocketError(Throwable failure) {
-    runUnderLock(
-        events,
-        () -> {
-          if (closeProgress == CloseProgress.NONE && !stopping && error == null) {
-            error = failure;
-          }
-        });
+    events.lock();
+
+    try {
+      if (closeProgress == CloseProgress.NONE && !stopping && error == null) {
+        error = failure;
+      }
+    } finally {
+      events.unlock();
+    }
 
     terminate(failure);
     schedule();
@@ -210,11 +212,13 @@ public final class ManagedWebSocket implements Session.Listener {
 
     callback.succeed();
     if (first) {
-      runUnderLock(
-          events,
-          () -> {
-            closeProgress = CloseProgress.ACKNOWLEDGED;
-          });
+      events.lock();
+
+      try {
+        closeProgress = CloseProgress.ACKNOWLEDGED;
+      } finally {
+        events.unlock();
+      }
     }
 
     schedule();
@@ -229,24 +233,35 @@ public final class ManagedWebSocket implements Session.Listener {
    * @return whether this is the first native close
    */
   private boolean recordClose(int code, @Nullable String reason) {
-    return Objects.requireNonNull(
-        Locks.getUnderLock(
-            events,
-            () -> {
-              final var first = closeProgress == CloseProgress.NONE;
-              if (first) {
-                closeProgress = CloseProgress.RECEIVED;
-                closeCode = code;
-                closeReason = reason == null ? "" : reason;
-              }
+    events.lock();
 
-              return first;
-            }));
+    try {
+      final var first = closeProgress == CloseProgress.NONE;
+      if (first) {
+        closeProgress = CloseProgress.RECEIVED;
+        closeCode = code;
+        closeReason = reason == null ? "" : reason;
+      }
+
+      return first;
+    } finally {
+      events.unlock();
+    }
   }
 
   /** Schedules actual work once; idle connections retain state without occupying a worker. */
   private void schedule() {
-    submit(Locks.getUnderLock(events, this::claimTask));
+    final DispatchTask pending;
+
+    events.lock();
+
+    try {
+      pending = claimTask();
+    } finally {
+      events.unlock();
+    }
+
+    submit(pending);
   }
 
   /**
@@ -296,22 +311,23 @@ public final class ManagedWebSocket implements Session.Listener {
    * @return whether the rejected task was this connection's current task
    */
   private boolean rejectTask(DispatchTask pending) {
-    return Objects.requireNonNull(
-        Locks.getUnderLock(
-            events,
-            () -> {
-              pending.cancel();
-              if (!pending.equals(task)) {
-                return false;
-              }
+    events.lock();
 
-              task = null;
-              if (terminalNotification == TerminalNotification.PENDING) {
-                terminalNotification = TerminalNotification.SUPPRESSED;
-              }
+    try {
+      pending.cancel();
+      if (!pending.equals(task)) {
+        return false;
+      }
 
-              return true;
-            }));
+      task = null;
+      if (terminalNotification == TerminalNotification.PENDING) {
+        terminalNotification = TerminalNotification.SUPPRESSED;
+      }
+
+      return true;
+    } finally {
+      events.unlock();
+    }
   }
 
   /**
@@ -338,6 +354,7 @@ public final class ManagedWebSocket implements Session.Listener {
   private void run(DispatchTask pending) {
     final boolean opening;
     final Object next;
+
     events.lock();
 
     try {
@@ -393,14 +410,16 @@ public final class ManagedWebSocket implements Session.Listener {
     } catch (InterruptedException ignored) {
       failureCloseCode = CloseStatus.SHUTDOWN;
     } catch (Exception failure) {
-      runUnderLock(
-          events,
-          () -> {
-            if (deliveryState != DeliveryState.CLOSED && error == null) {
-              error = failure;
-              LOGGER.warn("WebSocket application callback failed", failure);
-            }
-          });
+      events.lock();
+
+      try {
+        if (deliveryState != DeliveryState.CLOSED && error == null) {
+          error = failure;
+          LOGGER.warn("WebSocket application callback failed", failure);
+        }
+      } finally {
+        events.unlock();
+      }
     } finally {
       try {
         if (failureCloseCode != CloseStatus.NO_CODE) {
@@ -448,6 +467,7 @@ public final class ManagedWebSocket implements Session.Listener {
   private void finish(DispatchTask pending) {
     final boolean notify;
     final DispatchTask next;
+
     events.lock();
 
     try {
@@ -471,7 +491,13 @@ public final class ManagedWebSocket implements Session.Listener {
         notifyTerminal();
       } finally {
         // No successor can be admitted once terminal notification has been claimed.
-        runUnderLock(events, () -> releaseWorker(pending));
+        events.lock();
+
+        try {
+          releaseWorker(pending);
+        } finally {
+          events.unlock();
+        }
       }
     } else {
       submit(next);
@@ -499,7 +525,13 @@ public final class ManagedWebSocket implements Session.Listener {
 
   /** Releases registry ownership only after queued and active managed work has ended. */
   private void releaseIfFinished() {
-    runUnderLock(events, this::releaseIfIdle);
+    events.lock();
+
+    try {
+      releaseIfIdle();
+    } finally {
+      events.unlock();
+    }
   }
 
   /** Releases a terminated listener while holding the event lock. */
@@ -561,12 +593,14 @@ public final class ManagedWebSocket implements Session.Listener {
    * @return terminal state at the time of acquisition
    */
   private TerminalEvent snapshotTerminal() {
-    return Objects.requireNonNull(
-        Locks.getUnderLock(
-            events,
-            () ->
-                new TerminalEvent(
-                    closeCode, closeReason, error, closeProgress == CloseProgress.ACKNOWLEDGED)));
+    events.lock();
+
+    try {
+      return new TerminalEvent(
+          closeCode, closeReason, error, closeProgress == CloseProgress.ACKNOWLEDGED);
+    } finally {
+      events.unlock();
+    }
   }
 
   /** Closes this connection and interrupts only its managed worker before native drain. */
@@ -591,18 +625,25 @@ public final class ManagedWebSocket implements Session.Listener {
    * @return opened native session
    */
   private Session beginStop() {
-    return Objects.requireNonNull(
-        Locks.getUnderLock(
-            events,
-            () -> {
-              stopping = true;
-              return Objects.requireNonNull(session);
-            }));
+    events.lock();
+
+    try {
+      stopping = true;
+      return Objects.requireNonNull(session);
+    } finally {
+      events.unlock();
+    }
   }
 
   /** Cancels final queued work without mistaking cancellation for a running callback's return. */
   void finishStop() {
-    runUnderLock(events, () -> dispatchClosed = true);
+    events.lock();
+
+    try {
+      dispatchClosed = true;
+    } finally {
+      events.unlock();
+    }
 
     try {
       terminate(new IOException("Server stopped"));
@@ -613,13 +654,15 @@ public final class ManagedWebSocket implements Session.Listener {
 
   /** Stops application admission while allowing native close-handshake processing. */
   void closing() {
-    runUnderLock(
-        events,
-        () -> {
-          deliveryState = DeliveryState.CLOSED;
-          message = null;
-          cancelQueued();
-        });
+    events.lock();
+
+    try {
+      deliveryState = DeliveryState.CLOSED;
+      message = null;
+      cancelQueued();
+    } finally {
+      events.unlock();
+    }
   }
 
   /** Advances only protocol processing after a public close request. */
@@ -651,18 +694,20 @@ public final class ManagedWebSocket implements Session.Listener {
    * @return native session, or null when delivery cannot be requested
    */
   private @Nullable Session claimDemand() {
-    return Locks.getUnderLock(
-        events,
-        () -> {
-          if (closeProgress != CloseProgress.NONE
-              || stopping
-              || demandState == DemandState.OUTSTANDING) {
-            return null;
-          }
+    events.lock();
 
-          demandState = DemandState.OUTSTANDING;
-          return Objects.requireNonNull(session);
-        });
+    try {
+      if (closeProgress != CloseProgress.NONE
+          || stopping
+          || demandState == DemandState.OUTSTANDING) {
+        return null;
+      }
+
+      demandState = DemandState.OUTSTANDING;
+      return Objects.requireNonNull(session);
+    } finally {
+      events.unlock();
+    }
   }
 
   /**
@@ -672,13 +717,14 @@ public final class ManagedWebSocket implements Session.Listener {
    * @return whether native close was received or shutdown started
    */
   private boolean clearDemand() {
-    return Objects.requireNonNull(
-        Locks.getUnderLock(
-            events,
-            () -> {
-              demandState = DemandState.IDLE;
-              return closeProgress != CloseProgress.NONE || stopping;
-            }));
+    events.lock();
+
+    try {
+      demandState = DemandState.IDLE;
+      return closeProgress != CloseProgress.NONE || stopping;
+    } finally {
+      events.unlock();
+    }
   }
 
   /**
@@ -687,23 +733,25 @@ public final class ManagedWebSocket implements Session.Listener {
    * @param failure terminal transport cause
    */
   private void terminate(Throwable failure) {
-    runUnderLock(
-        events,
-        () -> {
-          deliveryState = DeliveryState.CLOSED;
-          message = null;
-          final var opened = connection;
-          if (opened != null) {
-            // Settle sends independently of application completion or cancellation.
-            opened.terminate(failure);
-          }
+    events.lock();
 
-          if (worker == null) {
-            cancelQueued();
-          } else if (worker != Thread.currentThread()) {
-            worker.interrupt();
-          }
-        });
+    try {
+      deliveryState = DeliveryState.CLOSED;
+      message = null;
+      final var opened = connection;
+      if (opened != null) {
+        // Settle sends independently of application completion or cancellation.
+        opened.terminate(failure);
+      }
+
+      if (worker == null) {
+        cancelQueued();
+      } else if (worker != Thread.currentThread()) {
+        worker.interrupt();
+      }
+    } finally {
+      events.unlock();
+    }
   }
 
   /** Cancels unclaimed work and clears its captured connection before native queue removal. */
