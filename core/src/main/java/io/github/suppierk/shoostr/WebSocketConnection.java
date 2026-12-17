@@ -29,7 +29,7 @@ public sealed class WebSocketConnection implements AutoCloseable {
   private final ReentrantLock lifecycleLock;
   private final ReentrantLock writes;
 
-  private @Nullable CompletableFuture<@Nullable Void> pending;
+  private @Nullable CompletableFuture<?> pending;
   private boolean terminal;
 
   /**
@@ -237,7 +237,7 @@ public sealed class WebSocketConnection implements AutoCloseable {
   @SuppressWarnings("ReferenceEquality")
   private void write(Consumer<Callback> submit) throws IOException, InterruptedException {
     writes.lockInterruptibly();
-    final var completion = new CompletableFuture<@Nullable Void>();
+    final var completion = new Callback.Completable();
 
     try {
       runUnderLock(
@@ -251,8 +251,7 @@ public sealed class WebSocketConnection implements AutoCloseable {
           });
 
       try {
-        submit.accept(
-            Callback.from(() -> completion.complete(null), completion::completeExceptionally));
+        submit.accept(completion);
       } catch (RuntimeException failure) {
         completion.completeExceptionally(failure);
       }

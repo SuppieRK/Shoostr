@@ -18,7 +18,7 @@ final class WebSocketRuntime {
   private final Set<ManagedWebSocket> connections;
   private final ReentrantLock lifecycleLock;
   private boolean stopping;
-  private boolean stopped;
+  private volatile boolean stopped;
 
   /**
    * Retains the application's already-owned execution policy.
@@ -69,13 +69,10 @@ final class WebSocketRuntime {
    *     work
    */
   void execute(Runnable task) {
-    runUnderLock(
-        lifecycleLock,
-        () -> {
-          if (stopped) {
-            throw new RejectedExecutionException("Managed WebSocket dispatch is closed");
-          }
-        });
+    // Shutdown publishes the flag under the registry lock. Submission never holds that lock.
+    if (stopped) {
+      throw new RejectedExecutionException("Managed WebSocket dispatch is closed");
+    }
 
     executor.execute(task);
   }

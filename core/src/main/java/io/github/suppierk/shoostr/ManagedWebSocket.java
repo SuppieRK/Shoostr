@@ -1,6 +1,5 @@
 package io.github.suppierk.shoostr;
 
-import static io.github.suppierk.shoostr.Locks.getUnderLock;
 import static io.github.suppierk.shoostr.Locks.runUnderLock;
 
 import java.io.IOException;
@@ -8,7 +7,6 @@ import java.nio.ByteBuffer;
 import java.security.Principal;
 import java.util.Map;
 import java.util.Objects;
-import java.util.concurrent.Callable;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.locks.ReentrantLock;
@@ -117,11 +115,7 @@ public final class ManagedWebSocket implements Session.Listener {
    */
   @Override
   public void onWebSocketText(String text) {
-    if (acceptMessage(text)) {
-      schedule();
-    } else {
-      demand();
-    }
+    acceptMessage(text);
   }
 
   /**
@@ -147,11 +141,7 @@ public final class ManagedWebSocket implements Session.Listener {
       }
     }
 
-    if (acceptMessage(bytes)) {
-      schedule();
-    } else {
-      demand();
-    }
+    acceptMessage(bytes);
   }
 
   /**
@@ -159,21 +149,30 @@ public final class ManagedWebSocket implements Session.Listener {
    * open.
    *
    * @param received complete text or owned binary data
-   * @return whether the message was admitted
    */
-  private boolean acceptMessage(Object received) {
-    return Objects.requireNonNull(
-        Locks.getUnderLock(
-            events,
-            () -> {
-              demandState = DemandState.IDLE;
-              if (deliveryState == DeliveryState.CLOSED) {
-                return false;
-              }
+  private void acceptMessage(Object received) {
+    final boolean closed;
+    final DispatchTask pending;
+    events.lock();
 
-              message = received;
-              return true;
-            }));
+    try {
+      demandState = DemandState.IDLE;
+      closed = deliveryState == DeliveryState.CLOSED;
+      if (closed) {
+        pending = null;
+      } else {
+        message = received;
+        pending = claimTask();
+      }
+    } finally {
+      events.unlock();
+    }
+
+    if (closed) {
+      demand();
+    } else {
+      submit(pending);
+    }
   }
 
   /**
@@ -247,7 +246,15 @@ public final class ManagedWebSocket implements Session.Listener {
 
   /** Schedules actual work once; idle connections retain state without occupying a worker. */
   private void schedule() {
-    final var pending = claimTask();
+    submit(Locks.getUnderLock(events, this::claimTask));
+  }
+
+  /**
+   * Hands claimed work to the executor outside the event lock, allowing inline completion.
+   *
+   * @param pending current task, or null when no submission is needed
+   */
+  private void submit(@Nullable DispatchTask pending) {
     if (pending == null) {
       return;
     }
@@ -265,25 +272,21 @@ public final class ManagedWebSocket implements Session.Listener {
   }
 
   /**
-   * Claims one task while pending work is still eligible for dispatch.
+   * Claims eligible work while holding the event lock.
    *
    * @return claimed task, or null when no work can be admitted
    */
   private @Nullable DispatchTask claimTask() {
-    return Locks.getUnderLock(
-        events,
-        () -> {
-          if (task != null
-              || dispatchClosed
-              || terminalNotification != TerminalNotification.PENDING
-              || !hasWork()) {
-            return null;
-          }
+    if (task != null
+        || dispatchClosed
+        || terminalNotification != TerminalNotification.PENDING
+        || !hasWork()) {
+      return null;
+    }
 
-          final var pending = new DispatchTask(this);
-          task = pending;
-          return pending;
-        });
+    final var pending = new DispatchTask(this);
+    task = pending;
+    return pending;
   }
 
   /**
@@ -333,12 +336,29 @@ public final class ManagedWebSocket implements Session.Listener {
    */
   @SuppressWarnings({"java:S1181", "java:S2139"})
   private void run(DispatchTask pending) {
-    if (!claimWorker(pending)) {
-      return;
+    final boolean opening;
+    final Object next;
+    events.lock();
+
+    try {
+      if (!pending.equals(task) || dispatchClosed) {
+        return;
+      }
+
+      worker = Thread.currentThread();
+      opening = deliveryState == DeliveryState.OPEN_PENDING;
+      if (opening) {
+        deliveryState = DeliveryState.READY;
+      }
+
+      next = message;
+      message = null;
+    } finally {
+      events.unlock();
     }
 
     try {
-      deliverAndFinish(pending);
+      deliverAndFinish(pending, opening, next);
     } catch (Error failure) {
       // FutureTask captures Errors; report them instead of silently discarding its result.
       LOGGER.error("WebSocket application work failed", failure);
@@ -347,35 +367,28 @@ public final class ManagedWebSocket implements Session.Listener {
   }
 
   /**
-   * Records worker ownership only while the task is still eligible to run.
-   *
-   * @param pending task attempting to run
-   * @return whether this worker claimed the task
-   */
-  private boolean claimWorker(DispatchTask pending) {
-    return Objects.requireNonNull(
-        Locks.getUnderLock(
-            events,
-            () -> {
-              if (!pending.equals(task) || dispatchClosed) {
-                return false;
-              }
-
-              worker = Thread.currentThread();
-              return true;
-            }));
-  }
-
-  /**
    * Delivers one callback and releases its task ownership even when delivery or closure fails.
    *
    * @param pending task whose worker ownership must be released
+   * @param opening whether to deliver the open event
+   * @param next claimed message, or null for a lifecycle event
    */
-  private void deliverAndFinish(DispatchTask pending) {
+  private void deliverAndFinish(DispatchTask pending, boolean opening, @Nullable Object next) {
     var failureCloseCode = CloseStatus.SERVER_ERROR;
 
     try {
-      deliverPending();
+      if (opening) {
+        final var open = configuration.open();
+        if (open != null) {
+          open.handle(Objects.requireNonNull(connection));
+        }
+
+        demand();
+      } else if (next != null) {
+        deliver(next);
+        demand();
+      }
+
       failureCloseCode = CloseStatus.NO_CODE;
     } catch (InterruptedException ignored) {
       failureCloseCode = CloseStatus.SHUTDOWN;
@@ -408,57 +421,6 @@ public final class ManagedWebSocket implements Session.Listener {
   }
 
   /**
-   * Delivers the pending opening or complete message without waiting for later native events.
-   *
-   * @throws Exception if application handling fails
-   */
-  private void deliverPending() throws Exception {
-    final var delivery = claimDelivery();
-    if (delivery == null) {
-      return;
-    }
-
-    delivery.call();
-
-    demand();
-  }
-
-  /**
-   * Claims pending work atomically for delivery after releasing the event lock.
-   *
-   * @return claimed operation even when no handler is configured, or null if admission is closed
-   * @throws Exception if claiming the operation fails
-   */
-  private @Nullable Callable<@Nullable Void> claimDelivery() throws Exception {
-    return getUnderLock(
-        events,
-        () -> {
-          if (deliveryState == DeliveryState.CLOSED || dispatchClosed) {
-            return null;
-          }
-
-          final var opening = deliveryState == DeliveryState.OPEN_PENDING;
-          deliveryState = DeliveryState.READY;
-
-          final var next = message;
-          message = null;
-
-          return () -> {
-            if (opening) {
-              var open = configuration.open();
-              if (open != null) {
-                open.handle(Objects.requireNonNull(connection));
-              }
-            } else if (next != null) {
-              deliver(next);
-            }
-
-            return null;
-          };
-        });
-  }
-
-  /**
    * Dispatches the native message type to its configured application handler.
    *
    * @param next complete text or owned binary data
@@ -484,65 +446,70 @@ public final class ManagedWebSocket implements Session.Listener {
    * @param pending task completing its actual application work
    */
   private void finish(DispatchTask pending) {
-    final var notify = claimTerminalNotification();
+    final boolean notify;
+    final DispatchTask next;
+    events.lock();
 
     try {
+      notify =
+          deliveryState == DeliveryState.CLOSED
+              && closeProgress == CloseProgress.ACKNOWLEDGED
+              && !dispatchClosed
+              && terminalNotification == TerminalNotification.PENDING;
       if (notify) {
-        notifyTerminal();
+        terminalNotification = TerminalNotification.CLAIMED;
+        next = null;
+      } else {
+        next = releaseWorker(pending);
       }
     } finally {
-      runUnderLock(
-          events,
-          () -> {
-            // Cancellation uses this same lock; no task interrupt can arrive after ownership
-            // clears.
-            Thread.interrupted();
-            worker = null;
-            if (pending.equals(task)) {
-              task = null;
-            }
-          });
+      events.unlock();
+    }
 
-      schedule();
-      releaseIfFinished();
+    if (notify) {
+      try {
+        notifyTerminal();
+      } finally {
+        // No successor can be admitted once terminal notification has been claimed.
+        runUnderLock(events, () -> releaseWorker(pending));
+      }
+    } else {
+      submit(next);
     }
   }
 
   /**
-   * Claims ready terminal notification before another callback can observe it.
+   * Releases the worker and claims any queued successor under the same event lock.
    *
-   * @return whether this callback claimed terminal notification
+   * @param pending completed task
+   * @return the next task to submit after unlocking, or null when idle
    */
-  private boolean claimTerminalNotification() {
-    return Objects.requireNonNull(
-        Locks.getUnderLock(
-            events,
-            () -> {
-              final var notify =
-                  deliveryState == DeliveryState.CLOSED
-                      && closeProgress == CloseProgress.ACKNOWLEDGED
-                      && !dispatchClosed
-                      && terminalNotification == TerminalNotification.PENDING;
-              if (notify) {
-                terminalNotification = TerminalNotification.CLAIMED;
-              }
+  private @Nullable DispatchTask releaseWorker(DispatchTask pending) {
+    // Cancellation cannot interrupt a worker after this handoff.
+    Thread.interrupted();
+    worker = null;
+    if (pending.equals(task)) {
+      task = null;
+    }
 
-              return notify;
-            }));
+    final var next = claimTask();
+    releaseIfIdle();
+    return next;
   }
 
   /** Releases registry ownership only after queued and active managed work has ended. */
   private void releaseIfFinished() {
-    runUnderLock(
-        events,
-        () -> {
-          if (task == null
-              && (dispatchClosed
-                  || (closeProgress == CloseProgress.ACKNOWLEDGED
-                      && terminalNotification != TerminalNotification.PENDING))) {
-            runtime.remove(this);
-          }
-        });
+    runUnderLock(events, this::releaseIfIdle);
+  }
+
+  /** Releases a terminated listener while holding the event lock. */
+  private void releaseIfIdle() {
+    if (task == null
+        && (dispatchClosed
+            || (closeProgress == CloseProgress.ACKNOWLEDGED
+                && terminalNotification != TerminalNotification.PENDING))) {
+      runtime.remove(this);
+    }
   }
 
   /**
@@ -826,7 +793,11 @@ public final class ManagedWebSocket implements Session.Listener {
      */
     private DispatchTask(ManagedWebSocket owner) {
       Objects.requireNonNull(owner);
-      this.future = new FutureTask<>(() -> owner.run(this), null);
+      this.future =
+          new FutureTask<>(() -> {
+            owner.run(this);
+            return null;
+          });
     }
 
     /** Runs the future unless cancellation or previous execution prevents it. */

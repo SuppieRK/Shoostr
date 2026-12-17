@@ -7,8 +7,10 @@ import java.nio.charset.StandardCharsets;
 import java.util.concurrent.TimeUnit;
 import org.eclipse.jetty.http.HttpFields;
 import org.eclipse.jetty.http.HttpFields.Mutable;
+import org.eclipse.jetty.http.HttpURI;
 import org.eclipse.jetty.io.ArrayByteBufferPool;
 import org.eclipse.jetty.server.Components;
+import org.eclipse.jetty.server.Context;
 import org.eclipse.jetty.server.Request;
 import org.eclipse.jetty.util.Callback;
 import org.openjdk.jmh.annotations.Benchmark;
@@ -106,22 +108,43 @@ public class FiniteResponseBenchmark {
    *
    * @return native request fixture
    */
-  private Request nativeRequest() {
+  static Request nativeRequest() {
     var components = components();
 
     return (Request)
         Proxy.newProxyInstance(
-            getClass().getClassLoader(),
+            FiniteResponseBenchmark.class.getClassLoader(),
             new Class<?>[] {Request.class},
             (ignored, method, ignoredObjectValues) ->
                 switch (method.getName()) {
                   case "getComponents" -> components;
+                  case "getContext" -> context();
+                  case "getHttpURI" -> HttpURI.from("/rooms");
                   case "getMethod" -> "GET";
                   case "getHeaders" -> HttpFields.EMPTY;
                   case "consumeAvailable" -> true;
                   case "addHttpStreamWrapper" -> null;
                   default -> throw new UnsupportedOperationException(method.getName());
                 });
+  }
+
+  /**
+   * Treats the upgrade request URI as relative to the root context.
+   *
+   * @return root context
+   */
+  private static Context context() {
+    return (Context)
+        Proxy.newProxyInstance(
+            FiniteResponseBenchmark.class.getClassLoader(),
+            new Class<?>[] {Context.class},
+            (ignored, method, args) -> {
+              if ("getPathInContext".equals(method.getName())) {
+                return args[0];
+              }
+
+              throw new UnsupportedOperationException(method.getName());
+            });
   }
 
   /**
@@ -151,7 +174,7 @@ public class FiniteResponseBenchmark {
    * @param headers native mutable response headers
    * @return native response fixture
    */
-  private org.eclipse.jetty.server.Response responseSink(Mutable headers) {
+  org.eclipse.jetty.server.Response responseSink(Mutable headers) {
     return (org.eclipse.jetty.server.Response)
         Proxy.newProxyInstance(
             getClass().getClassLoader(),
