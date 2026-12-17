@@ -2498,32 +2498,43 @@ public sealed class Response implements AutoCloseable {
 
       resourceChannel = null;
       Content.copy(source, delegate, flushing);
-    } else {
-      final var content = Objects.requireNonNull(resourceContent);
-      final var selected = content.getResource();
-      final Resource current;
-
-      try {
-        current = selected instanceof FileSnapshot snapshot ? new FileSnapshot(snapshot) : selected;
-      } catch (IOException ignored) {
-        completion.failed(new IOException("Selected file is no longer readable"));
-        return;
-      }
-
-      if (!current.exists() || !current.isReadable()) {
-        completion.failed(new IOException("Selected file is no longer readable"));
-        return;
-      }
-
-      if (current instanceof FileSnapshot snapshot) {
-        IOResources.copy(
-            current, delegate, snapshot.buffers, resourceOffset, resourceLength, flushing);
-      } else {
-        content.writeTo(delegate, resourceOffset, resourceLength, flushing);
-      }
+    } else if (!submitResource(flushing)) {
+      completion.failed(new IOException("Selected file is no longer readable"));
+      return;
     }
 
     flushing.afterFlush();
+  }
+
+  /**
+   * Rechecks the selected resource before submitting its interval to Jetty.
+   *
+   * @param callback completion for the submitted transfer
+   * @return false if the resource became unreadable before submission
+   */
+  private boolean submitResource(Callback callback) {
+    final var content = Objects.requireNonNull(resourceContent);
+    final var selected = content.getResource();
+    final Resource current;
+
+    try {
+      current = selected instanceof FileSnapshot selection ? new FileSnapshot(selection) : selected;
+    } catch (IOException ignored) {
+      return false;
+    }
+
+    if (!current.exists() || !current.isReadable()) {
+      return false;
+    }
+
+    if (current instanceof FileSnapshot transfer) {
+      IOResources.copy(
+          transfer, delegate, transfer.buffers, resourceOffset, resourceLength, callback);
+    } else {
+      content.writeTo(delegate, resourceOffset, resourceLength, callback);
+    }
+
+    return true;
   }
 
   /**
