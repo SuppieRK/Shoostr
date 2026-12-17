@@ -1,8 +1,5 @@
 package io.github.suppierk.shoostr;
 
-import static io.github.suppierk.shoostr.Locks.getUnderLock;
-import static io.github.suppierk.shoostr.Locks.runUnderLock;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -126,11 +123,13 @@ public final class ApplicationCallbacks {
 
   /** Closes registration under the same lock used by retained writers. */
   void freeze() {
-    runUnderLock(
-        registrationLock,
-        () -> {
-          closed = true;
-        });
+    registrationLock.lock();
+
+    try {
+      closed = true;
+    } finally {
+      registrationLock.unlock();
+    }
   }
 
   /**
@@ -143,16 +142,17 @@ public final class ApplicationCallbacks {
    * @throws IllegalStateException if installation has finished already
    */
   private <T> ApplicationCallbacks add(List<T> callbacks, T callback) {
-    return Objects.requireNonNull(
-        getUnderLock(
-            registrationLock,
-            () -> {
-              if (closed) {
-                throw new IllegalStateException("Extension installation has finished");
-              }
+    registrationLock.lock();
 
-              callbacks.add(Objects.requireNonNull(callback));
-              return this;
-            }));
+    try {
+      if (closed) {
+        throw new IllegalStateException("Extension installation has finished");
+      }
+
+      callbacks.add(Objects.requireNonNull(callback));
+      return this;
+    } finally {
+      registrationLock.unlock();
+    }
   }
 }

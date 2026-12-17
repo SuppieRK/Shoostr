@@ -1,6 +1,5 @@
 package io.github.suppierk.shoostr;
 
-import static io.github.suppierk.shoostr.Locks.getUnderLock;
 import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -2901,8 +2900,13 @@ class ManagedWebSocketTest {
     var guard = (ReentrantLock) Objects.requireNonNull(guardField.get(connection));
     var pending = privateField(WebSocketConnection.class, "pending");
 
-    return Objects.requireNonNull(
-        getUnderLock(guard, () -> Optional.ofNullable((Future<?>) pending.get(connection))));
+    guard.lock();
+
+    try {
+      return Optional.ofNullable((Future<?>) pending.get(connection));
+    } finally {
+      guard.unlock();
+    }
   }
 
   private boolean runtimeRetainsConnection(WebSocketConnection connection)
@@ -2915,7 +2919,13 @@ class ManagedWebSocketTest {
     var connectionsField = privateField(WebSocketRuntime.class, "connections");
     var connections = (Set<?>) Objects.requireNonNull(connectionsField.get(runtime));
 
-    return Boolean.TRUE.equals(getUnderLock(guard, () -> connections.contains(listener)));
+    guard.lock();
+
+    try {
+      return connections.contains(listener);
+    } finally {
+      guard.unlock();
+    }
   }
 
   private Optional<Future<?>> dispatchFuture(WebSocketConnection connection)
@@ -2925,18 +2935,19 @@ class ManagedWebSocketTest {
     var guard = (ReentrantLock) Objects.requireNonNull(guardField.get(listener));
     var taskField = privateField(ManagedWebSocket.class, "task");
 
-    return Objects.requireNonNull(
-        getUnderLock(
-            guard,
-            () -> {
-              var task = taskField.get(listener);
-              if (task == null) {
-                return Optional.empty();
-              }
+    guard.lock();
 
-              var futureField = privateField(task.getClass(), "future");
-              return Optional.of((Future<?>) Objects.requireNonNull(futureField.get(task)));
-            }));
+    try {
+      var task = taskField.get(listener);
+      if (task == null) {
+        return Optional.empty();
+      }
+
+      var futureField = privateField(task.getClass(), "future");
+      return Optional.of((Future<?>) Objects.requireNonNull(futureField.get(task)));
+    } finally {
+      guard.unlock();
+    }
   }
 
   private ManagedWebSocket connectionListener(WebSocketConnection connection)

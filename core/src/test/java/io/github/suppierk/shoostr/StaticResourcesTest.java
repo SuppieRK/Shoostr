@@ -94,7 +94,7 @@ class StaticResourcesTest {
     }
   }
 
-  private static void fileLink(Path link, Path target) throws IOException {
+  static void fileLink(Path link, Path target) throws IOException {
     try {
       Files.createSymbolicLink(link, target);
     } catch (FileSystemException failure) {

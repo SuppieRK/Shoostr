@@ -1,7 +1,5 @@
 package io.github.suppierk.shoostr;
 
-import static io.github.suppierk.shoostr.Locks.getUnderLock;
-import static io.github.suppierk.shoostr.Locks.runUnderLock;
 import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -2800,29 +2798,42 @@ class WebSocketRoutesTest {
     }
 
     private boolean enqueue(String message) {
-      return Boolean.TRUE.equals(
-          getUnderLock(
-              producerLock,
-              () -> {
-                if (terminal || pending.size() >= maxPending) {
-                  throw new IllegalStateException("WebSocket producer cannot accept more messages");
-                }
+      producerLock.lock();
 
-                accepted.add(message);
-                pending.addLast(message);
-                final var start = !sending;
-                sending = true;
+      try {
+        if (terminal || pending.size() >= maxPending) {
+          throw new IllegalStateException("WebSocket producer cannot accept more messages");
+        }
 
-                return start;
-              }));
+        accepted.add(message);
+        pending.addLast(message);
+        final var start = !sending;
+        sending = true;
+
+        return start;
+      } finally {
+        producerLock.unlock();
+      }
     }
 
     public List<String> accepted() {
-      return Objects.requireNonNull(getUnderLock(producerLock, () -> List.copyOf(accepted)));
+      producerLock.lock();
+
+      try {
+        return List.copyOf(accepted);
+      } finally {
+        producerLock.unlock();
+      }
     }
 
     public int pendingCount() {
-      return Objects.requireNonNull(getUnderLock(producerLock, pending::size));
+      producerLock.lock();
+
+      try {
+        return pending.size();
+      } finally {
+        producerLock.unlock();
+      }
     }
 
     @Override
@@ -2837,13 +2848,15 @@ class WebSocketRoutesTest {
     }
 
     private void stop() {
-      runUnderLock(
-          producerLock,
-          () -> {
-            terminal = true;
-            pending.clear();
-            sending = false;
-          });
+      producerLock.lock();
+
+      try {
+        terminal = true;
+        pending.clear();
+        sending = false;
+      } finally {
+        producerLock.unlock();
+      }
     }
 
     private void sendNext() {
@@ -2870,16 +2883,18 @@ class WebSocketRoutesTest {
     }
 
     private @Nullable String pollNext() {
-      return getUnderLock(
-          producerLock,
-          () -> {
-            final var next = pending.pollFirst();
-            if (next == null) {
-              sending = false;
-            }
+      producerLock.lock();
 
-            return next;
-          });
+      try {
+        final var next = pending.pollFirst();
+        if (next == null) {
+          sending = false;
+        }
+
+        return next;
+      } finally {
+        producerLock.unlock();
+      }
     }
   }
 }

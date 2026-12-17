@@ -21,7 +21,9 @@ import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.FileSystems;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -36,6 +38,7 @@ import org.eclipse.jetty.compression.Compression;
 import org.eclipse.jetty.compression.server.CompressionConfig;
 import org.eclipse.jetty.compression.server.CompressionHandler;
 import org.eclipse.jetty.compression.server.internal.CompressionResponse;
+import org.eclipse.jetty.http.DateGenerator;
 import org.eclipse.jetty.http.HttpDateTime;
 import org.eclipse.jetty.http.HttpField;
 import org.eclipse.jetty.http.HttpFields;
@@ -50,6 +53,7 @@ import org.eclipse.jetty.http.content.ResourceHttpContent;
 import org.eclipse.jetty.http.pathmap.PathMappings;
 import org.eclipse.jetty.io.ByteBufferPool;
 import org.eclipse.jetty.io.Content;
+import org.eclipse.jetty.io.IOResources;
 import org.eclipse.jetty.io.RetainableByteBuffer;
 import org.eclipse.jetty.server.Session;
 import org.eclipse.jetty.session.AbstractSessionManager;
@@ -345,6 +349,18 @@ public sealed class Response implements AutoCloseable {
     }
 
     return lastModified.isAfter(date) ? date : lastModified;
+  }
+
+  /**
+   * Formats file metadata without applying GregorianCalendar's historical calendar cutover.
+   *
+   * @param instant last modification or response time
+   * @return the HTTP date in GMT
+   */
+  private static String fileDate(Instant instant) {
+    return instant.isBefore(Instant.EPOCH)
+        ? HttpDateTime.format(instant)
+        : DateGenerator.formatDate(instant);
   }
 
   /**
@@ -1203,10 +1219,7 @@ public sealed class Response implements AutoCloseable {
     final var resource = Objects.requireNonNull(source);
     requireFileSelection();
 
-    if (!Files.isRegularFile(resource) || !Files.isReadable(resource)) {
-      throw new IOException("Expected a readable regular file");
-    }
-
+    final var attributes = fileAttributes(resource);
     if (!FileSystems.getDefault().equals(resource.getFileSystem())) {
       throw new IOException("Only default-filesystem paths are supported");
     }
@@ -1215,7 +1228,135 @@ public sealed class Response implements AutoCloseable {
     // independent of the connector pool, which may reject an acquisition.
     final var buffers =
         nativeRequest().getHeaders().contains(HttpHeader.RANGE) ? null : pathBuffers();
+    final var absolute = resource.toAbsolutePath();
+    if (attributes != null && absolute.equals(absolute.normalize())) {
+      return resource(new FileSnapshot(absolute, attributes, buffers), contentType);
+    }
+
     return resource(ResourceFactory.root().newResource(resource), contentType, buffers);
+  }
+
+  /**
+   * Validates the selected file and shares its metadata within this selection.
+   *
+   * @param path application-selected path
+   * @return ordinary file attributes, or null when Jetty needs separate link and target metadata
+   * @throws IOException if the path does not identify a readable regular file
+   */
+  private static @Nullable BasicFileAttributes fileAttributes(Path path) throws IOException {
+    try {
+      final var attributes =
+          Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+      if (attributes.isRegularFile() && Files.isReadable(path)) {
+        return attributes;
+      }
+
+      // Jetty uses the link's own modification time but the target's length and ETag.
+      if (attributes.isSymbolicLink() && Files.isRegularFile(path) && Files.isReadable(path)) {
+        return null;
+      }
+    } catch (IOException ignored) {
+      // Preserve the path-independent failure previously produced by Files.isRegularFile.
+    }
+
+    throw new IOException("Expected a readable regular file");
+  }
+
+  /** A point-in-time file view for Jetty's validator and transfer helpers. */
+  private static final class FileSnapshot extends Resource {
+    private final Path file;
+    private final BasicFileAttributes attributes;
+    private final ByteBufferPool.@Nullable Sized buffers;
+    private final boolean transfer;
+
+    /**
+     * Captures a validated absolute path and its selection metadata.
+     *
+     * @param file selected file
+     * @param attributes metadata read during selection
+     * @param buffers pool policy for the selected interval
+     */
+    private FileSnapshot(
+        Path file, BasicFileAttributes attributes, ByteBufferPool.@Nullable Sized buffers) {
+      this.file = file;
+      this.attributes = attributes;
+      this.buffers = buffers;
+      this.transfer = false;
+    }
+
+    /**
+     * Rechecks the target after handler return so Jetty can clamp a shorter replacement.
+     *
+     * @param selection metadata used to stage the response
+     * @throws IOException if the file is no longer available
+     */
+    private FileSnapshot(FileSnapshot selection) throws IOException {
+      this.file = selection.file;
+      this.attributes = Files.readAttributes(file, BasicFileAttributes.class);
+      this.buffers = selection.buffers;
+      this.transfer = true;
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public @Nullable Path getPath() {
+      // Jetty uses the snapshot for the weak tag and the path for its native copier.
+      return transfer ? file : null;
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public String getName() {
+      return file.toString();
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public String getFileName() {
+      return file.getFileName().toString();
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public URI getURI() {
+      return file.toUri();
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public boolean exists() {
+      return true;
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public boolean isDirectory() {
+      return attributes.isDirectory();
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public boolean isReadable() {
+      return Files.isReadable(file);
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public long length() {
+      return attributes.size();
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public Instant lastModified() {
+      return attributes.lastModifiedTime().toInstant();
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public Resource resolve(String subUriPath) {
+      return ResourceFactory.root().newResource(file).resolve(subUriPath);
+    }
   }
 
   /**
@@ -1390,9 +1531,7 @@ public sealed class Response implements AutoCloseable {
         Objects.requireNonNull(effectiveLastModified(lastModified, responseDate()));
     final var tag = resourceTag(length, lastModified);
     delegate.getHeaders().put(HttpHeaders.ETAG.value(), tag);
-    delegate
-        .getHeaders()
-        .put(HttpHeaders.LAST_MODIFIED.value(), HttpDateTime.format(effectiveLastModified));
+    delegate.getHeaders().put(HttpHeaders.LAST_MODIFIED.value(), fileDate(effectiveLastModified));
     delegate.getHeaders().put(HttpHeaders.ACCEPT_RANGES.value(), BYTES_RANGES);
     delegate.getHeaders().put(HttpHeader.CONTENT_LENGTH, length);
 
@@ -1508,9 +1647,7 @@ public sealed class Response implements AutoCloseable {
     }
 
     if (lastModified != null) {
-      delegate
-          .getHeaders()
-          .put(HttpHeaders.LAST_MODIFIED.value(), HttpDateTime.format(lastModified));
+      delegate.getHeaders().put(HttpHeaders.LAST_MODIFIED.value(), fileDate(lastModified));
     }
   }
 
@@ -1541,7 +1678,7 @@ public sealed class Response implements AutoCloseable {
     }
 
     final var date = Instant.now();
-    delegate.getHeaders().put(HttpHeaders.DATE.value(), HttpDateTime.format(date));
+    delegate.getHeaders().put(HttpHeaders.DATE.value(), fileDate(date));
 
     return date;
   }
@@ -2361,17 +2498,43 @@ public sealed class Response implements AutoCloseable {
 
       resourceChannel = null;
       Content.copy(source, delegate, flushing);
-    } else {
-      final var content = Objects.requireNonNull(resourceContent);
-      if (!content.getResource().exists() || !content.getResource().isReadable()) {
-        completion.failed(new IOException("Selected file is no longer readable"));
-        return;
-      }
-
-      content.writeTo(delegate, resourceOffset, resourceLength, flushing);
+    } else if (!submitResource(flushing)) {
+      completion.failed(new IOException("Selected file is no longer readable"));
+      return;
     }
 
     flushing.afterFlush();
+  }
+
+  /**
+   * Rechecks the selected resource before submitting its interval to Jetty.
+   *
+   * @param callback completion for the submitted transfer
+   * @return false if the resource became unreadable before submission
+   */
+  private boolean submitResource(Callback callback) {
+    final var content = Objects.requireNonNull(resourceContent);
+    final var selected = content.getResource();
+    final Resource current;
+
+    try {
+      current = selected instanceof FileSnapshot selection ? new FileSnapshot(selection) : selected;
+    } catch (IOException ignored) {
+      return false;
+    }
+
+    if (!current.exists() || !current.isReadable()) {
+      return false;
+    }
+
+    if (current instanceof FileSnapshot transfer) {
+      IOResources.copy(
+          transfer, delegate, transfer.buffers, resourceOffset, resourceLength, callback);
+    } else {
+      content.writeTo(delegate, resourceOffset, resourceLength, callback);
+    }
+
+    return true;
   }
 
   /**

@@ -1,7 +1,5 @@
 package io.github.suppierk.shoostr;
 
-import static io.github.suppierk.shoostr.Locks.runUnderLock;
-
 import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -119,7 +117,13 @@ public final class Upload {
     access.run();
     final var stream = openContentStream();
 
-    runUnderLock(streamsLock, () -> streams.add(stream));
+    streamsLock.lock();
+
+    try {
+      streams.add(stream);
+    } finally {
+      streamsLock.unlock();
+    }
 
     return stream;
   }
@@ -177,18 +181,20 @@ public final class Upload {
 
   /** Closes content streams opened by this upload before its temporary part is released. */
   void close() {
-    runUnderLock(
-        streamsLock,
-        () -> {
-          for (final var stream : streams) {
-            try {
-              stream.close();
-            } catch (IOException ignored) {
-              // Cleanup continues so every resource gets a close attempt.
-            }
-          }
+    streamsLock.lock();
 
-          streams.clear();
-        });
+    try {
+      for (final var stream : streams) {
+        try {
+          stream.close();
+        } catch (IOException ignored) {
+          // Cleanup continues so every resource gets a close attempt.
+        }
+      }
+
+      streams.clear();
+    } finally {
+      streamsLock.unlock();
+    }
   }
 }
