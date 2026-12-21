@@ -138,11 +138,10 @@ class ServerSentEventsTest {
 
       try (var test = TestServer.start(app)) {
         var result = test.send(request -> request.path("/events"));
-        var expected =
-            "data: %s\ndata: id: 42\ndata: \ndata: \n\n: %s\n: id: 42\n: \n: \n\n"
-                .formatted(first, first);
+        var data = "data: " + first + "\ndata: id: 42\ndata: \ndata: \n\n";
+        var comment = ": " + first + "\n: id: 42\n: \n: \n\n";
 
-        assertArrayEquals(expected.getBytes(StandardCharsets.UTF_8), result.body());
+        assertArrayEquals((data + comment).getBytes(StandardCharsets.UTF_8), result.body());
       }
     }
   }
