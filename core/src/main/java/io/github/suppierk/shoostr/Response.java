@@ -861,8 +861,8 @@ public sealed class Response implements AutoCloseable {
 
   /** Restores required security, routing and cache fields before transport submission. */
   void protectRequiredHeaders() {
-
-    if (requiredCorsHeaders != null) {
+    // A wrapper may defer commitment beyond the first flush.
+    if (requiredCorsHeaders != null && (state != State.STREAMING || !delegate.isCommitted())) {
       protectCorsHeaders(requiredCorsHeaders);
     }
 
@@ -1183,7 +1183,10 @@ public sealed class Response implements AutoCloseable {
       final var buffer = new byte[options.getStreamBufferBytes()];
       for (var read = 0; (read = source.read(buffer)) >= 0; ) {
         if (read > 0) {
-          output.write(read == buffer.length ? buffer : Arrays.copyOf(buffer, read));
+          output.checkWritable();
+          // A flush hook can mutate the source's read buffer before we copy the suffix.
+          final var crossesFlush = read < buffer.length && read > buffer.length - output.used;
+          output.writePrefix(crossesFlush ? Arrays.copyOf(buffer, read) : buffer, read);
         }
       }
 
@@ -2783,6 +2786,8 @@ public sealed class Response implements AutoCloseable {
   /** Writes complete server-sent event frames through the response's bounded stream. */
   public static sealed class EventStream {
     private static final byte[] DATA_PREFIX = "data: ".getBytes(StandardCharsets.UTF_8);
+    private static final byte[] COMMENT_PREFIX = ": ".getBytes(StandardCharsets.UTF_8);
+    private static final byte[] LINE_END = "\n".getBytes(StandardCharsets.UTF_8);
     private static final byte[] EVENT_TERMINATOR = "\n\n".getBytes(StandardCharsets.UTF_8);
     private final Stream output;
 
@@ -2845,9 +2850,9 @@ public sealed class Response implements AutoCloseable {
      * @throws IOException if the transport write fails
      */
     public EventStream comment(String value) throws IOException {
-      writeLines(Objects.requireNonNull(value), ": ");
+      writeLines(Objects.requireNonNull(value), COMMENT_PREFIX);
 
-      output.write("\n");
+      output.write(LINE_END);
       output.flush();
       return this;
     }
@@ -2878,8 +2883,8 @@ public sealed class Response implements AutoCloseable {
         output.write(encoded == null ? data.getBytes(StandardCharsets.UTF_8) : encoded);
         output.write(EVENT_TERMINATOR);
       } else {
-        writeLines(data, "data: ");
-        output.write("\n");
+        writeLines(data, DATA_PREFIX);
+        output.write(LINE_END);
       }
 
       output.flush();
@@ -2893,20 +2898,20 @@ public sealed class Response implements AutoCloseable {
      * @param prefix wire field prefix
      * @throws IOException if the transport write fails
      */
-    private void writeLines(String value, String prefix) throws IOException {
+    private void writeLines(String value, byte[] prefix) throws IOException {
       final var normalized = value.replace("\r\n", "\n").replace('\r', '\n');
       var start = 0;
       int end;
       while ((end = normalized.indexOf('\n', start)) >= 0) {
         output.write(prefix);
         output.write(normalized.substring(start, end));
-        output.write("\n");
+        output.write(LINE_END);
         start = end + 1;
       }
 
       output.write(prefix);
       output.write(normalized.substring(start));
-      output.write("\n");
+      output.write(LINE_END);
     }
 
     /** Codec-backed SSE output over the response's single handler-owned stream. */
@@ -3191,9 +3196,22 @@ public sealed class Response implements AutoCloseable {
     public Stream write(byte[] bytes) throws IOException {
       require(State.STREAMING);
       Objects.requireNonNull(bytes);
+
+      return writePrefix(bytes, bytes.length);
+    }
+
+    /**
+     * Copies the populated prefix of a validated write into successive stream batches.
+     *
+     * @param bytes input storage
+     * @param length number of valid bytes starting at zero
+     * @return this stream
+     * @throws IOException if a transport write fails
+     */
+    private Stream writePrefix(byte[] bytes, int length) throws IOException {
       var offset = 0;
-      while (offset < bytes.length) {
-        final var count = Math.min(options.getStreamBufferBytes() - used, bytes.length - offset);
+      while (offset < length) {
+        final var count = Math.min(options.getStreamBufferBytes() - used, length - offset);
         append(bytes, offset, count);
         used += count;
         offset += count;
