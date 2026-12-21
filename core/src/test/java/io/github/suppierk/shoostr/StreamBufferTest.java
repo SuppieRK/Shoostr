@@ -277,13 +277,15 @@ class StreamBufferTest {
         """;
   }
 
-  @Test
-  void failedAutomaticWriteDuringMultilineFramingRejectsLaterEventsAndComments() throws Exception {
+  @ParameterizedTest
+  @ValueSource(strings = {"first\nsecond", "first\nsecond\r\nthird"})
+  void failedAutomaticWriteDuringMultilineFramingRejectsLaterEventsAndComments(String payload)
+      throws Exception {
     var writes = new ArrayList<Write>();
     var response = response(7, writes, 3);
     var events = response.startEventStream();
 
-    assertThrows(IOException.class, () -> events.send("first\nsecond"));
+    assertThrows(IOException.class, () -> events.send(payload));
     assertThrows(IllegalStateException.class, () -> events.send("later"));
     assertThrows(IllegalStateException.class, () -> events.comment("later"));
     assertEquals(3, writes.size());

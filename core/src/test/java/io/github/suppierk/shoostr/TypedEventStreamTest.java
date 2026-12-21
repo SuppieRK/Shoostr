@@ -39,10 +39,19 @@ class TypedEventStreamTest {
 
   @Test
   void protectsUnsentCodecBytesAndRejectsNestedEventsDuringAutomaticFlush() throws Exception {
+    assertSnapshotSurvivesFlush("0123456789abcdef", "data: 0123456789abcdef\n\n");
+  }
+
+  @Test
+  void preservesLaterFieldsWhenFlushHooksOverwriteTheCodecBuffer() throws Exception {
+    assertSnapshotSurvivesFlush("0123456\r\n9abcdef", "data: 0123456\ndata: 9abcdef\n\n");
+  }
+
+  private void assertSnapshotSurvivesFlush(String payload, String expected) throws Exception {
     var options = new Options();
     options.setStreamBufferBytes(8);
     var app = new Shoostr(options);
-    var bytes = "0123456789abcdef".getBytes(StandardCharsets.UTF_8);
+    var bytes = payload.getBytes(StandardCharsets.UTF_8);
     var calls = new AtomicInteger();
     var events = new AtomicReference<Response.EventStream.Typed>();
     var flushes = new StringBuilder();
@@ -76,7 +85,7 @@ class TypedEventStreamTest {
       var result =
           server.send(request -> request.path("/events"), HttpResponse.BodyHandlers.ofString());
 
-      assertEquals("data: 0123456789abcdef\n\n", result.body());
+      assertEquals(expected, result.body());
       assertEquals(1, calls.get());
       assertTrue(completed.await(3, TimeUnit.SECONDS));
       assertEquals("BABABABABABA", flushes.toString());

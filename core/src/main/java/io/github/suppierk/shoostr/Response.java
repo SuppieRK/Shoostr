@@ -15,6 +15,7 @@ import java.lang.invoke.MethodHandles;
 import java.lang.invoke.VarHandle;
 import java.net.URI;
 import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.nio.channels.SeekableByteChannel;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.Charset;
@@ -1186,7 +1187,7 @@ public sealed class Response implements AutoCloseable {
           output.checkWritable();
           // A flush hook can mutate the source's read buffer before we copy the suffix.
           final var crossesFlush = read < buffer.length && read > buffer.length - output.used;
-          output.writePrefix(crossesFlush ? Arrays.copyOf(buffer, read) : buffer, read);
+          output.copyRange(crossesFlush ? Arrays.copyOf(buffer, read) : buffer, 0, read);
         }
       }
 
@@ -2789,6 +2790,11 @@ public sealed class Response implements AutoCloseable {
     private static final byte[] COMMENT_PREFIX = ": ".getBytes(StandardCharsets.UTF_8);
     private static final byte[] LINE_END = "\n".getBytes(StandardCharsets.UTF_8);
     private static final byte[] EVENT_TERMINATOR = "\n\n".getBytes(StandardCharsets.UTF_8);
+    private static final VarHandle UTF8_WORD =
+        MethodHandles.byteArrayViewVarHandle(long[].class, ByteOrder.LITTLE_ENDIAN);
+    private static final long LOW_SEVEN_BITS = 0x7f7f7f7f7f7f7f7fL;
+    private static final long LINE_FEEDS = 0x0a0a0a0a0a0a0a0aL;
+    private static final long CARRIAGE_RETURNS = 0x0d0d0d0d0d0d0d0dL;
     private final Stream output;
 
     /**
@@ -2813,7 +2819,7 @@ public sealed class Response implements AutoCloseable {
      * @throws IOException if the transport write fails
      */
     public EventStream send(String data) throws IOException {
-      sendData(Objects.requireNonNull(data), null);
+      writeText(Objects.requireNonNull(data), null, DATA_PREFIX);
       return this;
     }
 
@@ -2838,7 +2844,7 @@ public sealed class Response implements AutoCloseable {
         output.write("retry: " + event.retry().toMillis() + "\n");
       }
 
-      sendData(event.data(), null);
+      writeText(event.data(), null, DATA_PREFIX);
       return this;
     }
 
@@ -2850,10 +2856,7 @@ public sealed class Response implements AutoCloseable {
      * @throws IOException if the transport write fails
      */
     public EventStream comment(String value) throws IOException {
-      writeLines(Objects.requireNonNull(value), COMMENT_PREFIX);
-
-      output.write(LINE_END);
-      output.flush();
+      writeText(Objects.requireNonNull(value), null, COMMENT_PREFIX);
       return this;
     }
 
@@ -2870,48 +2873,107 @@ public sealed class Response implements AutoCloseable {
     }
 
     /**
-     * Writes one data field per line and flushes the complete event.
+     * Prefixes every line, including a trailing empty line, and flushes the complete frame.
      *
-     * @param data event payload
+     * @param text data or comment text
      * @param encoded validated UTF-8 snapshot of the same payload, if available
+     * @param prefix wire field prefix
      * @throws IOException if the transport write fails
      */
-    private void sendData(String data, byte @Nullable [] encoded) throws IOException {
-      // Check LF first so common multiline data avoids a full scan for absent CR.
-      if (data.indexOf('\n') < 0 && data.indexOf('\r') < 0) {
-        output.write(DATA_PREFIX);
-        output.write(encoded == null ? data.getBytes(StandardCharsets.UTF_8) : encoded);
-        output.write(EVENT_TERMINATOR);
+    private void writeText(String text, byte @Nullable [] encoded, byte[] prefix)
+        throws IOException {
+      final var lf = text.indexOf('\n');
+      final var cr = text.indexOf('\r', 0, lf < 0 ? text.length() : lf);
+      final var firstBreak = cr < 0 ? lf : cr;
+      if (firstBreak < 0) {
+        output.write(prefix);
+        output.write(encoded == null ? text.getBytes(StandardCharsets.UTF_8) : encoded);
+      } else if (encoded != null) {
+        writeLines(encoded, prefix);
       } else {
-        writeLines(data, DATA_PREFIX);
-        output.write(LINE_END);
+        final var secondLine = firstBreak + (cr >= 0 && lf == cr + 1 ? 2 : 1);
+        if (text.indexOf('\n', secondLine) < 0 && text.indexOf('\r', secondLine) < 0) {
+          output.write(prefix);
+          output.write(text.substring(0, firstBreak));
+          output.write(LINE_END);
+          output.write(prefix);
+          output.write(text.substring(secondLine));
+        } else {
+          writeLines(text.getBytes(StandardCharsets.UTF_8), prefix);
+        }
       }
 
+      output.write(EVENT_TERMINATOR);
       output.flush();
     }
 
     /**
-     * Normalizes all event-stream line endings and prefixes every line, including a trailing empty
-     * line, so payload text cannot create another protocol field.
+     * Writes UTF-8 fields directly from one array. CR and LF cannot occur inside a multibyte
+     * character. Little-endian loads put the earliest byte in the least significant bits.
      *
-     * @param value caller-supplied field text
+     * @param value UTF-8 data or comment bytes
      * @param prefix wire field prefix
      * @throws IOException if the transport write fails
      */
-    private void writeLines(String value, byte[] prefix) throws IOException {
-      final var normalized = value.replace("\r\n", "\n").replace('\r', '\n');
+    private void writeLines(byte[] value, byte[] prefix) throws IOException {
       var start = 0;
-      int end;
-      while ((end = normalized.indexOf('\n', start)) >= 0) {
-        output.write(prefix);
-        output.write(normalized.substring(start, end));
-        output.write(LINE_END);
-        start = end + 1;
+      var base = 0;
+      for (; base <= value.length - Long.BYTES; base += Long.BYTES) {
+        var breaks = lineBreakMask((long) UTF8_WORD.get(value, base));
+        while (breaks != 0) {
+          final var end = base + Long.numberOfTrailingZeros(breaks) / Byte.SIZE;
+          breaks &= breaks - 1;
+          start = writeLine(value, prefix, start, end);
+        }
+      }
+
+      for (var index = base; index < value.length; index++) {
+        if (value[index] == '\r' || value[index] == '\n') {
+          start = writeLine(value, prefix, start, index);
+        }
       }
 
       output.write(prefix);
-      output.write(normalized.substring(start));
+      output.writeRange(value, start, value.length);
+    }
+
+    /**
+     * Finds exact ASCII line breaks in eight consecutive bytes.
+     *
+     * @param word little-endian UTF-8 bytes
+     * @return the high bit of each byte equal to CR or LF
+     */
+    private static long lineBreakMask(long word) {
+      // Adding 127 sets the high bit of each nonzero seven-bit value without carrying to its
+      // neighbor. Exclude bytes whose original high bit was set, including UTF-8 continuations.
+      final var ascii = word & LOW_SEVEN_BITS;
+      final var notLf = (ascii ^ LINE_FEEDS) + LOW_SEVEN_BITS;
+      final var notCr = (ascii ^ CARRIAGE_RETURNS) + LOW_SEVEN_BITS;
+      return ~(word | (notLf & notCr)) & ~LOW_SEVEN_BITS;
+    }
+
+    /**
+     * Emits one field followed by a normalized line ending.
+     *
+     * @param value UTF-8 data or comment bytes
+     * @param prefix wire field prefix
+     * @param start first byte of this field
+     * @param end offset of the line break
+     * @return first byte of the next field
+     * @throws IOException if a transport write fails
+     */
+    private int writeLine(byte[] value, byte[] prefix, int start, int end) throws IOException {
+      // The preceding CR already consumed this LF, even across a word boundary.
+      if (end < start) {
+        return start;
+      }
+
+      output.write(prefix);
+      output.writeRange(value, start, end);
       output.write(LINE_END);
+
+      final var next = end + 1;
+      return value[end] == '\r' && next < value.length && value[next] == '\n' ? next + 1 : next;
     }
 
     /** Codec-backed SSE output over the response's single handler-owned stream. */
@@ -2948,7 +3010,7 @@ public sealed class Response implements AutoCloseable {
 
         // A flush hook can mutate the codec's array while later bytes are still pending.
         final var snapshot = bytes.clone();
-        super.sendData(decodeEvent(snapshot), snapshot);
+        super.writeText(decodeEvent(snapshot), snapshot, DATA_PREFIX);
         return this;
       }
 
@@ -3197,21 +3259,35 @@ public sealed class Response implements AutoCloseable {
       require(State.STREAMING);
       Objects.requireNonNull(bytes);
 
-      return writePrefix(bytes, bytes.length);
+      return copyRange(bytes, 0, bytes.length);
     }
 
     /**
-     * Copies the populated prefix of a validated write into successive stream batches.
+     * Writes one field from the event stream's private UTF-8 bytes.
      *
      * @param bytes input storage
-     * @param length number of valid bytes starting at zero
+     * @param start first byte to copy
+     * @param end exclusive end of the field
+     * @throws IOException if a transport write fails
+     */
+    private void writeRange(byte[] bytes, int start, int end) throws IOException {
+      checkWritable();
+      copyRange(bytes, start, end);
+    }
+
+    /**
+     * Copies a validated byte range into successive stream batches after the caller checks
+     * ownership.
+     *
+     * @param bytes input storage
+     * @param offset first byte to copy
+     * @param end exclusive end of the range
      * @return this stream
      * @throws IOException if a transport write fails
      */
-    private Stream writePrefix(byte[] bytes, int length) throws IOException {
-      var offset = 0;
-      while (offset < length) {
-        final var count = Math.min(options.getStreamBufferBytes() - used, length - offset);
+    private Stream copyRange(byte[] bytes, int offset, int end) throws IOException {
+      while (offset < end) {
+        final var count = Math.min(options.getStreamBufferBytes() - used, end - offset);
         append(bytes, offset, count);
         used += count;
         offset += count;
