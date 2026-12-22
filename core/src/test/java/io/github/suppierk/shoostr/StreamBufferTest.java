@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.lang.reflect.Proxy;
@@ -276,13 +277,15 @@ class StreamBufferTest {
         """;
   }
 
-  @Test
-  void failedAutomaticWriteDuringMultilineFramingRejectsLaterEventsAndComments() throws Exception {
+  @ParameterizedTest
+  @ValueSource(strings = {"first\nsecond", "first\nsecond\r\nthird"})
+  void failedAutomaticWriteDuringMultilineFramingRejectsLaterEventsAndComments(String payload)
+      throws Exception {
     var writes = new ArrayList<Write>();
     var response = response(7, writes, 3);
     var events = response.startEventStream();
 
-    assertThrows(IOException.class, () -> events.send("first\nsecond"));
+    assertThrows(IOException.class, () -> events.send(payload));
     assertThrows(IllegalStateException.class, () -> events.send("later"));
     assertThrows(IllegalStateException.class, () -> events.comment("later"));
     assertEquals(3, writes.size());
@@ -391,6 +394,51 @@ class StreamBufferTest {
 
     assertArrayEquals(new byte[] {1, 2, 3}, writes.get(1).bytes());
     assertEquals(List.of(0, 3, 0), writes.stream().map(write -> write.bytes().length).toList());
+  }
+
+  @ParameterizedTest
+  @CsvSource({"8,5", "8192,4097", "8,4", "8192,4096"})
+  void preservesShortReadsWhenFlushHooksReuseTheInputBuffer(int capacity, int fragmentSize)
+      throws Exception {
+    var bytes = new byte[capacity + 2];
+    Arrays.fill(bytes, (byte) 7);
+    bytes[capacity] = 8;
+    bytes[capacity + 1] = 9;
+    var source = new FragmentedInput(bytes, fragmentSize);
+
+    var writes = new ArrayList<Write>();
+    var response = response(capacity, writes, -1);
+    response.flushHooks(source::overwriteBuffer, null);
+
+    response.input(source, "application/octet-stream");
+    response.complete();
+
+    assertEquals(3, writes.size());
+    assertArrayEquals(Arrays.copyOf(bytes, capacity), writes.get(1).bytes());
+    assertArrayEquals(new byte[] {8, 9}, writes.getLast().bytes());
+    assertTrue(writes.getLast().last());
+  }
+
+  private static final class FragmentedInput extends ByteArrayInputStream {
+    private final int fragmentSize;
+    private byte[] target;
+
+    private FragmentedInput(byte[] bytes, int fragmentSize) {
+      super(bytes);
+      this.fragmentSize = fragmentSize;
+    }
+
+    @Override
+    public synchronized int read(byte[] bytes, int offset, int length) {
+      target = bytes;
+      return super.read(bytes, offset, Math.min(fragmentSize, length));
+    }
+
+    private void overwriteBuffer() {
+      if (target != null) {
+        Arrays.fill(target, (byte) 0);
+      }
+    }
   }
 
   @Test

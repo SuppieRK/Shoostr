@@ -13,6 +13,7 @@ import io.github.suppierk.shoostr.testing.TestServer;
 import java.io.Closeable;
 import java.io.IOException;
 import java.net.http.HttpResponse;
+import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
@@ -20,6 +21,12 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import org.eclipse.jetty.http.HttpField;
+import org.eclipse.jetty.http.HttpFields;
+import org.eclipse.jetty.server.Handler;
+import org.eclipse.jetty.server.Request;
+import org.eclipse.jetty.server.Response;
+import org.eclipse.jetty.util.Callback;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -27,6 +34,87 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class ScopedCorsTest {
+  @Test
+  void restoresCorsUntilTheTransportCommitsAndLeavesCommittedHeadersAlone() throws Exception {
+    var options = new Options();
+    options.setStreamBufferBytes(3);
+    var app = new Shoostr(options);
+    var cors = new Cors(CorsPolicy.builder().origins("https://reader.example").build());
+
+    var committedRemovals = new AtomicInteger();
+
+    try (Closeable cleanup = app::close) {
+      app.modifyServer(
+          server -> server.setHandler(delayCommit(server.getHandler(), committedRemovals)));
+      app.routes()
+          .get(
+              "/stream",
+              (request, response) -> {
+                response.setHeader("Vary", "Accept");
+                response.startStream("text/plain").write("abcd").flush().write("e");
+              },
+              local -> local.withExtension(cors));
+
+      try (var test = TestServer.start(app)) {
+        var result =
+            test.send(
+                request -> request.path("/stream").header("Origin", "https://reader.example"),
+                HttpResponse.BodyHandlers.ofString());
+
+        assertEquals(200, result.statusCode());
+        assertEquals("abcde", result.body());
+        assertEquals(
+            List.of("https://reader.example"),
+            result.headers().allValues("Access-Control-Allow-Origin"));
+        assertEquals(List.of("Accept", "Origin"), result.headers().allValues("Vary"));
+        assertEquals(0, committedRemovals.get());
+      }
+    }
+  }
+
+  private static Handler delayCommit(Handler handler, AtomicInteger committedRemovals) {
+    return new Handler.Wrapper(handler) {
+      @Override
+      public boolean handle(Request request, Response response, Callback callback)
+          throws Exception {
+        return super.handle(
+            request, delayedResponse(request, response, committedRemovals), callback);
+      }
+    };
+  }
+
+  private static Response delayedResponse(
+      Request request, Response response, AtomicInteger committedRemovals) {
+    return new Response.Wrapper(request, response) {
+      @Override
+      public void write(boolean last, ByteBuffer content, Callback callback) {
+        if (!isCommitted() && !last && !content.hasRemaining()) {
+          getHeaders().put("Access-Control-Allow-Origin", "https://other.example");
+          getHeaders().put("Vary", "Accept");
+          callback.succeeded();
+          return;
+        }
+
+        super.write(last, content, callback);
+      }
+
+      @Override
+      public HttpFields.Mutable getHeaders() {
+        return new HttpFields.Mutable.Wrapper(super.getHeaders()) {
+          @Override
+          public boolean onRemoveField(HttpField field) {
+            if (response.isCommitted()) {
+              committedRemovals.incrementAndGet();
+              return false;
+            }
+
+            return true;
+          }
+        };
+      }
+    };
+  }
+
   @ParameterizedTest
   @ValueSource(booleans = {false, true})
   void deniedCorsBlocksHeaderStreamingAndRestoresStreamingForTheErrorRenderer(boolean preflight)

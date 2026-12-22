@@ -100,6 +100,53 @@ class ServerSentEventsTest {
   }
 
   @Test
+  void preservesEmptyFieldsAroundOneLineBreakInDataAndComments() throws Exception {
+    var app = new Shoostr();
+
+    try (Closeable appCleanup = app::close) {
+      app.routes()
+          .sse(
+              "/events",
+              (request, response) ->
+                  response.startEventStream().send("Я🌿\r\n").comment("\r\n東").send("\r"));
+
+      try (var test = TestServer.start(app)) {
+        var result = test.send(request -> request.path("/events"));
+
+        assertArrayEquals(
+            "data: Я🌿\ndata: \n\n: \n: 東\n\ndata: \ndata: \n\n".getBytes(StandardCharsets.UTF_8),
+            result.body());
+      }
+    }
+  }
+
+  @ParameterizedTest
+  @ValueSource(ints = {0, 1, 2, 3, 4, 5, 6, 7})
+  void preservesUtf8AndEmptyLinesAcrossCrLfBoundaries(int padding) throws Exception {
+    var options = new Options();
+    options.setStreamBufferBytes(7);
+    var app = new Shoostr(options);
+    // Ċ and č contain UTF-8 continuation bytes 0x8a and 0x8d.
+    var first = "x".repeat(padding) + "Ċč東";
+    var payload = first + "\r\nid: 42\r\n\n";
+
+    try (Closeable appCleanup = app::close) {
+      app.routes()
+          .sse(
+              "/events",
+              (request, response) -> response.startEventStream().send(payload).comment(payload));
+
+      try (var test = TestServer.start(app)) {
+        var result = test.send(request -> request.path("/events"));
+        var data = "data: " + first + "\ndata: id: 42\ndata: \ndata: \n\n";
+        var comment = ": " + first + "\n: id: 42\n: \n: \n\n";
+
+        assertArrayEquals((data + comment).getBytes(StandardCharsets.UTF_8), result.body());
+      }
+    }
+  }
+
+  @Test
   void framesLeadingNewlinesWithoutExposingPayloadAsEventFields() throws Exception {
     var app = new Shoostr();
 
