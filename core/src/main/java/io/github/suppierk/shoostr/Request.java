@@ -36,6 +36,7 @@ import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Consumer;
+import java.util.regex.Pattern;
 import org.eclipse.jetty.http.HttpField;
 import org.eclipse.jetty.http.HttpFields;
 import org.eclipse.jetty.http.HttpURI;
@@ -64,6 +65,8 @@ public sealed class Request {
   private static final int DIRECT_BODY_READ_LIMIT = 16_384;
   // Keep short snapshots on heap where borrowing a page costs more than it saves.
   private static final int MIN_POOLED_BODY_BYTES = 8192;
+  private static final Pattern MULTIPART_BOUNDARY =
+      Pattern.compile("[-0-9A-Za-z'()+_,./:=? ]{1,70}");
   static final String CHARSET_PARAMETER = "charset";
 
   private final org.eclipse.jetty.server.Request delegate;
@@ -1513,6 +1516,7 @@ public sealed class Request {
   private Iterable<MultiPart.Part> parts() throws IOException {
     claim(BodyRepresentation.MULTIPART);
     if (multipartPublished == null) {
+      final var contentType = multipartContentType();
       final var parsed = new CompletableFuture<MultiPartFormData.Parts>();
       multipartPublished = parsed.thenApply(this::publishMultipart);
 
@@ -1520,7 +1524,7 @@ public sealed class Request {
         MultiPartFormData.onParts(
             delegate,
             delegate,
-            header(HttpHeaders.CONTENT_TYPE.value()).orElseThrow(),
+            contentType,
             multipartConfig(),
             Promise.Invocable.toPromise(parsed));
       } catch (RuntimeException failure) {
@@ -1555,6 +1559,65 @@ public sealed class Request {
     } catch (ExecutionException failure) {
       throw multipartFailure(failure);
     }
+  }
+
+  /**
+   * Supplies Jetty with exactly the boundary checked here. Its parameter lookup is case-sensitive
+   * and loses the distinction between quoted strings and HTTP tokens.
+   *
+   * @return parser-only content type, leaving the original request header untouched
+   * @throws BadRequestException if the boundary is missing, ambiguous or malformed
+   */
+  private String multipartContentType() {
+    final var contentType = header(HttpHeaders.CONTENT_TYPE.value()).orElseThrow();
+    String boundary = null;
+
+    try {
+      final var parameters = HttpField.PARAMETER_TOKENIZER.tokenize(contentType);
+      parameters.next(); // isMultipart() already matched the media type.
+      while (parameters.hasNext()) {
+        final var parameter = parameters.next();
+        final var equals = parameter.indexOf('=');
+        final var name = equals < 0 ? parameter : parameter.substring(0, equals);
+        if (!"boundary".equalsIgnoreCase(name.trim())) {
+          continue;
+        }
+
+        if (boundary != null || equals != "boundary".length()) {
+          throw new BadRequestException();
+        }
+
+        boundary = multipartBoundary(parameter.substring(equals + 1));
+      }
+    } catch (IllegalArgumentException failure) {
+      throw new BadRequestException(failure);
+    }
+
+    if (boundary == null) {
+      throw new BadRequestException();
+    }
+
+    return "multipart/form-data; boundary=\"" + boundary + "\"";
+  }
+
+  /**
+   * Checks HTTP parameter syntax before applying RFC 2046 section 5.1.1 to the decoded value.
+   *
+   * @param value boundary parameter including any quotes
+   * @return case-preserving boundary without quotes
+   * @throws BadRequestException if the boundary is invalid
+   */
+  private static String multipartBoundary(String value) {
+    if (!value.startsWith("\"") && !HttpCharacters.isValidHttpToken(value)) {
+      throw new BadRequestException();
+    }
+
+    final var boundary = HttpField.PARAMETER_TOKENIZER.unquote(value);
+    if (boundary.endsWith(" ") || !MULTIPART_BOUNDARY.matcher(boundary).matches()) {
+      throw new BadRequestException();
+    }
+
+    return boundary;
   }
 
   /**
