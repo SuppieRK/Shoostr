@@ -120,13 +120,17 @@ class MultipartRequestTest {
   }
 
   private static byte[] body() {
+    return body(BOUNDARY);
+  }
+
+  private static byte[] body(String boundary) {
     return ("--"
-            + BOUNDARY
+            + boundary
             + "\r\nContent-Disposition: form-data; name=\"title\"\r\n\r\nreport\r\n--"
-            + BOUNDARY
+            + boundary
             + "\r\nContent-Disposition: form-data; name=\"document\"; filename=\"report.txt\"\r\n"
             + "Content-Type: text/plain\r\n\r\ncontents\r\n--"
-            + BOUNDARY
+            + boundary
             + "--\r\n")
         .getBytes(StandardCharsets.UTF_8);
   }
@@ -590,6 +594,85 @@ class MultipartRequestTest {
                 .method("POST")
                 .body(malformedBody()),
         HttpResponse.BodyHandlers.ofString());
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void rejectsInvalidBoundariesEvenWhenTheBodyMatches(boolean chunked) throws Exception {
+    try (var server = boundaryServer();
+        var client = HttpClient.newHttpClient()) {
+      assertBoundary(server, client, chunked, "boundary=a@b", "a@b", 400);
+      assertBoundary(server, client, chunked, "boundary=\"a@b\"", "a@b", 400);
+      assertBoundary(server, client, chunked, "boundary=a:b", "a:b", 400);
+      assertBoundary(server, client, chunked, "boundary=a*b", "a*b", 400);
+      assertBoundary(server, client, chunked, "boundary", "abc", 400);
+      assertBoundary(server, client, chunked, "boundary=\"abc \"", "abc ", 400);
+      assertBoundary(server, client, chunked, "boundary=\"\"", "", 400);
+      assertBoundary(server, client, chunked, "boundary=", "", 400);
+      assertBoundary(server, client, chunked, "boundary=x; Boundary=y", "x", 400);
+      var tooLong = "x".repeat(71);
+      assertBoundary(server, client, chunked, "boundary=" + tooLong, tooLong, 400);
+    }
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void acceptsValidBoundariesAndPreservesTheirCase(boolean chunked) throws Exception {
+    try (var server = boundaryServer();
+        var client = HttpClient.newHttpClient()) {
+      assertBoundary(server, client, chunked, "boundary=x", "x", 200);
+      assertBoundary(server, client, chunked, "BoUnDaRy=aBc", "aBc", 200);
+      assertBoundary(server, client, chunked, "boundary=\"a:b c\"", "a:b c", 200);
+      assertBoundary(server, client, chunked, "boundary=\"a\\:b\"", "a:b", 200);
+      assertBoundary(server, client, chunked, "info=\"x;boundary=z\"; boundary=abc", "abc", 200);
+      var longest = "aB".repeat(35);
+      assertBoundary(server, client, chunked, "boundary=" + longest, longest, 200);
+    }
+  }
+
+  private static TestServer boundaryServer() throws Exception {
+    var app = new Shoostr();
+    app.routes()
+        .post(
+            "/files",
+            (request, response) ->
+                response.text(request.file("document").orElseThrow().fileName()));
+    app.routes()
+        .post(
+            "/fields",
+            (request, response) -> response.text(request.formParam("title").orElseThrow()));
+    return TestServer.start(app);
+  }
+
+  private static void assertBoundary(
+      TestServer server,
+      HttpClient client,
+      boolean chunked,
+      String parameters,
+      String boundary,
+      int expectedStatus)
+      throws IOException, InterruptedException {
+    var bytes = body(boundary);
+    for (var path : List.of("/files", "/fields")) {
+      var publisher =
+          chunked
+              ? HttpRequest.BodyPublishers.ofInputStream(() -> new ByteArrayInputStream(bytes))
+              : HttpRequest.BodyPublishers.ofByteArray(bytes);
+      var request = boundaryRequest(server.baseUri().resolve(path), parameters, publisher);
+      var result = client.send(request, HttpResponse.BodyHandlers.ofString());
+
+      assertEquals(expectedStatus, result.statusCode(), path + " with " + parameters);
+    }
+  }
+
+  private static HttpRequest boundaryRequest(
+      URI uri, String parameters, HttpRequest.BodyPublisher publisher) {
+    return HttpRequest.newBuilder(uri)
+        .version(HttpClient.Version.HTTP_1_1)
+        .timeout(Duration.ofSeconds(3))
+        .header("Content-Type", "multipart/form-data; " + parameters)
+        .POST(publisher)
+        .build();
   }
 
   @Test
