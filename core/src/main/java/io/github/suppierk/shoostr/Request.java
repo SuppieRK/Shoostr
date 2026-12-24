@@ -1514,7 +1514,15 @@ public sealed class Request {
       @Override
       public int read() throws IOException {
         checkThreadOwner();
-        final var value = super.read();
+        final int value;
+
+        try {
+          value = super.read();
+        } catch (EOFException failure) {
+          response.recordClientFailure(failure);
+          throw failure;
+        }
+
         if (value >= 0) {
           count(1);
         }
@@ -1533,7 +1541,15 @@ public sealed class Request {
           return 0;
         }
 
-        final var read = super.read(value, offset, length);
+        final int read;
+
+        try {
+          read = super.read(value, offset, length);
+        } catch (EOFException failure) {
+          response.recordClientFailure(failure);
+          throw failure;
+        }
+
         if (read > 0) {
           count(read);
         }

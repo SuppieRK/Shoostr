@@ -25,6 +25,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import org.eclipse.jetty.http.MimeTypes;
 import org.eclipse.jetty.http.content.CachingHttpContentFactory;
 import org.eclipse.jetty.http.content.HttpContent;
 import org.eclipse.jetty.http.content.ResourceHttpContent;
@@ -195,14 +196,20 @@ final class StaticFiles implements Closeable {
   }
 
   /**
-   * Selects a deterministic MIME type while keeping unknown files safely binary.
+   * Selects a deterministic MIME type while keeping unknown files safely binary. Jetty's table adds
+   * extensions missing from the JDK's, such as JavaScript modules and web fonts.
    *
    * @param name selected resource filename
    * @return detected or fallback media type
    */
   private static String contentType(String name) {
+    final var known = URLConnection.guessContentTypeFromName(name);
+    if (known != null) {
+      return known;
+    }
+
     return Objects.requireNonNullElse(
-        URLConnection.guessContentTypeFromName(name), BINARY_CONTENT_TYPE);
+        MimeTypes.DEFAULTS.getMimeByExtension(name), BINARY_CONTENT_TYPE);
   }
 
   /**

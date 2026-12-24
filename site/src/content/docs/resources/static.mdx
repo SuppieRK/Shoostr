@@ -17,7 +17,8 @@ packaged on the application's classpath.
 
 Mount a public directory with `staticFiles(...)` or packaged assets with `classpathResources(...)`. Both mounts
 support `GET` and `HEAD`. A missing resource produces `404` if the mount has no fallback file to serve. Shoostr
-chooses the media type from the filename and uses `application/octet-stream` for unknown extensions. Explicit
+chooses the media type from the filename, including JavaScript modules (`.mjs`) and web fonts. It uses
+`application/octet-stream` for unknown extensions. Explicit
 routes win over mounts even when you register them later.
 
 Directory listings stay disabled. Welcome files and single-page application (SPA) fallback are off by default.

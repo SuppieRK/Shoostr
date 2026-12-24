@@ -424,6 +424,53 @@ class TrustedProxyTest {
         HttpResponse.BodyHandlers.ofString());
   }
 
+  @ParameterizedTest
+  @CsvSource({
+    "https,,,https://127.0.0.1:%d/legacy",
+    ",public.example,,http://public.example/legacy",
+    "https,public.example,8443,https://public.example:8443/legacy"
+  })
+  void appliesSingleLegacyOriginValuesWhenProxiesOnlyAppendClientAddresses(
+      String protocol, String host, String port, String effectiveUrl) throws Exception {
+    app.trustedProxies(InetAddress::isLoopbackAddress, ForwardedHeaders.X_FORWARDED);
+    app.routes()
+        .get(
+            "/legacy",
+            (request, response) ->
+                response.text(
+                    request.clientAddress().orElseThrow().getAddress().getHostAddress()
+                        + "|"
+                        + request.effectiveUrl()));
+
+    try (var test = TestServer.start(app, client -> client.version(HttpClient.Version.HTTP_1_1))) {
+      var result = sendSingleLegacyOriginValues(test, protocol, host, port);
+
+      assertEquals(200, result.statusCode());
+      assertEquals("203.0.113.7|" + effectiveUrl.formatted(app.port()), result.body());
+    }
+  }
+
+  private HttpResponse<String> sendSingleLegacyOriginValues(
+      TestServer test, String protocol, String host, String port)
+      throws IOException, InterruptedException {
+    return test.send(
+        request -> {
+          request.path("/legacy").header("X-Forwarded-For", "198.51.100.7, 203.0.113.7");
+          if (protocol != null) {
+            request.header("X-Forwarded-Proto", protocol);
+          }
+
+          if (host != null) {
+            request.header("X-Forwarded-Host", host);
+          }
+
+          if (port != null) {
+            request.header("X-Forwarded-Port", port);
+          }
+        },
+        HttpResponse.BodyHandlers.ofString());
+  }
+
   @Test
   void rejectsMisalignedLegacyForwardingLists() throws Exception {
     app.trustedProxies(InetAddress::isLoopbackAddress, ForwardedHeaders.X_FORWARDED);
@@ -468,8 +515,8 @@ class TrustedProxyTest {
         request ->
             request
                 .path("/legacy")
-                .header("X-Forwarded-For", "198.51.100.7, 192.0.2.10")
-                .header("X-Forwarded-Host", "public.example"),
+                .header("X-Forwarded-For", "198.51.100.7, 203.0.113.7, 192.0.2.10")
+                .header("X-Forwarded-Host", "public.example, proxy.example"),
         HttpResponse.BodyHandlers.ofString());
   }
 

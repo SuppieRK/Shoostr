@@ -202,10 +202,13 @@ class StaticResourcesTest {
     "data.json,application/json,false",
     "style.css,text/css,false",
     "image.png,image/png,false",
+    "module.mjs,text/javascript,false",
+    "font.woff2,font/woff2,false",
     "data.shoostr-unknown,application/octet-stream,false",
     "data.json,application/json,true",
     "style.css,text/css,true",
     "image.png,image/png,true",
+    "module.mjs,text/javascript,true",
     "data.shoostr-unknown,application/octet-stream,true"
   })
   @Timeout(10)

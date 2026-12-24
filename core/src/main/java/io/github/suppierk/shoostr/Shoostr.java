@@ -71,6 +71,7 @@ import org.jspecify.annotations.Nullable;
 public final class Shoostr {
   private static final int DEFAULT_WEBSOCKET_MAX_OUTGOING_FRAMES = 32;
   private static final String WEBSOCKET_PROTOCOL = "websocket";
+  private static final String UNHANDLED_FAILURE = "Unhandled failure";
 
   private static final byte[] NOT_FOUND = "Not found".getBytes(StandardCharsets.UTF_8);
   private static final byte[] METHOD_NOT_ALLOWED =
@@ -320,8 +321,9 @@ public final class Shoostr {
    */
   @SuppressWarnings({
     "java:S107",
+    "java:S1181",
     "ReferenceEquality"
-  }) // Keep the hot handshake path free of a per-request argument holder.
+  }) // Report fatal failures and keep the hot handshake path free of a per-request argument holder.
   private static boolean upgradeWebSocket(
       ServerWebSocketContainer container,
       RadixRoutes.Endpoint endpoint,
@@ -363,6 +365,9 @@ public final class Shoostr {
             }
 
             return null;
+          } catch (Error failure) {
+            logFailure(UNHANDLED_FAILURE, failure, request);
+            throw failure;
           }
         },
         rawRequest,
@@ -404,13 +409,14 @@ public final class Shoostr {
 
     response.requiredChallenge(failure);
 
-    if (response.encodingRejected()) {
-      response.emptyEncodingError();
-      return;
-    }
+    if (errorHandler == null || response.encodingRejected()) {
+      if (status == HttpStatusCodes.INTERNAL_SERVER_ERROR
+          && !(failure instanceof HttpException)
+          && !response.causedByLostClient(failure)) {
+        logFailure(UNHANDLED_FAILURE, failure, request);
+      }
 
-    if (errorHandler == null) {
-      response.error(status);
+      sendErrorResponse(status, request, response);
       return;
     }
 
@@ -453,8 +459,9 @@ public final class Shoostr {
    */
   @SuppressWarnings({
     "java:S112",
+    "java:S1181",
     "ReferenceEquality"
-  }) // A committed response propagates its original transport failure.
+  }) // Report fatal failures; a committed response propagates its original transport failure.
   private static void renderCustomFailure(
       ExceptionHandler<Exception> errorHandler,
       Throwable failure,
@@ -468,6 +475,10 @@ public final class Shoostr {
     } catch (Exception handlerFailure) {
       final var originalHandlerFailure = flushFailure(handlerFailure);
       response.disableFlushHooksAfterBeforeFailure();
+      if (!response.encodingRejected() && !response.causedByLostClient(originalHandlerFailure)) {
+        logRendererFailure(originalHandlerFailure, failure, request);
+      }
+
       if (response.committed()) {
         throw originalHandlerFailure;
       }
@@ -476,12 +487,75 @@ public final class Shoostr {
         failure.addSuppressed(originalHandlerFailure);
       }
 
+      sendErrorResponse(HttpStatusCodes.INTERNAL_SERVER_ERROR, request, response);
+    } catch (Error rendererFailure) {
+      logRendererFailure(rendererFailure, failure, request);
+      throw rendererFailure;
+    }
+  }
+
+  /**
+   * Sends the built-in error response and reports a callback that prevents it.
+   *
+   * @param status selected error status
+   * @param request live request
+   * @param response uncommitted response
+   * @throws IOException if the transport cannot complete the response
+   */
+  @SuppressWarnings("java:S1181") // Report fatal callback failures before aborting the exchange.
+  private static void sendErrorResponse(HttpStatusCodes status, Request request, Response response)
+      throws IOException {
+    try {
       if (response.encodingRejected()) {
         response.emptyEncodingError();
       } else {
-        response.error(HttpStatusCodes.INTERNAL_SERVER_ERROR);
+        response.error(status);
       }
+    } catch (IOException | RuntimeException | Error failure) {
+      final var originalFailure = flushFailure(failure);
+      if (!response.causedByLostClient(originalFailure)) {
+        logFailure("Error response failed", originalFailure, request);
+      }
+
+      throw failure;
     }
+  }
+
+  /**
+   * Reports a failed renderer together with the unexpected failure it did not present.
+   *
+   * <p>ReferenceEquality is suppressed because a renderer can rethrow the failure it received.
+   *
+   * @param rendererFailure failure thrown by the renderer
+   * @param failure initiating failure passed to the renderer
+   * @param request live request
+   */
+  @SuppressWarnings("ReferenceEquality")
+  private static void logRendererFailure(
+      Throwable rendererFailure, Throwable failure, Request request) {
+    if (rendererFailure != failure && !(failure instanceof HttpException)) {
+      logFailure(UNHANDLED_FAILURE, failure, request);
+    }
+
+    logFailure("Exception renderer failed", rendererFailure, request);
+  }
+
+  /**
+   * Reports a failure that no application callback presents. Names the active route pattern, if
+   * any, because the requested URL can contain private values.
+   *
+   * @param description what failed
+   * @param failure failure to report with its stack trace
+   * @param request live request
+   */
+  private static void logFailure(String description, Throwable failure, Request request) {
+    final var route = request.routePattern().orElse("request");
+
+    System.getLogger(Shoostr.class.getName())
+        .log(
+            System.Logger.Level.ERROR,
+            description + " in " + request.method() + " " + route,
+            failure);
   }
 
   /**
@@ -2710,6 +2784,10 @@ public final class Shoostr {
         Throwable failure, Request request, Response response, @Nullable Completion observation) {
       response.disableFlushHooksAfterBeforeFailure();
       if (failure instanceof Error || response.committed()) {
+        if (!(failure instanceof HttpException) && !response.causedByLostClient(failure)) {
+          logFailure(UNHANDLED_FAILURE, failure, request);
+        }
+
         response.fail();
 
         return failure;
@@ -2760,6 +2838,10 @@ public final class Shoostr {
         final var postFlushFailure = response.afterFlushFailure();
         if (postFlushFailure != null) {
           final var originalPostFlushFailure = flushFailure(postFlushFailure);
+          if (applicationFailure != originalPostFlushFailure) {
+            logFailure("After-flush callback failed", originalPostFlushFailure, request);
+          }
+
           if (applicationFailure == null) {
             applicationFailure = originalPostFlushFailure;
           } else if (applicationFailure != originalPostFlushFailure) {

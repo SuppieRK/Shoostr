@@ -57,6 +57,19 @@ already sent are final.
 | The renderer throws before commitment                       | Sends the safe `500` fallback and skips any other renderer.                                                                             |
 | The handler or renderer throws after commitment             | Aborts the response.                                                                                                                    |
 
+Shoostr logs unexpected failures at `ERROR` with the stack trace and HTTP method. The entry includes the route pattern
+when a route is active. Shoostr uses the `System.Logger` named `io.github.suppierk.shoostr.Shoostr`. Configure that
+logger to change or silence the output.
+
+| Failure | Logged |
+| --- | --- |
+| An exception that no renderer handles, before or after commitment | Yes, unless it is an `HttpException` |
+| An exception that a renderer handles | No. Log it in the renderer if you need a record. |
+| A renderer that throws | Yes. Shoostr also logs the exception it was given, unless that is an `HttpException`. |
+| A response flush callback that throws while an error response is sent, or after any response | Yes |
+| An `Error` | Yes |
+| A client that disconnects, or stops reading a streamed response | No |
+
 The [streaming recipe](../../streaming/output/) covers buffering, source cleanup and the handler-owned writer
 lifetime. Use [status renderers](../statuses/) for generated `404` and `405` responses. Use
 [Problem Details JSON](../problem-details/) for structured errors.

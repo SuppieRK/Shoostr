@@ -23,6 +23,7 @@ final class RawHttp2Client implements Closeable {
   private static final int SETTINGS = 4;
   private static final int GOAWAY = 7;
   private static final int ENABLE_CONNECT_PROTOCOL = 8;
+  private static final int CANCEL = 8;
   private static final int ACK = 1;
   private static final int END_STREAM = 1;
   private static final int END_HEADERS = 4;
@@ -116,6 +117,15 @@ final class RawHttp2Client implements Closeable {
   Reply open(List<Map.Entry<String, String>> pseudoFields, List<Map.Entry<String, String>> fields)
       throws Exception {
     return receive(sendRequest(pseudoFields, fields, 0), END_HEADERS);
+  }
+
+  void openWithoutReply(List<Map.Entry<String, String>> pseudoFields) throws IOException {
+    sendRequest(pseudoFields, List.of(), 0);
+  }
+
+  void cancelLatestStream() throws IOException {
+    var cancel = ByteBuffer.allocate(4).putInt(CANCEL).array();
+    send(RST_STREAM, 0, nextStream - 2, cancel);
   }
 
   private int sendRequest(

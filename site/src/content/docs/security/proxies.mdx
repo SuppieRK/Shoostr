@@ -28,9 +28,18 @@ untrusted peer.
   It uses the first untrusted or undisclosed hop, or the leftmost entry if the walk reaches it.
 - Configure your edge proxy to remove untrusted forwarding input or append values it observes at its own hop.
   See [RFC 7239's guidance on header integrity](https://www.rfc-editor.org/rfc/rfc7239.html#section-8.1).
-- Malformed input in the selected family from a trusted peer receives `400`. In the legacy family, any supplied
-  `X-Forwarded-Host`, `X-Forwarded-Proto` or `X-Forwarded-Port` list must have the same number of entries
-  as `X-Forwarded-For`.
+- Malformed input in the selected family from a trusted peer receives `400`.
+
+The legacy family uses `X-Forwarded-For` for client addresses and `X-Forwarded-Host`, `X-Forwarded-Proto` and
+`X-Forwarded-Port` for the origin. Many proxies append to `X-Forwarded-For` but send one value in each origin field.
+
+- A single origin value applies to the selected hop, however many addresses `X-Forwarded-For` contains.
+- `X-Forwarded-Port` requires `X-Forwarded-Host` and must agree with any port in the host values. Otherwise the
+  request receives `400`.
+- A list of several origin values must have the same number of entries as `X-Forwarded-For`. Any other count
+  receives `400`.
+- Shoostr cannot tell which proxy supplied a single value. Configure the proxy that connects to Shoostr to set or
+  remove all three origin fields. Otherwise a client can choose the scheme, host or port that your application sees.
 
 ## Example
 
@@ -58,7 +67,9 @@ loopback port. The fixture owns application shutdown.
 
 - Each header family supplies its own client address and URL, even when the other family is present.
 - The trust walk stops at the first untrusted hop. Forwarding input from an untrusted physical peer is ignored.
-- The tests assert `400` for malformed forwarding from a trusted peer and for legacy lists with different hop counts.
+- One legacy protocol value applies when `X-Forwarded-For` lists several addresses.
+- The tests assert `400` for malformed forwarding from a trusted peer and for several legacy origin values that
+  do not match the number of addresses.
 - Adding a trusted address to the original set after application construction leaves the configured trust set intact.
 
 The HTTP tests assert `transportSecure=false` and `effectiveSecure=true` for a trusted HTTPS assertion over

@@ -152,6 +152,24 @@ class TrustedProxyExampleTest {
     }
 
     @Test
+    void appliesOneLegacyProtocolWhenProxiesOnlyAppendClientAddresses() throws Exception {
+        try (var test = TestServer.start(TrustedProxyExample.application(
+             Set.of(InetAddress.getByAddress(new byte[]{127, 0, 0, 1})),
+             ForwardedHeaders.X_FORWARDED
+        ))) {
+            var response = test.send(request -> request
+                .path("/metadata")
+                .header("X-Forwarded-For", "198.51.100.8, 203.0.113.7")
+                .header("X-Forwarded-Proto", "https"),
+                HttpResponse.BodyHandlers.ofString());
+
+            assertEquals(200, response.statusCode());
+            assertTrue(response.body().contains("203.0.113.7"));
+            assertTrue(response.body().contains("effectiveSecure=true\n"));
+        }
+    }
+
+    @Test
     void rejectsLegacyForwardingListsThatDoNotDescribeTheSameNumberOfHops() throws Exception {
         try (var test = TestServer.start(TrustedProxyExample.application(
              Set.of(InetAddress.getByAddress(new byte[]{127, 0, 0, 1})),
@@ -168,8 +186,8 @@ class TrustedProxyExampleTest {
     ) throws IOException, InterruptedException {
         return test.send(request -> request
             .path("/metadata")
-            .header("X-Forwarded-For", "203.0.113.7, 192.0.2.10")
-            .header("X-Forwarded-Proto", "https"));
+            .header("X-Forwarded-For", "198.51.100.8, 203.0.113.7, 192.0.2.10")
+            .header("X-Forwarded-Proto", "https, http"));
     }
 
     @Test
