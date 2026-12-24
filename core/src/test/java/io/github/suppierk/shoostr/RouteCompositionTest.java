@@ -315,7 +315,7 @@ class RouteCompositionTest {
   }
 
   @Test
-  void distinguishesNotFoundFromMethodNotAllowedAndIncludesAllMatchingMethods() throws Exception {
+  void distinguishesUnmatchedRequestsAndIncludesAllMatchingMethodsInAllow() throws Exception {
     assertEquals(404, test.send(request -> request.path("/api/accounts/a/orders")).statusCode());
 
     var result = test.send(request -> request.path("/order/latest").method(HttpMethods.DELETE));
@@ -328,8 +328,8 @@ class RouteCompositionTest {
             request -> request.path("/order/latest").method("CUSTOM"),
             HttpResponse.BodyHandlers.ofString());
 
-    assertEquals(405, unknown.statusCode());
-    assertEquals("GET, POST", unknown.headers().firstValue("Allow").orElseThrow());
+    assertEquals(501, unknown.statusCode());
+    assertTrue(unknown.headers().firstValue("Allow").isEmpty());
     assertEquals(
         "PROPFIND",
         test.send(

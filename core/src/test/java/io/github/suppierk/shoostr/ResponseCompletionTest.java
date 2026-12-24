@@ -267,6 +267,7 @@ class ResponseCompletionTest {
             (ignored, method, arguments) ->
                 switch (method.getName()) {
                   case "getMethod" -> "GET";
+                  case "getConnectionMetaData" -> HttpContractTest.HTTP_1_1_CONNECTION;
                   case "getHeaders" -> headers;
                   case "getLength" -> 0L;
                   case "consumeAvailable" -> true;

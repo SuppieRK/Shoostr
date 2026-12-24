@@ -83,6 +83,7 @@ public class SseFramingBenchmark {
                     switch (method.getName()) {
                       case "getComponents" -> components;
                       case "getMethod" -> "GET";
+                      case "getConnectionMetaData" -> FiniteResponseBenchmark.HTTP_1_1_CONNECTION;
                       case "getHeaders" -> HttpFields.EMPTY;
                       case "addHttpStreamWrapper" -> null;
                       default -> throw new UnsupportedOperationException(method.getName());

@@ -3,6 +3,7 @@ package io.github.suppierk.shoostr;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.suppierk.shoostr.testing.TestServer;
 import java.io.ByteArrayInputStream;
@@ -59,7 +60,7 @@ class ResponseCompressionTest {
         var result = encodedResponse(test, first, second);
 
         assertEquals(200, result.statusCode());
-        assertEquals("identity", result.headers().firstValue("Content-Encoding").orElseThrow());
+        assertTrue(result.headers().firstValue("Content-Encoding").isEmpty());
         assertEquals(payload, new String(result.body(), StandardCharsets.UTF_8));
       }
     }

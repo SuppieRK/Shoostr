@@ -2,6 +2,7 @@ package io.github.suppierk.shoostr;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.fail;
@@ -108,6 +109,7 @@ class BufferedRequestBodyTest {
                   case "getComponents" -> components;
                   case "getHeaders" -> HttpFields.EMPTY;
                   case "getMethod" -> "GET";
+                  case "getConnectionMetaData" -> HttpContractTest.HTTP_1_1_CONNECTION;
                   case "getLength" -> declaredLength;
                   case "read" -> {
                     var failed = failure.get();
@@ -155,7 +157,8 @@ class BufferedRequestBodyTest {
   void rejectsKnownLengthBodyThatEndsBeforeTheDeclaredLength() {
     var request = request(4, 16, Content.Chunk.from(ByteBuffer.wrap(new byte[] {1, 2, 3}), true));
 
-    assertThrows(EOFException.class, request::bodyBytes);
+    assertInstanceOf(
+        EOFException.class, assertThrows(BadRequestException.class, request::bodyBytes).getCause());
   }
 
   @ParameterizedTest
@@ -305,7 +308,8 @@ class BufferedRequestBodyTest {
   @ValueSource(ints = {4095, 4096, 4097, 8191, 8192, 8193, 16384})
   void validatesExactLengthAndTrailingFailureBeforePublishingBytes(int size) {
     var missing = request(size, size, fragments(new byte[size - 1]));
-    assertThrows(EOFException.class, missing::bodyBytes);
+    assertInstanceOf(
+        EOFException.class, assertThrows(BadRequestException.class, missing::bodyBytes).getCause());
 
     var extra = request(size, size, fragments(new byte[size + 1]));
     assertThrows(BadRequestException.class, extra::bodyBytes);
@@ -373,7 +377,8 @@ class BufferedRequestBodyTest {
     var bytes = new byte[16_384];
     var request = request(16_385, 1_048_576, Content.Chunk.from(ByteBuffer.wrap(bytes), true));
 
-    assertThrows(EOFException.class, request::bodyBytes);
+    assertInstanceOf(
+        EOFException.class, assertThrows(BadRequestException.class, request::bodyBytes).getCause());
   }
 
   @Test

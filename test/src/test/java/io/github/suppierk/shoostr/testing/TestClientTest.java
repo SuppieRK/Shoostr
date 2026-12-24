@@ -115,7 +115,7 @@ class TestClientTest {
       var reply = test.send(request -> request.path("/method").method("CUSTOM"));
 
       assertEquals("CUSTOM", reply.request().method());
-      assertEquals(405, reply.statusCode());
+      assertEquals(501, reply.statusCode());
     }
   }
 

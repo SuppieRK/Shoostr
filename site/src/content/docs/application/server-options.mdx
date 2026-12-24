@@ -59,9 +59,11 @@ Use the boolean settings to select execution and transport behavior.
   ordinary handlers and managed WebSocket callbacks. Explicit endpoint executors and native pool configuration take
   precedence. See [executor selection](../../lifecycle/executors/).
 - **HTTP/2**. Call `options.setHttp2(true)` to enable HTTP/2 with HTTP/1.1 fallback. The listener uses ALPN with TLS
-  and h2c on plaintext connections.
+  and h2c on plaintext connections. Shoostr returns `400` for HTTP/2 requests that carry HTTP/1.1 connection fields
+  or an invalid path.
 - **Compression**. Call `options.setCompression(true)` to enable gzip for eligible responses. Use
-  `response.disableCompression()` to opt out for one response. Incoming request bodies receive no automatic decompression.
+  `response.disableCompression()` to opt out for one response. A `HEAD` response for a file has the same
+  `Content-Encoding` and `ETag` as the matching `GET`. Incoming request bodies receive no automatic decompression.
 
 You can load `Options` from external configuration and customize Jetty before startup.
 

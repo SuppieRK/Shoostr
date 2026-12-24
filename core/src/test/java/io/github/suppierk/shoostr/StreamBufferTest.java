@@ -854,6 +854,7 @@ class StreamBufferTest {
             (ignoredObject, method, ignoredObjectValues) ->
                 switch (method.getName()) {
                   case "getMethod" -> "GET";
+                  case "getConnectionMetaData" -> HttpContractTest.HTTP_1_1_CONNECTION;
                   case "getComponents" -> components;
                   case "getHeaders" -> HttpFields.EMPTY;
                   case "addHttpStreamWrapper" -> null;

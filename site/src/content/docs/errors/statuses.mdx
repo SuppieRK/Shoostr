@@ -12,12 +12,14 @@ import test from '../../../../../examples/08-errors/src/test/java/io/github/supp
 
 ## Description
 
-Customize the `404` and `405` responses Shoostr generates before it calls an endpoint handler.
-This example uses status renderers to supply its own text for each routing error.
+Customize the `404`, `405` and `501` responses Shoostr generates before it calls an endpoint handler.
+This example uses status renderers to supply its own text for `404` and `405`. The same registration works
+for `501`.
 
 | How the status arises                                                                      | Who supplies the response                                                                   |
 | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------- |
-| The router finds no matching path (`404`) or the path does not support the method (`405`). | The application status renderer, if registered.                                             |
+| Shoostr does not recognize the request method on any path (`501`).                         | The application status renderer, if registered.                                             |
+| For a recognized method, no path matches (`404`) or the path does not support it (`405`).  | The application status renderer, if registered.                                             |
 | A `when(...)` condition makes the selected endpoint unavailable (`404`).                   | The local status renderer if configured, with the application status renderer as fallback.  |
 | A handler throws `NotFoundException` (`404`).                                              | An [exception renderer](../exceptions/) if registered, or Shoostr's default error response. |
 | A handler sets `404` with `response.status(...)`.                                          | The handler supplies the response.                                                          |

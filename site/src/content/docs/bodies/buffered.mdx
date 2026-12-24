@@ -50,6 +50,7 @@ the query and to a URL-encoded form. Each occurrence of a repeated name counts a
 | --- | --- |
 | Declared body length exceeds 64 bytes | Shoostr rejects the request with `413` before the handler runs. |
 | Body length is unknown and a buffered read exceeds 64 bytes | The read fails and Shoostr returns `413`. |
+| The client stops sending before the body is complete | The read fails and Shoostr returns `400`. |
 | The query or URL-encoded form has more than four pairs | Shoostr returns `400` when the handler reads the parameters. |
 
 <Code code={application} lang="java" title="BufferedBodyExample.java" />

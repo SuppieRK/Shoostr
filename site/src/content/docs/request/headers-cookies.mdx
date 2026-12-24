@@ -28,6 +28,8 @@ comma within a field stays part of the value. For example, `first,second` stays 
 
 The cookie accessors treat `theme` and `Theme` as separate names. A value like `a+b%2F` keeps that spelling.
 Use `cookies(...)` or `cookieMap()` to see duplicate values for a name.
+An HTTP/2 client can split its cookies across several `Cookie` fields. Shoostr joins them into one field, so
+`header("Cookie")` returns every cookie.
 
 Reject ambiguous duplicates when a cookie value affects a security decision.
 

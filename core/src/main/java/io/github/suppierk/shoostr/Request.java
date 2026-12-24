@@ -3,6 +3,7 @@ package io.github.suppierk.shoostr;
 import io.github.suppierk.shoostr.http.HttpCharacters;
 import io.github.suppierk.shoostr.http.HttpHeaders;
 import io.github.suppierk.shoostr.http.HttpMethods;
+import io.github.suppierk.shoostr.http.HttpStatusCodes;
 import io.github.suppierk.shoostr.http.MediaType;
 import io.github.suppierk.shoostr.http.exceptions.BadRequestException;
 import io.github.suppierk.shoostr.http.exceptions.ContentTooLargeException;
@@ -23,6 +24,7 @@ import java.security.Principal;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -30,6 +32,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
@@ -39,13 +42,18 @@ import java.util.function.Consumer;
 import java.util.regex.Pattern;
 import org.eclipse.jetty.http.HttpField;
 import org.eclipse.jetty.http.HttpFields;
+import org.eclipse.jetty.http.HttpHeader;
+import org.eclipse.jetty.http.HttpHeaderValue;
 import org.eclipse.jetty.http.HttpURI;
+import org.eclipse.jetty.http.HttpVersion;
 import org.eclipse.jetty.http.MultiPart;
 import org.eclipse.jetty.http.MultiPartConfig;
 import org.eclipse.jetty.http.MultiPartFormData;
+import org.eclipse.jetty.http.UriCompliance;
 import org.eclipse.jetty.io.ByteBufferPool;
 import org.eclipse.jetty.io.Content;
 import org.eclipse.jetty.io.RetainableByteBuffer;
+import org.eclipse.jetty.server.HttpStream;
 import org.eclipse.jetty.server.Session;
 import org.eclipse.jetty.util.Callback;
 import org.eclipse.jetty.util.ExceptionUtil;
@@ -67,6 +75,8 @@ public sealed class Request {
   private static final int MIN_POOLED_BODY_BYTES = 8192;
   private static final Pattern MULTIPART_BOUNDARY =
       Pattern.compile("[-0-9A-Za-z'()+_,./:=? ]{1,70}");
+  // RFC 9113 section 8.2.2 makes an HTTP/2 request with any of these fields malformed.
+  private static final Set<HttpHeader> CONNECTION_SPECIFIC_FIELDS = connectionSpecificFields();
   static final String CHARSET_PARAMETER = "charset";
 
   private final org.eclipse.jetty.server.Request delegate;
@@ -115,7 +125,8 @@ public sealed class Request {
    * @param completion transport completion callback
    * @param codec optional conversion for a typed exchange
    * @throws NullPointerException if a construction input is null
-   * @throws org.eclipse.jetty.http.HttpException.RuntimeException if cookie validation fails
+   * @throws org.eclipse.jetty.http.HttpException.RuntimeException if field or cookie validation
+   *     fails
    */
   Request(
       org.eclipse.jetty.server.Request delegate,
@@ -133,7 +144,7 @@ public sealed class Request {
     this.webSocketProtocols = List.of();
     this.owner = Thread.currentThread();
     this.representation = BodyRepresentation.UNREAD;
-    this.nativeHeaders = delegate.getHeaders().asImmutable();
+    this.nativeHeaders = inboundHeaders(delegate);
     this.cookies =
         nativeHeaders.contains(HttpHeaders.COOKIE.value()) ? parseCookies(delegate) : Map.of();
     this.multipartLock = isMultipart() ? new ReentrantLock() : null;
@@ -164,7 +175,8 @@ public sealed class Request {
    * @param completion callback ending the native exchange
    * @return request whose response is fully initialized
    * @throws NullPointerException if a construction input is null
-   * @throws org.eclipse.jetty.http.HttpException.RuntimeException if cookie validation fails
+   * @throws org.eclipse.jetty.http.HttpException.RuntimeException if field or cookie validation
+   *     fails
    */
   static Request create(
       org.eclipse.jetty.server.Request delegate,
@@ -185,7 +197,8 @@ public sealed class Request {
    * @param observer optional terminal observer, including when construction fails
    * @return request whose response is fully initialized
    * @throws NullPointerException if a required construction input is null
-   * @throws org.eclipse.jetty.http.HttpException.RuntimeException if cookie validation fails
+   * @throws org.eclipse.jetty.http.HttpException.RuntimeException if field or cookie validation
+   *     fails
    */
   static Request create(
       org.eclipse.jetty.server.Request delegate,
@@ -226,6 +239,165 @@ public sealed class Request {
     } else if (observer != null) {
       org.eclipse.jetty.server.Request.addCompletionListener(delegate, observer);
     }
+  }
+
+  /**
+   * Ends an HTTP/1 connection whose framing cannot be trusted, so leftover bytes never become
+   * another request. Applies at commitment because error recovery clears earlier response fields.
+   *
+   * @param delegate transport-owned input
+   */
+  static void closeAfterResponse(org.eclipse.jetty.server.Request delegate) {
+    delegate.addHttpStreamWrapper(stream ->
+        new HttpStream.Wrapper(stream) {
+          /** {@inheritDoc} */
+          @Override
+          public void prepareResponse(HttpFields.Mutable headers) {
+            headers.ensureField(HttpFields.CONNECTION_CLOSE);
+            super.prepareResponse(headers);
+          }
+        });
+  }
+
+  /**
+   * Captures the fields after rejecting messages that Jetty admits but the HTTP specifications do
+   * not let the application process as received.
+   *
+   * @param delegate native request after transport parsing
+   * @return immutable native fields
+   * @throws org.eclipse.jetty.http.HttpException.RuntimeException if the request is malformed or
+   *     uses an unsupported transfer coding
+   */
+  private static HttpFields inboundHeaders(org.eclipse.jetty.server.Request delegate) {
+    final var fields = delegate.getHeaders().asImmutable();
+    if (delegate.getConnectionMetaData().getHttpVersion() == HttpVersion.HTTP_2) {
+      return http2Headers(delegate, fields);
+    }
+
+    if (fields.contains(HttpHeader.TRANSFER_ENCODING)) {
+      requireChunkedOnly(delegate, fields);
+    }
+
+    return fields;
+  }
+
+  /**
+   * Rejects codings that Jetty leaves in the body after it removes the final chunked framing.
+   *
+   * @param delegate native HTTP/1 request
+   * @param fields its fields, including Transfer-Encoding
+   * @throws org.eclipse.jetty.http.HttpException.RuntimeException if a coding is not chunked
+   */
+  private static void requireChunkedOnly(
+      org.eclipse.jetty.server.Request delegate, HttpFields fields) {
+    for (final var coding : fields.getCSV(HttpHeader.TRANSFER_ENCODING, false)) {
+      if (!HttpHeaderValue.CHUNKED.is(coding)) {
+        closeAfterResponse(delegate);
+        throw new org.eclipse.jetty.http.HttpException.RuntimeException(
+            HttpStatusCodes.NOT_IMPLEMENTED.value(), "Unsupported transfer coding");
+      }
+    }
+  }
+
+  /**
+   * Lists the fields that only have meaning for one HTTP/1.1 connection.
+   *
+   * @return immutable native header names
+   */
+  private static Set<HttpHeader> connectionSpecificFields() {
+    return Collections.unmodifiableSet(
+        EnumSet.of(
+            HttpHeader.CONNECTION,
+            HttpHeader.KEEP_ALIVE,
+            HttpHeader.PROXY_CONNECTION,
+            HttpHeader.TRANSFER_ENCODING,
+            HttpHeader.UPGRADE));
+  }
+
+  /**
+   * Validates the parts of RFC 9113 section 8 that Jetty leaves to its handlers. Joins split cookie
+   * fields, which section 8.2.3 requires before they reach the application.
+   *
+   * @param delegate native HTTP/2 request
+   * @param fields its immutable fields
+   * @return fields with at most one Cookie field
+   * @throws org.eclipse.jetty.http.HttpException.RuntimeException if the request is malformed
+   */
+  private static HttpFields http2Headers(
+      org.eclipse.jetty.server.Request delegate, HttpFields fields) {
+    var cookieFields = 0;
+    for (var index = 0; index < fields.size(); index++) {
+      final var header = fields.getField(index).getHeader();
+      if (header == HttpHeader.COOKIE) {
+        cookieFields++;
+      } else if (header != null
+          && CONNECTION_SPECIFIC_FIELDS.contains(header)
+          && !upgradedFromHttp11(delegate, fields)) {
+        throw malformed("Connection-specific field in an HTTP/2 request");
+      }
+    }
+
+    final var uri = delegate.getHttpURI();
+    if (!hasUriCharacters(uri.getPath())
+        || !hasUriCharacters(uri.getQuery())
+        || uri.hasViolation(UriCompliance.Violation.FRAGMENT)) {
+      throw malformed("Invalid character in an HTTP/2 path");
+    }
+
+    if (cookieFields < 2) {
+      return fields;
+    }
+
+    final var cookies = String.join("; ", fields.getValuesList(HttpHeader.COOKIE));
+    return HttpFields.build(fields).put(HttpHeader.COOKIE, cookies).asImmutable();
+  }
+
+  /**
+   * Finds spaces and controls, which RFC 9113 section 8.3.1 excludes from the path pseudo-field.
+   *
+   * @param component raw URI component, or null when absent
+   * @return whether the component has neither spaces nor ASCII controls
+   */
+  private static boolean hasUriCharacters(@Nullable String component) {
+    if (component == null) {
+      return true;
+    }
+
+    for (var index = 0; index < component.length(); index++) {
+      final var character = component.charAt(index);
+      if (character <= HttpCharacters.SPACE || character == HttpCharacters.DELETE_CONTROL) {
+        return false;
+      }
+    }
+
+    return true;
+  }
+
+  /**
+   * Identifies the HTTP/1.1 request that upgraded its connection to cleartext HTTP/2. Jetty
+   * dispatches it as stream 1 with its original fields, which were valid in HTTP/1.1.
+   *
+   * @param delegate native request on an HTTP/2 connection
+   * @param fields its fields
+   * @return whether the connection-specific fields came from the upgrade request
+   */
+  private static boolean upgradedFromHttp11(
+      org.eclipse.jetty.server.Request delegate, HttpFields fields) {
+    return "1".equals(delegate.getId())
+        && fields.contains(HttpHeader.UPGRADE, "h2c")
+        && fields.contains(HttpHeader.CONNECTION, HttpHeader.UPGRADE.asString())
+        && fields.contains(HttpHeader.HTTP2_SETTINGS);
+  }
+
+  /**
+   * Creates the failure that Jetty renders for a malformed message, as for invalid cookies.
+   *
+   * @param reason diagnostic reason
+   * @return failure carrying status 400
+   */
+  private static org.eclipse.jetty.http.HttpException.RuntimeException malformed(String reason) {
+    return new org.eclipse.jetty.http.HttpException.RuntimeException(
+        HttpStatusCodes.BAD_REQUEST.value(), reason);
   }
 
   /**
@@ -835,7 +1007,8 @@ public sealed class Request {
   }
 
   /**
-   * Reads the first value for a header.
+   * Reads the first value for a header. HTTP/2 cookies split across several {@code Cookie} fields
+   * read as one field joined with {@code "; "}.
    *
    * @param name case-insensitive field name
    * @return the field value, or empty when absent
@@ -847,7 +1020,8 @@ public sealed class Request {
   }
 
   /**
-   * Reads repeated header field values without splitting comma-separated content.
+   * Reads repeated header field values without splitting comma-separated content. HTTP/2 cookies
+   * split across several {@code Cookie} fields read as one value joined with {@code "; "}.
    *
    * @param name case-insensitive field name
    * @return immutable raw field values in arrival order, or an empty list
@@ -887,7 +1061,8 @@ public sealed class Request {
   /**
    * Returns a deeply immutable, case-insensitive map of construction-time header values, after
    * native customization. The map is materialized once on first access. Repeated field lines retain
-   * their order and are not split at commas.
+   * their order and are not split at commas. HTTP/2 cookies split across several {@code Cookie}
+   * fields form one value joined with {@code "; "}.
    *
    * @return immutable names and raw value lists
    */
@@ -1021,6 +1196,7 @@ public sealed class Request {
    * @return decoded request body
    * @throws IOException if input fails
    * @throws ContentTooLargeException if the body exceeds the configured limit
+   * @throws BadRequestException if the body ends early or exceeds its declared length
    */
   public String bodyText() throws IOException {
     return bodyText(StandardCharsets.UTF_8);
@@ -1036,6 +1212,7 @@ public sealed class Request {
    * @throws NullPointerException if the charset is null, before reading or selecting a body mode
    * @throws IOException if input fails
    * @throws ContentTooLargeException if the body exceeds the configured limit
+   * @throws BadRequestException if the body ends early or exceeds its declared length
    */
   public String bodyText(Charset charset) throws IOException {
     Objects.requireNonNull(charset);
@@ -1049,6 +1226,7 @@ public sealed class Request {
    * @return request body bytes
    * @throws IOException if input fails
    * @throws ContentTooLargeException if the body exceeds the configured limit
+   * @throws BadRequestException if the body ends early or exceeds its declared length
    */
   public byte[] bodyBytes() throws IOException {
     return bufferedBody(true);
@@ -1061,6 +1239,7 @@ public sealed class Request {
    * @return bounded body bytes
    * @throws IOException if reading the body fails
    * @throws ContentTooLargeException if the body exceeds its byte limit
+   * @throws BadRequestException if the body does not match its framing
    */
   private byte[] bufferedBody(boolean copy) throws IOException {
     checkThreadOwner();
@@ -1070,7 +1249,11 @@ public sealed class Request {
     }
 
     if (body == null && bodyPages == null) {
-      readBody(copy);
+      try {
+        readBody(copy);
+      } catch (EOFException failure) {
+        throw new BadRequestException("Request body ended early", failure);
+      }
     }
 
     final var cached = body;
