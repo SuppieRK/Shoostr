@@ -851,8 +851,8 @@ public sealed class Response implements AutoCloseable {
    * @return compressor for the selected file, or null if GET leaves it unchanged
    */
   private @Nullable Compression fileCompressor(CompressionHandler handler) {
-    final var request = org.eclipse.jetty.server.Request.unWrap(nativeRequest());
-    final var path = org.eclipse.jetty.server.Request.getPathInContext(request);
+    final var transportRequest = org.eclipse.jetty.server.Request.unWrap(nativeRequest());
+    final var path = org.eclipse.jetty.server.Request.getPathInContext(transportRequest);
     final var match = Objects.requireNonNull(handler.getBean(PathMappings.class)).getMatched(path);
     if (gzipExcludedByAccept || match == null) {
       return null;
@@ -864,7 +864,7 @@ public sealed class Response implements AutoCloseable {
       return null;
     }
 
-    return representationCompressor(handler, config, request, resourceLength);
+    return representationCompressor(handler, config, transportRequest, resourceLength);
   }
 
   /**
@@ -881,8 +881,8 @@ public sealed class Response implements AutoCloseable {
 
     identityCodingHidden = true;
     nativeRequest()
-        .addHttpStreamWrapper(stream ->
-            new HttpStream.Wrapper(stream) {
+        .addHttpStreamWrapper(httpStream ->
+            new HttpStream.Wrapper(httpStream) {
               /** {@inheritDoc} */
               @Override
               public void prepareResponse(HttpFields.Mutable headers) {

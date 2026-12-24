@@ -2375,10 +2375,7 @@ public final class Shoostr {
         org.eclipse.jetty.server.Request rawRequest,
         org.eclipse.jetty.server.Response rawResponse,
         Callback callback) {
-      if (rawRequest.getConnectionMetaData().getHttpVersion() == HttpVersion.HTTP_1_0
-          && rawRequest.getHeaders().contains(HttpHeader.TRANSFER_ENCODING)) {
-        Request.closeAfterResponse(rawRequest);
-      }
+      closeAfterHttp10TransferEncoding(rawRequest);
 
       if (websocketRoutes != null) {
         final var path = rawRequest.getHttpURI().getCanonicalPath();
@@ -2419,6 +2416,19 @@ public final class Shoostr {
       }
 
       return dispatch(rawRequest, rawResponse, callback, selection);
+    }
+
+    /**
+     * Ends an HTTP/1.0 connection whose request framing RFC 9112 section 6.1 calls faulty.
+     *
+     * @param rawRequest transport-owned input
+     */
+    private static void closeAfterHttp10TransferEncoding(
+        org.eclipse.jetty.server.Request rawRequest) {
+      if (rawRequest.getConnectionMetaData().getHttpVersion() == HttpVersion.HTTP_1_0
+          && rawRequest.getHeaders().contains(HttpHeader.TRANSFER_ENCODING)) {
+        Request.closeAfterResponse(rawRequest);
+      }
     }
 
     /**
