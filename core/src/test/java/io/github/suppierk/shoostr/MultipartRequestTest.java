@@ -599,34 +599,32 @@ class MultipartRequestTest {
   @ParameterizedTest
   @ValueSource(booleans = {false, true})
   void rejectsInvalidBoundariesEvenWhenTheBodyMatches(boolean chunked) throws Exception {
-    try (var server = boundaryServer();
-        var client = HttpClient.newHttpClient()) {
-      assertBoundary(server, client, chunked, "boundary=a@b", "a@b", 400);
-      assertBoundary(server, client, chunked, "boundary=\"a@b\"", "a@b", 400);
-      assertBoundary(server, client, chunked, "boundary=a:b", "a:b", 400);
-      assertBoundary(server, client, chunked, "boundary=a*b", "a*b", 400);
-      assertBoundary(server, client, chunked, "boundary", "abc", 400);
-      assertBoundary(server, client, chunked, "boundary=\"abc \"", "abc ", 400);
-      assertBoundary(server, client, chunked, "boundary=\"\"", "", 400);
-      assertBoundary(server, client, chunked, "boundary=", "", 400);
-      assertBoundary(server, client, chunked, "boundary=x; Boundary=y", "x", 400);
+    try (var server = boundaryServer()) {
+      assertBoundary(server, chunked, "boundary=a@b", "a@b", 400);
+      assertBoundary(server, chunked, "boundary=\"a@b\"", "a@b", 400);
+      assertBoundary(server, chunked, "boundary=a:b", "a:b", 400);
+      assertBoundary(server, chunked, "boundary=a*b", "a*b", 400);
+      assertBoundary(server, chunked, "boundary", "abc", 400);
+      assertBoundary(server, chunked, "boundary=\"abc \"", "abc ", 400);
+      assertBoundary(server, chunked, "boundary=\"\"", "", 400);
+      assertBoundary(server, chunked, "boundary=", "", 400);
+      assertBoundary(server, chunked, "boundary=x; Boundary=y", "x", 400);
       var tooLong = "x".repeat(71);
-      assertBoundary(server, client, chunked, "boundary=" + tooLong, tooLong, 400);
+      assertBoundary(server, chunked, "boundary=" + tooLong, tooLong, 400);
     }
   }
 
   @ParameterizedTest
   @ValueSource(booleans = {false, true})
   void acceptsValidBoundariesAndPreservesTheirCase(boolean chunked) throws Exception {
-    try (var server = boundaryServer();
-        var client = HttpClient.newHttpClient()) {
-      assertBoundary(server, client, chunked, "boundary=x", "x", 200);
-      assertBoundary(server, client, chunked, "BoUnDaRy=aBc", "aBc", 200);
-      assertBoundary(server, client, chunked, "boundary=\"a:b c\"", "a:b c", 200);
-      assertBoundary(server, client, chunked, "boundary=\"a\\:b\"", "a:b", 200);
-      assertBoundary(server, client, chunked, "info=\"x;boundary=z\"; boundary=abc", "abc", 200);
+    try (var server = boundaryServer()) {
+      assertBoundary(server, chunked, "boundary=x", "x", 200);
+      assertBoundary(server, chunked, "BoUnDaRy=aBc", "aBc", 200);
+      assertBoundary(server, chunked, "boundary=\"a:b c\"", "a:b c", 200);
+      assertBoundary(server, chunked, "boundary=\"a\\:b\"", "a:b", 200);
+      assertBoundary(server, chunked, "info=\"x;boundary=z\"; boundary=abc", "abc", 200);
       var longest = "aB".repeat(35);
-      assertBoundary(server, client, chunked, "boundary=" + longest, longest, 200);
+      assertBoundary(server, chunked, "boundary=" + longest, longest, 200);
     }
   }
 
@@ -645,34 +643,56 @@ class MultipartRequestTest {
   }
 
   private static void assertBoundary(
-      TestServer server,
-      HttpClient client,
-      boolean chunked,
-      String parameters,
-      String boundary,
-      int expectedStatus)
-      throws IOException, InterruptedException {
+      TestServer server, boolean chunked, String parameters, String boundary, int expectedStatus)
+      throws IOException {
+    var base = server.baseUri();
+    var address = new InetSocketAddress(base.getHost(), base.getPort());
     var bytes = body(boundary);
-    for (var path : List.of("/files", "/fields")) {
-      var publisher =
-          chunked
-              ? HttpRequest.BodyPublishers.ofInputStream(() -> new ByteArrayInputStream(bytes))
-              : HttpRequest.BodyPublishers.ofByteArray(bytes);
-      var request = boundaryRequest(server.baseUri().resolve(path), parameters, publisher);
-      var result = client.send(request, HttpResponse.BodyHandlers.ofString());
 
-      assertEquals(expectedStatus, result.statusCode(), path + " with " + parameters);
+    for (var path : List.of("/files", "/fields")) {
+      var request = boundaryRequest(base.resolve(path), parameters, bytes, chunked);
+
+      // An invalid boundary can trigger a 400 before a streaming client finishes its last chunk.
+      try (var socket = new Socket()) {
+        socket.connect(address, 3000);
+        socket.setSoTimeout(3000);
+        socket.getOutputStream().write(request);
+
+        var result = HttpTester.parseResponse(HttpTester.from(socket.getInputStream()));
+
+        assertNotNull(result, path + " with " + parameters);
+        assertEquals(expectedStatus, result.getStatus(), path + " with " + parameters);
+      }
     }
   }
 
-  private static HttpRequest boundaryRequest(
-      URI uri, String parameters, HttpRequest.BodyPublisher publisher) {
-    return HttpRequest.newBuilder(uri)
-        .version(HttpClient.Version.HTTP_1_1)
-        .timeout(Duration.ofSeconds(3))
-        .header("Content-Type", "multipart/form-data; " + parameters)
-        .POST(publisher)
-        .build();
+  private static byte[] boundaryRequest(URI uri, String parameters, byte[] bytes, boolean chunked)
+      throws IOException {
+    var output = new ByteArrayOutputStream();
+    var framing = chunked ? "Transfer-Encoding: chunked" : "Content-Length: " + bytes.length;
+
+    output.write(boundaryHeaders(uri, parameters, framing).getBytes(StandardCharsets.US_ASCII));
+    if (chunked) {
+      writeChunk(output, bytes);
+      writeChunk(output, new byte[0]);
+    } else {
+      output.write(bytes);
+    }
+
+    return output.toByteArray();
+  }
+
+  private static String boundaryHeaders(URI uri, String parameters, String framing) {
+    return
+        """
+        POST %s HTTP/1.1\r
+        Host: %s\r
+        Connection: close\r
+        Content-Type: multipart/form-data; %s\r
+        %s\r
+        \r
+        """
+        .formatted(uri.getPath(), uri.getAuthority(), parameters, framing);
   }
 
   @Test
