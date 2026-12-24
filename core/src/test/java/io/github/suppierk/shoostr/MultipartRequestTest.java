@@ -670,14 +670,8 @@ class MultipartRequestTest {
       throws IOException {
     var output = new ByteArrayOutputStream();
     var framing = chunked ? "Transfer-Encoding: chunked" : "Content-Length: " + bytes.length;
-    var headers =
-        "POST %s HTTP/1.1\r\nHost: %s\r\nConnection: close\r\n"
-            + "Content-Type: multipart/form-data; %s\r\n%s\r\n\r\n";
 
-    output.write(
-        headers
-            .formatted(uri.getPath(), uri.getAuthority(), parameters, framing)
-            .getBytes(StandardCharsets.US_ASCII));
+    output.write(boundaryHeaders(uri, parameters, framing).getBytes(StandardCharsets.US_ASCII));
     if (chunked) {
       writeChunk(output, bytes);
       writeChunk(output, new byte[0]);
@@ -686,6 +680,19 @@ class MultipartRequestTest {
     }
 
     return output.toByteArray();
+  }
+
+  private static String boundaryHeaders(URI uri, String parameters, String framing) {
+    return
+        """
+        POST %s HTTP/1.1\r
+        Host: %s\r
+        Connection: close\r
+        Content-Type: multipart/form-data; %s\r
+        %s\r
+        \r
+        """
+        .formatted(uri.getPath(), uri.getAuthority(), parameters, framing);
   }
 
   @Test

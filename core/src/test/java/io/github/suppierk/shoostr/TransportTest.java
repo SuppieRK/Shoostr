@@ -2410,6 +2410,8 @@ class TransportTest {
           assertEquals(warmup.body(), result.body());
         } finally {
           release.countDown();
+          // The JDK client can lose track of a reset stream, and its close() then never returns.
+          client.shutdownNow();
         }
       }
     }
@@ -2487,6 +2489,8 @@ class TransportTest {
           assertEquals("survived", sibling.get(5, TimeUnit.SECONDS).body());
         } finally {
           release.countDown();
+          // The JDK client can lose track of a reset stream, and its close() then never returns.
+          client.shutdownNow();
         }
       }
     }
