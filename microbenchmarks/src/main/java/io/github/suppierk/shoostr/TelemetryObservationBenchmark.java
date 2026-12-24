@@ -157,6 +157,7 @@ public class TelemetryObservationBenchmark {
                 switch (method.getName()) {
                   case "getHeaders" -> fields;
                   case "getMethod" -> "GET";
+                  case "getConnectionMetaData" -> FiniteResponseBenchmark.HTTP_1_1_CONNECTION;
                   case "addHttpStreamWrapper" -> null;
                   default -> throw new UnsupportedOperationException(method.getName());
                 });

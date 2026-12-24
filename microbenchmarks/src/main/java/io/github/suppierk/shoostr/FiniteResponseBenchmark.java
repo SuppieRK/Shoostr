@@ -8,8 +8,10 @@ import java.util.concurrent.TimeUnit;
 import org.eclipse.jetty.http.HttpFields;
 import org.eclipse.jetty.http.HttpFields.Mutable;
 import org.eclipse.jetty.http.HttpURI;
+import org.eclipse.jetty.http.HttpVersion;
 import org.eclipse.jetty.io.ArrayByteBufferPool;
 import org.eclipse.jetty.server.Components;
+import org.eclipse.jetty.server.ConnectionMetaData;
 import org.eclipse.jetty.server.Context;
 import org.eclipse.jetty.server.Request;
 import org.eclipse.jetty.util.Callback;
@@ -38,6 +40,9 @@ import org.openjdk.jmh.annotations.Warmup;
     jvmArgsAppend = {"-Xms512m", "-Xmx512m", "-XX:+UseG1GC"})
 @Threads(1)
 public class FiniteResponseBenchmark {
+  /** Connection shared by the native request fixtures. */
+  static final ConnectionMetaData HTTP_1_1_CONNECTION = connection();
+
   private static final String CONTENT_TYPE = "text/plain; charset=utf-8";
 
   /** Number of characters in the response body. */
@@ -121,6 +126,7 @@ public class FiniteResponseBenchmark {
                   case "getContext" -> context();
                   case "getHttpURI" -> HttpURI.from("/rooms");
                   case "getMethod" -> "GET";
+                  case "getConnectionMetaData" -> HTTP_1_1_CONNECTION;
                   case "getHeaders" -> HttpFields.EMPTY;
                   case "consumeAvailable" -> true;
                   case "addHttpStreamWrapper" -> null;
@@ -141,6 +147,25 @@ public class FiniteResponseBenchmark {
             (ignored, method, args) -> {
               if ("getPathInContext".equals(method.getName())) {
                 return args[0];
+              }
+
+              throw new UnsupportedOperationException(method.getName());
+            });
+  }
+
+  /**
+   * Supplies the protocol version read during request construction.
+   *
+   * @return native HTTP/1.1 connection fixture
+   */
+  private static ConnectionMetaData connection() {
+    return (ConnectionMetaData)
+        Proxy.newProxyInstance(
+            FiniteResponseBenchmark.class.getClassLoader(),
+            new Class<?>[] {ConnectionMetaData.class},
+            (ignored, method, arguments) -> {
+              if ("getHttpVersion".equals(method.getName())) {
+                return HttpVersion.HTTP_1_1;
               }
 
               throw new UnsupportedOperationException(method.getName());

@@ -161,6 +161,7 @@ public class BufferedRequestBenchmark {
                       case "getComponents" -> components;
                       case "getHeaders" -> inboundHeaders;
                       case "getMethod" -> "GET";
+                      case "getConnectionMetaData" -> FiniteResponseBenchmark.HTTP_1_1_CONNECTION;
                       case "getLength" -> "known".equals(length) ? (long) contentLength : -1L;
                       case "read" -> source.read();
                       case "demand" -> {

@@ -22,7 +22,7 @@ prevents a partial response.
 
 | Request condition                                                  | Response                                          |
 |--------------------------------------------------------------------|---------------------------------------------------|
-| Matching `If-None-Match`, or an eligible unchanged date            | `304` without a body                              |
+| Matching `If-None-Match`, or an eligible unchanged date            | `304` without a body or `Content-Type`            |
 | An eligible `If-Match` or `If-Unmodified-Since` precondition fails | `412` without a body                              |
 | One satisfiable byte range                                         | `206` with `Content-Range` and the selected bytes |
 | A valid but unsatisfiable range                                    | `416` with `Content-Range: bytes */length`        |

@@ -52,16 +52,19 @@ import org.eclipse.jetty.http.SetCookieParser;
 import org.eclipse.jetty.http.content.HttpContent;
 import org.eclipse.jetty.http.content.ResourceHttpContent;
 import org.eclipse.jetty.http.pathmap.PathMappings;
+import org.eclipse.jetty.http.pathmap.PathSpecSet;
 import org.eclipse.jetty.io.ByteBufferPool;
 import org.eclipse.jetty.io.Content;
 import org.eclipse.jetty.io.IOResources;
 import org.eclipse.jetty.io.RetainableByteBuffer;
+import org.eclipse.jetty.server.HttpStream;
 import org.eclipse.jetty.server.Session;
 import org.eclipse.jetty.session.AbstractSessionManager;
 import org.eclipse.jetty.session.ManagedSession;
 import org.eclipse.jetty.util.Blocker;
 import org.eclipse.jetty.util.BufferUtil;
 import org.eclipse.jetty.util.Callback;
+import org.eclipse.jetty.util.IncludeExclude;
 import org.eclipse.jetty.util.resource.Resource;
 import org.eclipse.jetty.util.resource.ResourceFactory;
 import org.jspecify.annotations.Nullable;
@@ -86,6 +89,8 @@ public sealed class Response implements AutoCloseable {
   private static final String WEAK_ENTITY_TAG_PREFIX = "W/";
   private static final String TEXT_CONTENT_TYPE = "text/plain; charset=utf-8";
   private static final String IDENTITY_ENCODING = "identity";
+  private static final HttpField CONNECTION_UPGRADE =
+      new HttpField(HttpHeader.CONNECTION, HttpHeader.UPGRADE.asString());
   private static final String CHUNKED_ENCODING = "chunked";
   private static final String CLOSE_CONNECTION = "close";
   private static final String BYTES_RANGES = "bytes";
@@ -135,6 +140,7 @@ public sealed class Response implements AutoCloseable {
   private boolean negotiatedByAccept;
   private @Nullable CompressionHandler compressionHandler;
   private boolean gzipExcludedByAccept;
+  private boolean identityCodingHidden;
   private boolean identityUnacceptable;
   private boolean encodingUnacceptable;
   private boolean encodingRejected;
@@ -144,6 +150,7 @@ public sealed class Response implements AutoCloseable {
   private long resourceOffset;
   private long resourceLength;
   private @Nullable String requiredAllow;
+  private @Nullable String requiredUpgrade;
   private @Nullable String requiredChallenge;
   private int requiredChallengeStatus;
   private @Nullable HttpFields requiredCorsHeaders;
@@ -274,6 +281,21 @@ public sealed class Response implements AutoCloseable {
     return !config.getCompressExcludeEncodings().contains(encoding)
         && (config.getCompressIncludeEncodings().isEmpty()
             || config.getCompressIncludeEncodings().contains(encoding));
+  }
+
+  /**
+   * Applies a native configuration's path exclusions and includes with Jetty's own matching.
+   *
+   * @param config selected native configuration
+   * @param path outer request path
+   * @return whether that path remains enabled
+   */
+  private static boolean compressionPathAllowed(CompressionConfig config, String path) {
+    final var paths = new IncludeExclude<String>(PathSpecSet.class);
+    config.getCompressIncludePaths().forEach(paths::include);
+    config.getCompressExcludePaths().forEach(paths::exclude);
+
+    return paths.test(path);
   }
 
   /**
@@ -637,26 +659,34 @@ public sealed class Response implements AutoCloseable {
       delegate.getHeaders().put(HttpHeaders.CONTENT_ENCODING.value(), IDENTITY_ENCODING);
     }
 
-    final var contentEncoding = delegate.getHeaders().get(HttpHeaders.CONTENT_ENCODING.value());
+    var contentEncoding = delegate.getHeaders().get(HttpHeaders.CONTENT_ENCODING.value());
     rejectNativeIdentity(last, length, contentEncoding);
     if (((encodingUnacceptable && contentEncoding == null)
             || (identityUnacceptable && IDENTITY_ENCODING.equalsIgnoreCase(contentEncoding)))
         && permitsBody()
-        && (delegate.getStatus() == 0
-            || (delegate.getStatus() >= 200 && delegate.getStatus() < 300))
+        && successful()
         && !delegate.isCommitted()) {
       encodingRejected = true;
       throw new NotAcceptableException();
     }
 
-    if (gzipExcludedByAccept
-        && !head
-        && permitsBody()
-        && !delegate.getHeaders().contains(HttpHeaders.CONTENT_ENCODING.value())) {
+    if (gzipExcludedByAccept && !head && permitsBody() && contentEncoding == null) {
+      contentEncoding = IDENTITY_ENCODING;
       delegate.getHeaders().put(HttpHeaders.CONTENT_ENCODING.value(), IDENTITY_ENCODING);
     }
 
     configureHeadCompression();
+    if (fileSelected && delegate.getStatus() == HttpStatusCodes.NOT_MODIFIED.value()) {
+      // RFC 9110 section 15.4.5 leaves out metadata that does not guide a cache update. The staged
+      // length can also differ from the compressed 200 response, which section 8.6 forbids.
+      delegate.getHeaders().remove(HttpHeader.CONTENT_TYPE);
+      delegate.getHeaders().remove(HttpHeader.CONTENT_LENGTH);
+    }
+
+    if (IDENTITY_ENCODING.equalsIgnoreCase(contentEncoding)) {
+      hideIdentityCoding();
+    }
+
     prepareInputBeforeFlush();
   }
 
@@ -742,8 +772,9 @@ public sealed class Response implements AutoCloseable {
   }
 
   /**
-   * Keeps this response uncompressed when application-wide compression is enabled. The explicit
-   * identity content coding tells Jetty to leave the body unchanged. Call before streaming starts.
+   * Keeps this response uncompressed when application-wide compression is enabled. The identity
+   * content coding staged here tells Jetty to leave the body unchanged and is never sent. Call
+   * before streaming starts.
    *
    * @return this response
    * @throws IllegalStateException if the response is no longer open for mutation
@@ -752,17 +783,128 @@ public sealed class Response implements AutoCloseable {
     return setHeader(HttpHeaders.CONTENT_ENCODING.value(), IDENTITY_ENCODING);
   }
 
-  /** Adjusts HEAD framing when native compression may change the representation length. */
+  /**
+   * Gives a HEAD response the content coding and framing of the corresponding GET response. Jetty
+   * compresses only bodies it transfers, so a file repeats its choice here. The length of any other
+   * representation stays unknown.
+   */
   private void configureHeadCompression() {
-    if (compressionHandler == null || !head) {
+    final var handler = compressionHandler;
+    if (handler == null || !head) {
       return;
     }
 
-    delegate.getHeaders().remove(HttpHeaders.CONTENT_LENGTH.value());
     vary(HttpHeaders.ACCEPT_ENCODING);
-    if (nativeRequest().getConnectionMetaData().getHttpVersion() == HttpVersion.HTTP_1_1) {
+    if (fileSelected
+        && !stageFileCoding(handler)
+        && delegate.getHeaders().contains(HttpHeader.CONTENT_LENGTH)) {
+      return;
+    }
+
+    delegate.getHeaders().remove(HttpHeader.CONTENT_LENGTH);
+    if (permitsBody()
+        && nativeRequest().getConnectionMetaData().getHttpVersion() == HttpVersion.HTTP_1_1) {
       delegate.getHeaders().put(HttpHeader.TRANSFER_ENCODING, CHUNKED_ENCODING);
     }
+  }
+
+  /**
+   * Stages the fields Jetty would add while compressing the selected file for GET.
+   *
+   * @param handler active native compression handler
+   * @return whether GET would send a compressed body
+   * @throws NotAcceptableException if GET would send identity bytes that the client rejects
+   */
+  private boolean stageFileCoding(CompressionHandler handler) {
+    final var headers = delegate.getHeaders();
+    final var notModified = delegate.getStatus() == HttpStatusCodes.NOT_MODIFIED.value();
+    if ((!successful() && !notModified) || headers.contains(HttpHeader.CONTENT_ENCODING)) {
+      return false;
+    }
+
+    final var compressor = fileCompressor(handler);
+    if (compressor == null) {
+      if (identityUnacceptable && !notModified) {
+        encodingRejected = true;
+        throw new NotAcceptableException();
+      }
+
+      return false;
+    }
+
+    final var tag = headers.get(HttpHeader.ETAG);
+    if (tag != null) {
+      headers.put(HttpHeader.ETAG, compressor.etag(tag));
+    }
+
+    if (!notModified) {
+      headers.put(compressor.getContentEncodingField());
+    }
+
+    return !notModified;
+  }
+
+  /**
+   * Repeats Jetty's request matching for GET, which its handler skips for HEAD.
+   *
+   * @param handler active native compression handler
+   * @return compressor for the selected file, or null if GET leaves it unchanged
+   */
+  private @Nullable Compression fileCompressor(CompressionHandler handler) {
+    final var request = org.eclipse.jetty.server.Request.unWrap(nativeRequest());
+    final var path = org.eclipse.jetty.server.Request.getPathInContext(request);
+    final var match = Objects.requireNonNull(handler.getBean(PathMappings.class)).getMatched(path);
+    if (gzipExcludedByAccept || match == null) {
+      return null;
+    }
+
+    final var config = (CompressionConfig) match.getResource();
+    if (!config.isCompressMethodSupported(HttpMethods.GET.value())
+        || !compressionPathAllowed(config, path)) {
+      return null;
+    }
+
+    return representationCompressor(handler, config, request, resourceLength);
+  }
+
+  /**
+   * Keeps the identity coding off the wire, where RFC 9110 section 8.4.1 rules it out. Jetty reads
+   * the field to leave a body unchanged, so it goes away only once that choice is final. An
+   * accepted WebSocket handshake commits without the ordinary flush steps and calls this itself.
+   */
+  void hideIdentityCoding() {
+    if (identityCodingHidden
+        || delegate.isCommitted()
+        || !namesOnlyIdentityCoding(delegate.getHeaders())) {
+      return;
+    }
+
+    identityCodingHidden = true;
+    nativeRequest()
+        .addHttpStreamWrapper(stream ->
+            new HttpStream.Wrapper(stream) {
+              /** {@inheritDoc} */
+              @Override
+              public void prepareResponse(HttpFields.Mutable headers) {
+                if (namesOnlyIdentityCoding(headers)) {
+                  headers.remove(HttpHeader.CONTENT_ENCODING);
+                }
+
+                super.prepareResponse(headers);
+              }
+            });
+  }
+
+  /**
+   * Recognizes a response whose only declared content coding changes nothing.
+   *
+   * @param headers response fields
+   * @return whether identity is the sole content coding
+   */
+  private static boolean namesOnlyIdentityCoding(HttpFields headers) {
+    final var codings = headers.getValuesList(HttpHeader.CONTENT_ENCODING);
+
+    return codings.size() == 1 && IDENTITY_ENCODING.equalsIgnoreCase(codings.getFirst());
   }
 
   /**
@@ -780,8 +922,7 @@ public sealed class Response implements AutoCloseable {
         || head
         || contentEncoding != null
         || !permitsBody()
-        || (delegate.getStatus() != 0
-            && (delegate.getStatus() < 200 || delegate.getStatus() >= 300))
+        || !successful()
         || delegate.isCommitted()) {
       return;
     }
@@ -800,30 +941,56 @@ public sealed class Response implements AutoCloseable {
         Objects.requireNonNull(mappings)
             .getMatched(org.eclipse.jetty.server.Request.getPathInContext(selected.getRequest()));
     final var config = (CompressionConfig) Objects.requireNonNull(match).getResource();
-    final var contentType = delegate.getHeaders().get(HttpHeaders.CONTENT_TYPE.value());
-    if (contentType != null
-        && !config.isCompressMimeTypeSupported(
-            MimeTypes.getContentTypeWithoutCharset(contentType))) {
-      encodingRejected = true;
-      throw new NotAcceptableException();
-    }
-
     var contentLength = delegate.getHeaders().getLongField(HttpHeader.CONTENT_LENGTH);
     if (contentLength < 0 && last) {
       contentLength = length;
     }
 
-    if (contentLength >= 0) {
-      final var encoder =
-          selectedCompressor(
-              handler,
-              config,
-              selected.getRequest().getHeaders().getValuesList(HttpHeader.ACCEPT_ENCODING));
-      if (encoder == null || contentLength < encoder.getMinCompressSize()) {
-        encodingRejected = true;
-        throw new NotAcceptableException();
-      }
+    if (representationCompressor(handler, config, selected.getRequest(), contentLength) == null) {
+      encodingRejected = true;
+      throw new NotAcceptableException();
     }
+  }
+
+  /**
+   * Resolves the compressor Jetty applies to the staged media type and length.
+   *
+   * @param handler active native compression handler
+   * @param config native configuration matched for the outer request path
+   * @param request request at the compression handler's context boundary
+   * @param length representation length, or a negative value when unknown
+   * @return selected compressor, or null if the representation stays unchanged
+   */
+  private @Nullable Compression representationCompressor(
+      CompressionHandler handler,
+      CompressionConfig config,
+      org.eclipse.jetty.server.Request request,
+      long length) {
+    final var contentType = delegate.getHeaders().get(HttpHeaders.CONTENT_TYPE.value());
+    if (contentType != null
+        && !config.isCompressMimeTypeSupported(
+            MimeTypes.getContentTypeWithoutCharset(contentType))) {
+      return null;
+    }
+
+    final var compressor =
+        selectedCompressor(
+            handler, config, request.getHeaders().getValuesList(HttpHeader.ACCEPT_ENCODING));
+
+    return compressor == null || (length >= 0 && length < compressor.getMinCompressSize())
+        ? null
+        : compressor;
+  }
+
+  /**
+   * Recognizes the statuses whose bodies Jetty may compress.
+   *
+   * @return whether the status is unset or successful
+   */
+  private boolean successful() {
+    final var status = delegate.getStatus();
+
+    return status == 0 || (status >= 200 && status < 300);
   }
 
   /**
@@ -834,6 +1001,26 @@ public sealed class Response implements AutoCloseable {
   void requiredAllow(String value) {
     requiredAllow = Objects.requireNonNull(value);
     delegate.getHeaders().put(HttpHeaders.ALLOW.value(), value);
+  }
+
+  /**
+   * Retains the protocol offered by a generated 426 through its renderer and flushes.
+   *
+   * @param protocol upgrade protocol, which also requires the matching connection option
+   */
+  void requiredUpgrade(String protocol) {
+    requiredUpgrade = Objects.requireNonNull(protocol);
+    stageUpgrade(protocol);
+  }
+
+  /**
+   * Stages an HTTP/1.1 upgrade offer while keeping other connection options.
+   *
+   * @param protocol upgrade protocol
+   */
+  private void stageUpgrade(String protocol) {
+    delegate.getHeaders().put(HttpHeader.UPGRADE, protocol);
+    delegate.getHeaders().ensureField(CONNECTION_UPGRADE);
   }
 
   /**
@@ -873,6 +1060,11 @@ public sealed class Response implements AutoCloseable {
 
     if (requiredAllow != null) {
       delegate.getHeaders().put(HttpHeaders.ALLOW.value(), requiredAllow);
+    }
+
+    if (requiredUpgrade != null
+        && delegate.getStatus() == HttpStatusCodes.UPGRADE_REQUIRED.value()) {
+      stageUpgrade(requiredUpgrade);
     }
   }
 
@@ -1564,6 +1756,7 @@ public sealed class Response implements AutoCloseable {
    */
   private boolean selectResourceInterval(
       long length, @Nullable String tag, @Nullable Instant lastModified) {
+    resourceLength = length;
     final var conditional = conditionalResourceStatus(tag, lastModified);
     if (conditional != 0) {
       status(conditional);
@@ -2298,6 +2491,7 @@ public sealed class Response implements AutoCloseable {
     eventStreamOnly = false;
     discardResource();
     requiredAllow = null;
+    requiredUpgrade = null;
     afterFlushFailure = null;
     status(status.value());
   }
@@ -2384,8 +2578,9 @@ public sealed class Response implements AutoCloseable {
       delegate.getHeaders().put(HttpHeader.CONTENT_LENGTH, bodyLength());
     }
 
-    final var last = !head || stageHeadLength();
+    final var lengthStaged = !head || stageHeadLength();
     notifyBeforeFlush(true, bodyLength());
+    final var last = lengthStaged && !omitsUnknownLength();
     // End application access before handing the buffer to a potentially asynchronous write.
     state = State.CLOSED;
     protectRequiredHeaders();
@@ -2471,15 +2666,19 @@ public sealed class Response implements AutoCloseable {
    * @throws IOException if the transport cannot complete the response
    */
   private void completeResource() throws IOException {
-    final var last = !head || stageHeadLength();
+    final var lengthStaged = !head || stageHeadLength();
     notifyBeforeFlush(true, resourceLength);
+    final var last = lengthStaged && !omitsUnknownLength();
     state = State.CLOSED;
     protectRequiredHeaders();
     final var flushing = new FlushCompletion();
 
     if (head || !permitsBody()) {
       closeResourceChannel();
-      if (head && compressionHandler != null && permitsBody()) {
+      if (head
+          && compressionHandler != null
+          && permitsBody()
+          && !delegate.getHeaders().contains(HttpHeader.CONTENT_LENGTH)) {
         Content.Sink.write(delegate, false, ByteBuffer.wrap(EMPTY));
       }
 
@@ -2586,6 +2785,18 @@ public sealed class Response implements AutoCloseable {
     return !permitsBody()
         || compressionHandler != null
         || delegate.getHeaders().contains(HttpHeader.CONTENT_LENGTH);
+  }
+
+  /**
+   * Identifies a 304 without a staged length. Jetty adds {@code Content-Length: 0} to a final first
+   * write, but RFC 9110 section 8.6 permits only the length of the corresponding 200 response. A
+   * nonfinal first write leaves the field out.
+   *
+   * @return whether the first write must not be final
+   */
+  private boolean omitsUnknownLength() {
+    return delegate.getStatus() == HttpStatusCodes.NOT_MODIFIED.value()
+        && !delegate.getHeaders().contains(HttpHeader.CONTENT_LENGTH);
   }
 
   /**

@@ -32,6 +32,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.eclipse.jetty.http.HttpFields;
 import org.eclipse.jetty.http.HttpFields.Mutable;
+import org.eclipse.jetty.http.HttpVersion;
+import org.eclipse.jetty.server.ConnectionMetaData;
 import org.eclipse.jetty.server.ServerConnector;
 import org.eclipse.jetty.util.Callback;
 import org.junit.jupiter.api.AfterEach;
@@ -44,6 +46,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 @Timeout(15)
 class HttpContractTest {
+  static final ConnectionMetaData HTTP_1_1_CONNECTION = connection();
+
   private final AtomicReference<Response> retainedResponse;
   private final AtomicReference<Request> retainedRequest;
   private final CountDownLatch staged;
@@ -66,6 +70,20 @@ class HttpContractTest {
     return Request.create(nativeRequest, sink, new Options(), completion).response();
   }
 
+  private static ConnectionMetaData connection() {
+    return (ConnectionMetaData)
+        Proxy.newProxyInstance(
+            HttpContractTest.class.getClassLoader(),
+            new Class<?>[] {ConnectionMetaData.class},
+            (ignored, method, arguments) -> {
+              if ("getHttpVersion".equals(method.getName())) {
+                return HttpVersion.HTTP_1_1;
+              }
+
+              throw new UnsupportedOperationException(method.getName());
+            });
+  }
+
   private static org.eclipse.jetty.server.Request createNativeRequestForResponse() {
     return (org.eclipse.jetty.server.Request)
         Proxy.newProxyInstance(
@@ -74,6 +92,7 @@ class HttpContractTest {
             (ignoredObject, method, ignoredObjectValues) ->
                 switch (method.getName()) {
                   case "getMethod" -> "GET";
+                  case "getConnectionMetaData" -> HTTP_1_1_CONNECTION;
                   case "getHeaders" -> HttpFields.EMPTY;
                   case "getLength" -> 0L;
                   case "consumeAvailable" -> true;

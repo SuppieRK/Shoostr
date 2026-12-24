@@ -60,6 +60,7 @@ class ResponseResourceTest {
             (ignored, method, ignoredObjectValues) ->
                 switch (method.getName()) {
                   case "getMethod" -> "GET";
+                  case "getConnectionMetaData" -> HttpContractTest.HTTP_1_1_CONNECTION;
                   case "getComponents" -> components;
                   case "getHeaders" -> requestHeaders;
                   case "getSession" -> null;

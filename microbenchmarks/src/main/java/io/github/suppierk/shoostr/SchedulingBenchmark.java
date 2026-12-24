@@ -209,6 +209,7 @@ public class SchedulingBenchmark {
                   (ignoredObject, method, ignoredObjectValues) ->
                       switch (method.getName()) {
                         case "getMethod" -> "GET";
+                        case "getConnectionMetaData" -> FiniteResponseBenchmark.HTTP_1_1_CONNECTION;
                         case "getHeaders" -> HttpFields.EMPTY;
                         case "consumeAvailable" -> true;
                         default -> throw new UnsupportedOperationException(method.getName());

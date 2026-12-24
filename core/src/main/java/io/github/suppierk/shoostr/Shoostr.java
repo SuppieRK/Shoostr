@@ -8,6 +8,7 @@ import io.github.suppierk.shoostr.http.HttpStatusCodes;
 import io.github.suppierk.shoostr.http.exceptions.ContentTooLargeException;
 import io.github.suppierk.shoostr.http.exceptions.ForbiddenException;
 import io.github.suppierk.shoostr.http.exceptions.HttpException;
+import java.io.EOFException;
 import java.io.IOException;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.VarHandle;
@@ -74,6 +75,7 @@ public final class Shoostr {
   private static final byte[] NOT_FOUND = "Not found".getBytes(StandardCharsets.UTF_8);
   private static final byte[] METHOD_NOT_ALLOWED =
       "Method not allowed".getBytes(StandardCharsets.UTF_8);
+  private static final byte[] NOT_IMPLEMENTED = "Not implemented".getBytes(StandardCharsets.UTF_8);
   private static final byte[] UPGRADE_REQUIRED =
       "Upgrade required".getBytes(StandardCharsets.UTF_8);
 
@@ -340,6 +342,7 @@ public final class Shoostr {
             final var listener =
                 Objects.requireNonNull(factory.create(request, upgradeResponse, runtime));
             response.protectRequiredHeaders();
+            response.hideIdentityCoding();
 
             return listener;
           } catch (Exception failure) {
@@ -389,10 +392,7 @@ public final class Shoostr {
       Response response,
       boolean retainFailures)
       throws Throwable {
-    final var status =
-        failure instanceof HttpException httpFailure
-            ? httpFailure.statusCode()
-            : HttpStatusCodes.INTERNAL_SERVER_ERROR;
+    final var status = failureStatus(failure);
     final var local = request.behavior();
 
     var errorHandler = local == null ? null : exceptionHandler(local.errors(), failure);
@@ -416,6 +416,27 @@ public final class Shoostr {
 
     response.reset(status);
     renderCustomFailure(errorHandler, failure, request, response, retainFailures);
+  }
+
+  /**
+   * Selects the default status for a failure. Jetty marks a request body that ends early with both
+   * types below. An application's own end-of-file failure remains a server error.
+   *
+   * @param failure initiating failure
+   * @return status before any custom rendering
+   */
+  private static HttpStatusCodes failureStatus(Throwable failure) {
+    if (failure instanceof HttpException httpFailure) {
+      return httpFailure.statusCode();
+    }
+
+    if (failure instanceof EOFException
+        && failure instanceof org.eclipse.jetty.http.HttpException inputFailure
+        && inputFailure.getCode() == HttpStatusCodes.BAD_REQUEST.value()) {
+      return HttpStatusCodes.BAD_REQUEST;
+    }
+
+    return HttpStatusCodes.INTERNAL_SERVER_ERROR;
   }
 
   /**
@@ -2354,6 +2375,11 @@ public final class Shoostr {
         org.eclipse.jetty.server.Request rawRequest,
         org.eclipse.jetty.server.Response rawResponse,
         Callback callback) {
+      if (rawRequest.getConnectionMetaData().getHttpVersion() == HttpVersion.HTTP_1_0
+          && rawRequest.getHeaders().contains(HttpHeader.TRANSFER_ENCODING)) {
+        Request.closeAfterResponse(rawRequest);
+      }
+
       if (websocketRoutes != null) {
         final var path = rawRequest.getHttpURI().getCanonicalPath();
         if (path == null) {
@@ -2882,14 +2908,17 @@ public final class Shoostr {
       final var path = org.eclipse.jetty.server.Request.getPathInContext(rawRequest);
       RadixRoutes.Endpoint endpoint = null;
       if (upgrades && websocketRoutes != null) {
+        final var version = rawRequest.getConnectionMetaData().getHttpVersion();
         final var tunnel = rawRequest.getTunnelSupport();
         final var extendedWebSocket =
             method == HttpMethods.CONNECT
-                && rawRequest.getConnectionMetaData().getHttpVersion() == HttpVersion.HTTP_2
+                && version == HttpVersion.HTTP_2
                 && tunnel != null
                 && WEBSOCKET_PROTOCOL.equals(tunnel.getProtocol());
+        // HTTP/1.0 requests must have their Upgrade field ignored.
         if (extendedWebSocket
-            || rawRequest.getHeaders().contains(HttpHeader.UPGRADE, WEBSOCKET_PROTOCOL)) {
+            || (version == HttpVersion.HTTP_1_1
+                && rawRequest.getHeaders().contains(HttpHeader.UPGRADE, WEBSOCKET_PROTOCOL))) {
           endpoint = websocketRoutes.match(path, extendedWebSocket ? HttpMethods.GET : method);
         }
       }
@@ -2902,7 +2931,8 @@ public final class Shoostr {
     }
 
     /**
-     * Produces the configured not-found or method-not-allowed response.
+     * Produces the configured not-implemented, not-found or method-not-allowed response. A method
+     * this server does not recognize is unavailable for every resource, so the path is irrelevant.
      *
      * @param request unmatched request
      * @param response live response
@@ -2910,6 +2940,16 @@ public final class Shoostr {
      */
     @SuppressWarnings("java:S112") // Status handlers may throw their own checked failures.
     private void handleUnmatched(Request request, Response response) throws Exception {
+      if (HttpMethods.httpMethod(request.method()).isEmpty()) {
+        generated(
+            dispatch.statuses(),
+            HttpStatusCodes.NOT_IMPLEMENTED.value(),
+            NOT_IMPLEMENTED,
+            request,
+            response);
+        return;
+      }
+
       final var methods = dispatch.router().allowedMethods(request.path());
       if (methods.isEmpty()) {
         generated(
@@ -3014,7 +3054,11 @@ public final class Shoostr {
         return true;
       }
 
-      response.setHeader(HttpHeader.UPGRADE.asString(), WEBSOCKET_PROTOCOL);
+      // HTTP/2 forbids connection-specific fields.
+      if (rawRequest.getConnectionMetaData().getHttpVersion() == HttpVersion.HTTP_1_1) {
+        response.requiredUpgrade(WEBSOCKET_PROTOCOL);
+      }
+
       response.setHeader(
           HttpHeader.SEC_WEBSOCKET_VERSION.asString(), WebSocketConstants.SPEC_VERSION_STRING);
       generated(

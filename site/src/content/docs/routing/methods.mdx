@@ -17,7 +17,7 @@ import test from '../../../../../examples/03-routing/src/test/java/io/github/sup
 
 One path can serve several HTTP methods. Register each method with a handler, the Java callback that prepares the response. In this example, `GET /notes` returns text and `POST /notes` returns `201`.
 
-If no route matches the path, Shoostr returns `404`. If the path matches but none of its routes handles the requested method, Shoostr returns `405` with an `Allow` header.
+A method Shoostr does not recognize, such as `FOO` or lowercase `get`, returns `501` on every path. For recognized methods, Shoostr returns `404` if no route matches the path. If the path matches but none of its routes handles the requested method, Shoostr returns `405` with an `Allow` header.
 
 For ordinary routes, `Allow` lists the registered methods from every complete [path match](../patterns/), including less specific matches.
 

@@ -1274,9 +1274,7 @@ class TransportTest {
                   HttpResponse.BodyHandlers.ofString());
 
           assertEquals(payload, rejectedWithWildcard.body());
-          assertEquals(
-              "identity",
-              rejectedWithWildcard.headers().firstValue("Content-Encoding").orElseThrow());
+          assertTrue(rejectedWithWildcard.headers().firstValue("Content-Encoding").isEmpty());
         }
       }
     }
@@ -1531,7 +1529,7 @@ class TransportTest {
                   HttpResponse.BodyHandlers.ofString());
 
           assertEquals(payload, result.body());
-          assertEquals("identity", result.headers().firstValue("Content-Encoding").orElseThrow());
+          assertTrue(result.headers().firstValue("Content-Encoding").isEmpty());
           assertTrue(result.headers().allValues("Vary").contains("Accept-Encoding"));
 
           var denied =
@@ -1540,7 +1538,7 @@ class TransportTest {
                   HttpResponse.BodyHandlers.ofString());
 
           assertEquals(payload, denied.body());
-          assertEquals("identity", denied.headers().firstValue("Content-Encoding").orElseThrow());
+          assertTrue(denied.headers().firstValue("Content-Encoding").isEmpty());
         }
       }
     }
@@ -1589,7 +1587,7 @@ class TransportTest {
           assertTrue(
               head.headers().firstValue("Content-Length").isEmpty(),
               head.headers().map().toString());
-          assertTrue(head.headers().firstValue("Content-Encoding").isEmpty());
+          assertEquals("gzip", head.headers().firstValue("Content-Encoding").orElseThrow());
           assertTrue(head.headers().allValues("Vary").contains("Accept-Encoding"));
 
           var empty =
@@ -2266,7 +2264,7 @@ class TransportTest {
                   HttpResponse.BodyHandlers.ofString());
 
           assertEquals(payload + payload, plain.body());
-          assertEquals("identity", plain.headers().firstValue("Content-Encoding").orElseThrow());
+          assertTrue(plain.headers().firstValue("Content-Encoding").isEmpty());
         }
       }
     }
