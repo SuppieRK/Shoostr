@@ -49,7 +49,8 @@ can happen in `afterResponseFlush`.
 | HTTP/2                                           | HTTP/2 handles input without a `Connection` header.                                                                                                                                                                                                                 |
 
 A reply can finish before the client has sent its whole body. After such an early HTTP/1 reply, Shoostr discards
-late input until the client finishes, pauses for about a second, or reaches about 30 seconds. This also applies to
+late input until the client finishes or pauses for about a second, or until
+[`earlyReplyTimeout`](../../application/server-options/) expires (30 seconds by default). This also applies to
 streaming responses. The connection stays open during this time, but `afterRequest` does not wait for it.
 
 Error rendering and framework-generated rejections can discard available request input before the flush, even

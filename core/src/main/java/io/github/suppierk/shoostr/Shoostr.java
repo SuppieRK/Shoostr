@@ -26,6 +26,7 @@ import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -2406,6 +2407,7 @@ public final class Shoostr {
     private final @Nullable CompressionHandler compressionHandler;
     private final @Nullable WebSocketRuntime websocketRuntime;
     private final boolean interceptPreflights;
+    private final long earlyReplyNanos;
     private final org.eclipse.jetty.server.Handler sessionContinuation;
     private final @Nullable SessionHandler applicationSessions;
 
@@ -2430,6 +2432,8 @@ public final class Shoostr {
       this.compressionHandler = compressionHandler;
       this.websocketRuntime = websocketRuntime;
       this.interceptPreflights = extensions.stream().anyMatch(Cors.class::isInstance);
+      // Saturates, because the longest accepted timeout exceeds the nanosecond range.
+      this.earlyReplyNanos = TimeUnit.NANOSECONDS.convert(options.getEarlyReplyTimeout());
 
       this.sessionContinuation =
           new Abstract() {
@@ -2476,7 +2480,7 @@ public final class Shoostr {
         org.eclipse.jetty.server.Response rawResponse,
         Callback callback) {
       // Must precede session handling, whose release would otherwise wait for a lingering client.
-      LingeringClose.register(rawRequest);
+      LingeringClose.register(rawRequest, earlyReplyNanos);
       closeAfterHttp10TransferEncoding(rawRequest);
 
       if (websocketRoutes != null) {

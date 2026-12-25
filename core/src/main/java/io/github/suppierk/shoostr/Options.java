@@ -13,10 +13,11 @@ import org.jspecify.annotations.Nullable;
  * construction. Native callbacks override the initial transport settings.
  *
  * <p>Host names are resolved at listener startup. The idle timeout measures connection inactivity;
- * the shutdown timeout controls server drain, not total application shutdown. HTTP/2 uses ALPN with
- * TLS and h2c without TLS. Endpoint executors and native pool configuration take precedence over
- * the virtual-thread selection. The application owns its virtual executor; supplied executors stay
- * caller-owned. Response gzip does not enable request decompression.
+ * the shutdown timeout controls server drain, not total application shutdown. The early-reply
+ * timeout limits discarding late HTTP/1 input, not the time to produce a reply. HTTP/2 uses ALPN
+ * with TLS and h2c without TLS. Endpoint executors and native pool configuration take precedence
+ * over the virtual-thread selection. The application owns its virtual executor; supplied executors
+ * stay caller-owned. Response gzip does not enable request decompression.
  */
 public final class Options {
   private String host;
@@ -26,6 +27,7 @@ public final class Options {
   private Integer maxRequestHeaderBytes;
   private Duration idleTimeout;
   private Duration shutdownTimeout;
+  private Duration earlyReplyTimeout;
   private Boolean http2;
   private Boolean compression;
   private Integer maxParameters;
@@ -42,6 +44,7 @@ public final class Options {
     this.maxRequestHeaderBytes = 8192;
     this.idleTimeout = Duration.ofSeconds(30);
     this.shutdownTimeout = Duration.ofSeconds(5);
+    this.earlyReplyTimeout = Duration.ofSeconds(30);
     this.http2 = false;
     this.compression = false;
     this.maxParameters = 1000;
@@ -63,6 +66,7 @@ public final class Options {
     this.maxRequestHeaderBytes = source.getMaxRequestHeaderBytes();
     this.idleTimeout = source.getIdleTimeout();
     this.shutdownTimeout = source.getShutdownTimeout();
+    this.earlyReplyTimeout = source.getEarlyReplyTimeout();
     this.http2 = source.getHttp2();
     this.compression = source.getCompression();
     this.maxParameters = source.getMaxParameters();
@@ -261,6 +265,35 @@ public final class Options {
   }
 
   /**
+   * Reads the earlyReplyTimeout setting.
+   *
+   * @return positive whole-millisecond limit on discarding late request input
+   */
+  public Duration getEarlyReplyTimeout() {
+    return earlyReplyTimeout;
+  }
+
+  /**
+   * Sets the earlyReplyTimeout setting for subsequent application construction.
+   *
+   * <p>A reply can finish before the client has sent its whole body, for example a rejection of an
+   * oversized upload. The HTTP/1 connection then stays open for up to this long, discarding late
+   * input so that the client can read the reply. It closes sooner once the client finishes or
+   * pauses for about a second. Very short values can close it before the client has read the reply.
+   * The setting limits time, not bytes, and does not apply to HTTP/2.
+   *
+   * @param value positive whole-millisecond limit on discarding late request input; null restores
+   *     the default
+   * @throws IllegalArgumentException if the value is invalid; the previous value is retained
+   */
+  public void setEarlyReplyTimeout(@Nullable Duration value) {
+    final var resolved = value == null ? Duration.ofSeconds(30) : value;
+    validateTimeout(resolved);
+
+    earlyReplyTimeout = resolved;
+  }
+
+  /**
    * Reads the http2 setting.
    *
    * @return whether to support HTTP/2 with HTTP/1.1 fallback
@@ -407,6 +440,7 @@ public final class Options {
         && Objects.equals(maxRequestHeaderBytes, other.maxRequestHeaderBytes)
         && Objects.equals(idleTimeout, other.idleTimeout)
         && Objects.equals(shutdownTimeout, other.shutdownTimeout)
+        && Objects.equals(earlyReplyTimeout, other.earlyReplyTimeout)
         && Objects.equals(http2, other.http2)
         && Objects.equals(compression, other.compression)
         && Objects.equals(maxParameters, other.maxParameters)
@@ -430,6 +464,7 @@ public final class Options {
         maxRequestHeaderBytes,
         idleTimeout,
         shutdownTimeout,
+        earlyReplyTimeout,
         http2,
         compression,
         maxParameters,

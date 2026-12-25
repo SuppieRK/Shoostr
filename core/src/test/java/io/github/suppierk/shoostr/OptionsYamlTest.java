@@ -28,6 +28,7 @@ class OptionsYamlTest {
     assertEquals(8192, options.getMaxRequestHeaderBytes());
     assertEquals(Duration.ofSeconds(30), options.getIdleTimeout());
     assertEquals(Duration.ofSeconds(5), options.getShutdownTimeout());
+    assertEquals(Duration.ofSeconds(30), options.getEarlyReplyTimeout());
     assertFalse(options.getHttp2());
     assertFalse(options.getCompression());
     assertEquals(1000, options.getMaxParameters());
@@ -48,6 +49,7 @@ class OptionsYamlTest {
     assertEquals(8192, options.getMaxRequestHeaderBytes());
     assertEquals(Duration.ofSeconds(30), options.getIdleTimeout());
     assertEquals(Duration.ofSeconds(5), options.getShutdownTimeout());
+    assertEquals(Duration.ofSeconds(30), options.getEarlyReplyTimeout());
     assertFalse(options.getHttp2());
     assertEquals(1000, options.getMaxParameters());
     assertDefaultMultipart(options.getMultipart());
@@ -78,6 +80,7 @@ class OptionsYamlTest {
     assertEquals(8192, options.getMaxRequestHeaderBytes());
     assertEquals(Duration.ofSeconds(30), options.getIdleTimeout());
     assertEquals(Duration.ofSeconds(5), options.getShutdownTimeout());
+    assertEquals(Duration.ofSeconds(30), options.getEarlyReplyTimeout());
     assertFalse(options.getHttp2());
     assertFalse(options.getCompression());
     assertEquals(1000, options.getMaxParameters());
@@ -97,6 +100,7 @@ class OptionsYamlTest {
             maxRequestHeaderBytes: null
             idleTimeout: null
             shutdownTimeout: null
+            earlyReplyTimeout: null
             http2: null
             compression: null
             maxParameters: null

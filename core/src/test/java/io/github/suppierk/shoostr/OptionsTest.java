@@ -65,6 +65,10 @@ class OptionsTest {
             "shutdownTimeout",
             (Consumer<Options>) o -> o.setShutdownTimeout(null),
             Duration.ofSeconds(5)),
+        Arguments.of(
+            "earlyReplyTimeout",
+            (Consumer<Options>) o -> o.setEarlyReplyTimeout(null),
+            Duration.ofSeconds(30)),
         Arguments.of("http2", (Consumer<Options>) o -> o.setHttp2(null), false),
         Arguments.of("compression", (Consumer<Options>) o -> o.setCompression(null), false),
         Arguments.of("maxParameters", (Consumer<Options>) o -> o.setMaxParameters(null), 1000),
@@ -90,7 +94,8 @@ class OptionsTest {
             o -> o.setMaxParameters(-1),
             o -> o.setStreamBufferBytes(0),
             o -> o.setStreamBufferBytes(-1),
-            o -> o.setShutdownTimeout(Duration.ZERO))
+            o -> o.setShutdownTimeout(Duration.ZERO),
+            o -> o.setEarlyReplyTimeout(Duration.ZERO))
         .map(Arguments::of);
   }
 
@@ -118,6 +123,7 @@ class OptionsTest {
     assertEquals(8192, options.getMaxRequestHeaderBytes());
     assertEquals(Duration.ofSeconds(30), options.getIdleTimeout());
     assertEquals(Duration.ofSeconds(5), options.getShutdownTimeout());
+    assertEquals(Duration.ofSeconds(30), options.getEarlyReplyTimeout());
     assertFalse(options.getHttp2());
     assertFalse(options.getCompression());
     assertEquals(1000, options.getMaxParameters());
@@ -151,6 +157,7 @@ class OptionsTest {
     assertEquals(8192, options.getMaxRequestHeaderBytes());
     assertEquals(Duration.ofSeconds(30), options.getIdleTimeout());
     assertEquals(Duration.ofSeconds(5), options.getShutdownTimeout());
+    assertEquals(Duration.ofSeconds(30), options.getEarlyReplyTimeout());
     assertFalse(options.getHttp2());
     assertFalse(options.getCompression());
     assertFalse(options.getVirtualThreads());
@@ -186,6 +193,7 @@ class OptionsTest {
     options.setMaxRequestHeaderBytes(1024);
     options.setIdleTimeout(Duration.ofSeconds(11));
     options.setShutdownTimeout(Duration.ofSeconds(2));
+    options.setEarlyReplyTimeout(Duration.ofSeconds(3));
 
     assertThrows(IllegalArgumentException.class, () -> mutation.accept(options));
     assertEquals("127.0.0.1", options.getHost());
@@ -195,6 +203,7 @@ class OptionsTest {
     assertEquals(1024, options.getMaxRequestHeaderBytes());
     assertEquals(Duration.ofSeconds(11), options.getIdleTimeout());
     assertEquals(Duration.ofSeconds(2), options.getShutdownTimeout());
+    assertEquals(Duration.ofSeconds(3), options.getEarlyReplyTimeout());
     assertEquals(4, options.getMaxParameters());
     assertDefaultMultipart(options.getMultipart());
     assertEquals(32, options.getStreamBufferBytes());
@@ -234,8 +243,10 @@ class OptionsTest {
 
     assertThrows(IllegalArgumentException.class, () -> options.setIdleTimeout(timeout));
     assertThrows(IllegalArgumentException.class, () -> options.setShutdownTimeout(timeout));
+    assertThrows(IllegalArgumentException.class, () -> options.setEarlyReplyTimeout(timeout));
     assertEquals(Duration.ofSeconds(30), options.getIdleTimeout());
     assertEquals(Duration.ofSeconds(5), options.getShutdownTimeout());
+    assertEquals(Duration.ofSeconds(30), options.getEarlyReplyTimeout());
   }
 
   @ParameterizedTest
@@ -244,9 +255,11 @@ class OptionsTest {
     var options = new Options();
     options.setIdleTimeout(timeout);
     options.setShutdownTimeout(timeout);
+    options.setEarlyReplyTimeout(timeout);
 
     assertEquals(timeout, options.getIdleTimeout());
     assertEquals(timeout, options.getShutdownTimeout());
+    assertEquals(timeout, options.getEarlyReplyTimeout());
   }
 
   @ParameterizedTest
@@ -261,6 +274,7 @@ class OptionsTest {
     options.setMaxRequestHeaderBytes(1024);
     options.setIdleTimeout(Duration.ofSeconds(11));
     options.setShutdownTimeout(Duration.ofSeconds(2));
+    options.setEarlyReplyTimeout(Duration.ofSeconds(3));
     options.setHttp2(true);
     options.setCompression(true);
     options.setMaxParameters(4);
