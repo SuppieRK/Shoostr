@@ -29,6 +29,7 @@ public final class Options {
   private Duration shutdownTimeout;
   private Duration earlyReplyTimeout;
   private Boolean http2;
+  private Boolean allowSchemeMismatch;
   private Boolean compression;
   private Integer maxParameters;
   private MultipartOptions multipart;
@@ -46,6 +47,7 @@ public final class Options {
     this.shutdownTimeout = Duration.ofSeconds(5);
     this.earlyReplyTimeout = Duration.ofSeconds(30);
     this.http2 = false;
+    this.allowSchemeMismatch = false;
     this.compression = false;
     this.maxParameters = 1000;
     this.multipart = new MultipartOptions();
@@ -68,6 +70,7 @@ public final class Options {
     this.shutdownTimeout = source.getShutdownTimeout();
     this.earlyReplyTimeout = source.getEarlyReplyTimeout();
     this.http2 = source.getHttp2();
+    this.allowSchemeMismatch = source.getAllowSchemeMismatch();
     this.compression = source.getCompression();
     this.maxParameters = source.getMaxParameters();
     this.multipart = new MultipartOptions(source.getMultipart());
@@ -312,6 +315,39 @@ public final class Options {
   }
 
   /**
+   * Reads the allowSchemeMismatch setting.
+   *
+   * @return whether to accept {@code https} and {@code wss} targets over plain connections
+   */
+  public Boolean getAllowSchemeMismatch() {
+    return allowSchemeMismatch;
+  }
+
+  /**
+   * Sets the allowSchemeMismatch setting for subsequent application construction.
+   *
+   * <p>By default, Shoostr refuses an {@code https} or {@code wss} target over a plain connection
+   * with {@code 421}, unless {@link Shoostr#trustedProxies(java.util.function.Predicate)} accepts
+   * the direct peer. RFC 9110 section 7.4 requires the refusal. This setting accepts such targets
+   * from every peer. Enable it only when clients can reach the listener solely through a proxy that
+   * terminates TLS.
+   *
+   * <p>The client, or a proxy that passes on its scheme, then chooses the scheme in {@link
+   * Request#scheme()}, {@link Request#url()} and {@link Request#effectiveUrl()}. Same-origin checks
+   * for CORS and CSRF use that scheme. The setting trusts no forwarding headers and does not affect
+   * {@link Request#isSecure()} or {@link Request#isEffectivelySecure()}. Without trusted proxies,
+   * both return false on a plain connection, even when the client used HTTPS. Do not treat the
+   * scheme as proof of transport security. Jetty's session handler can derive the {@code Secure}
+   * cookie attribute from it, so enable {@code setSecureCookies(true)} there.
+   *
+   * @param value whether to accept {@code https} and {@code wss} targets over plain connections;
+   *     null restores the default
+   */
+  public void setAllowSchemeMismatch(@Nullable Boolean value) {
+    allowSchemeMismatch = value != null && value;
+  }
+
+  /**
    * Reads the compression setting.
    *
    * @return whether eligible responses use gzip, without request decompression
@@ -442,6 +478,7 @@ public final class Options {
         && Objects.equals(shutdownTimeout, other.shutdownTimeout)
         && Objects.equals(earlyReplyTimeout, other.earlyReplyTimeout)
         && Objects.equals(http2, other.http2)
+        && Objects.equals(allowSchemeMismatch, other.allowSchemeMismatch)
         && Objects.equals(compression, other.compression)
         && Objects.equals(maxParameters, other.maxParameters)
         && Objects.equals(multipart, other.multipart)
@@ -466,6 +503,7 @@ public final class Options {
         shutdownTimeout,
         earlyReplyTimeout,
         http2,
+        allowSchemeMismatch,
         compression,
         maxParameters,
         multipart,

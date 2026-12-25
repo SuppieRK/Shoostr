@@ -30,6 +30,7 @@ class OptionsYamlTest {
     assertEquals(Duration.ofSeconds(5), options.getShutdownTimeout());
     assertEquals(Duration.ofSeconds(30), options.getEarlyReplyTimeout());
     assertFalse(options.getHttp2());
+    assertFalse(options.getAllowSchemeMismatch());
     assertFalse(options.getCompression());
     assertEquals(1000, options.getMaxParameters());
     assertDefaultMultipart(options.getMultipart());
@@ -51,6 +52,7 @@ class OptionsYamlTest {
     assertEquals(Duration.ofSeconds(5), options.getShutdownTimeout());
     assertEquals(Duration.ofSeconds(30), options.getEarlyReplyTimeout());
     assertFalse(options.getHttp2());
+    assertTrue(options.getAllowSchemeMismatch());
     assertEquals(1000, options.getMaxParameters());
     assertDefaultMultipart(options.getMultipart());
     assertEquals(8192, options.getStreamBufferBytes());
@@ -64,6 +66,7 @@ class OptionsYamlTest {
             host: 127.0.0.1
             port: 9090
             maxRequestBytes: 2048
+            allowSchemeMismatch: true
             compression: true
             """,
             Options.class);
@@ -82,6 +85,7 @@ class OptionsYamlTest {
     assertEquals(Duration.ofSeconds(5), options.getShutdownTimeout());
     assertEquals(Duration.ofSeconds(30), options.getEarlyReplyTimeout());
     assertFalse(options.getHttp2());
+    assertFalse(options.getAllowSchemeMismatch());
     assertFalse(options.getCompression());
     assertEquals(1000, options.getMaxParameters());
     assertDefaultMultipart(options.getMultipart());
@@ -102,6 +106,7 @@ class OptionsYamlTest {
             shutdownTimeout: null
             earlyReplyTimeout: null
             http2: null
+            allowSchemeMismatch: null
             compression: null
             maxParameters: null
             multipart: null

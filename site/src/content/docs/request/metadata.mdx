@@ -35,10 +35,11 @@ For `/inspect/caf%C3%A9`, `routePattern()` returns `/inspect/{name}`, `path()` r
 Check `isSecure()` to determine whether the direct connection uses TLS. Neither the request authority nor the
 effective URL establishes a trusted application origin.
 
-Shoostr returns `421` for a request that names an `https` URL over a plain connection, before any handler runs.
-[RFC 9110](https://www.rfc-editor.org/rfc/rfc9110.html#section-7.4) requires this refusal. The only
-exception is a direct peer that your application accepts as a [trusted proxy](../../security/proxies/). No peer is
-trusted by default.
+Shoostr returns `421` for a request that names an `https` or `wss` URL over a plain connection, before any handler runs.
+[RFC 9110](https://www.rfc-editor.org/rfc/rfc9110.html#section-7.4) requires this refusal. Shoostr
+makes two exceptions, both off by default. It accepts these requests from a direct peer that your application
+configures as a [trusted proxy](../../security/proxies/). It accepts them from every peer when you enable
+[`allowSchemeMismatch`](../../application/server-options/).
 
 ## Example
 

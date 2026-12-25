@@ -54,6 +54,7 @@ import org.eclipse.jetty.server.Server;
 import org.eclipse.jetty.server.ServerConnector;
 import org.eclipse.jetty.server.SslConnectionFactory;
 import org.eclipse.jetty.server.handler.ContextHandler;
+import org.eclipse.jetty.server.handler.ErrorHandler;
 import org.eclipse.jetty.server.handler.GracefulHandler;
 import org.eclipse.jetty.session.SessionHandler;
 import org.eclipse.jetty.session.SessionIdManager;
@@ -1001,8 +1002,9 @@ public final class Shoostr {
    * Enables RFC7239 forwarding from explicitly trusted IP peers. Configure before startup. The
    * shared predicate must be thread-safe and nonblocking; it must identify actual proxy addresses.
    * Proxies must remove untrusted input or append truthful forwarding entries. A trusted peer may
-   * also send {@code https} targets over a plain connection. Shoostr refuses such targets from any
-   * other peer with {@code 421}, including when no proxy trust is configured.
+   * also send {@code https} or {@code wss} targets over a plain connection. Shoostr refuses such
+   * targets from any other peer with {@code 421}, including when no proxy trust is configured,
+   * unless {@link Options#setAllowSchemeMismatch(Boolean)} accepts them.
    *
    * @param trusted predicate evaluated against the physical peer and preceding proxy addresses
    * @return this application
@@ -1017,8 +1019,9 @@ public final class Shoostr {
    * Enables one explicit forwarding header family from trusted IP peers. Configure before startup.
    * The shared predicate must be thread-safe and nonblocking; it must identify actual proxy
    * addresses. The selected family exclusively controls effective metadata. A trusted peer may also
-   * send {@code https} targets over a plain connection. Shoostr refuses such targets from any other
-   * peer with {@code 421}, including when no proxy trust is configured.
+   * send {@code https} or {@code wss} targets over a plain connection. Shoostr refuses such targets
+   * from any other peer with {@code 421}, including when no proxy trust is configured, unless
+   * {@link Options#setAllowSchemeMismatch(Boolean)} accepts them.
    *
    * @param trusted predicate evaluated against the physical peer and preceding proxy addresses
    * @param headers accepted forwarding header family
@@ -1372,6 +1375,7 @@ public final class Shoostr {
 
     server = new Server(pool);
     server.setStopTimeout(options.getShutdownTimeout().toMillis());
+    server.setErrorHandler(datedErrorHandler());
 
     final var proxy = trustedProxy;
     final var websocketRoutes = websocketRouter;
@@ -1430,6 +1434,37 @@ public final class Shoostr {
     }
 
     server.start();
+  }
+
+  /**
+   * Creates Jetty's default error handler, adding a missing {@code Date} field unless native HTTP
+   * configuration disables it.
+   *
+   * <p>Works around a gap in Jetty 12.1.16: a malformed HTTP/2 request fails before Jetty adds its
+   * default response fields, so the {@code 400} lacks the {@code Date} that RFC 9110 section 6.6.1
+   * requires. Remove this once Jetty adds the field itself.
+   *
+   * @return error handler that native server configuration can replace
+   */
+  private static ErrorHandler datedErrorHandler() {
+    return new ErrorHandler() {
+      /** {@inheritDoc} */
+      @Override
+      public boolean handle(
+          org.eclipse.jetty.server.Request request,
+          org.eclipse.jetty.server.Response response,
+          Callback callback)
+          throws Exception {
+        final var connection = request.getConnectionMetaData();
+        final var headers = response.getHeaders();
+        if (connection.getHttpConfiguration().getSendDateHeader()
+            && !headers.contains(HttpHeader.DATE)) {
+          headers.add(connection.getConnector().getServer().getDateField());
+        }
+
+        return super.handle(request, response, callback);
+      }
+    };
   }
 
   /**
@@ -2414,6 +2449,7 @@ public final class Shoostr {
     private final @Nullable WebSocketRuntime websocketRuntime;
     private final boolean interceptPreflights;
     private final long earlyReplyNanos;
+    private final boolean allowSchemeMismatch;
     private final org.eclipse.jetty.server.Handler sessionContinuation;
     private final @Nullable SessionHandler applicationSessions;
 
@@ -2440,6 +2476,7 @@ public final class Shoostr {
       this.interceptPreflights = extensions.stream().anyMatch(Cors.class::isInstance);
       // Saturates, because the longest accepted timeout exceeds the nanosecond range.
       this.earlyReplyNanos = TimeUnit.NANOSECONDS.convert(options.getEarlyReplyTimeout());
+      this.allowSchemeMismatch = options.getAllowSchemeMismatch();
 
       this.sessionContinuation =
           new Abstract() {
@@ -2988,7 +3025,7 @@ public final class Shoostr {
       }
 
       final var trusted = proxy != null && proxy.apply(request);
-      if (!trusted) {
+      if (!trusted && !allowSchemeMismatch) {
         refuseUnsecuredTarget(rawRequest, request);
       }
 

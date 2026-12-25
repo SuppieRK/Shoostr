@@ -1,6 +1,7 @@
 package io.github.suppierk.shoostr;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -32,6 +33,7 @@ import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
+import java.util.stream.Stream;
 import org.eclipse.jetty.http.HttpHeader;
 import org.eclipse.jetty.http.HttpTester;
 import org.eclipse.jetty.http.UriCompliance;
@@ -39,7 +41,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 @Timeout(20)
@@ -414,6 +418,74 @@ class ProtocolConformanceTest {
         assertEquals(400, rejected.status());
         assertEquals(200, accepted.status());
         assertEquals("two words", accepted.body());
+      }
+    }
+  }
+
+  @ParameterizedTest
+  @MethodSource("malformedHttp2Requests")
+  void malformedHttp2RequestsAreRejectedWithOneDate(
+      List<Map.Entry<String, String>> pseudoFields, List<Map.Entry<String, String>> fields)
+      throws Exception {
+    var app = new Shoostr(options(false));
+
+    try (Closeable appCleanup = app::close) {
+      app.start();
+
+      try (var client = new RawHttp2Client(app.port())) {
+        var rejected = client.exchange(pseudoFields, fields);
+
+        assertEquals(400, rejected.status());
+        assertEquals(1, rejected.fields().getValuesList(HttpHeader.DATE).size());
+      }
+    }
+  }
+
+  private static Stream<Arguments> malformedHttp2Requests() {
+    return Stream.of(
+        Arguments.of(RawHttp2Client.get("/value"), List.of(Map.entry("X-Uppercase", "value"))),
+        Arguments.of(RawHttp2Client.get("/value"), List.of(Map.entry("connection", "close"))),
+        Arguments.of(RawHttp2Client.get("/%zz"), List.of()),
+        Arguments.of(RawHttp2Client.get("/value").subList(0, 3), List.of()),
+        Arguments.of(RawHttp2Client.get("/two words"), List.of()));
+  }
+
+  @Test
+  void malformedHttp2RequestsAreRejectedWithoutDateWhenTheApplicationDisablesIt() throws Exception {
+    var app = new Shoostr(options(false));
+
+    try (Closeable appCleanup = app::close) {
+      app.modifyHttpConfiguration(configuration -> configuration.setSendDateHeader(false));
+      app.start();
+
+      try (var client = new RawHttp2Client(app.port())) {
+        var rejected = client.exchange(RawHttp2Client.get("/%zz"), List.of());
+
+        assertEquals(400, rejected.status());
+        assertFalse(rejected.fields().contains(HttpHeader.DATE));
+      }
+    }
+  }
+
+  @Test
+  void nativeErrorHandlerReplacesTheDefaultForMalformedHttp2Requests() throws Exception {
+    var app = new Shoostr(options(false));
+
+    try (Closeable appCleanup = app::close) {
+      app.modifyServer(server ->
+          server.setErrorHandler((request, response, callback) -> {
+            response.getHeaders().put("X-Handler", "native");
+            callback.succeeded();
+
+            return true;
+          }));
+      app.start();
+
+      try (var client = new RawHttp2Client(app.port())) {
+        var rejected = client.exchange(RawHttp2Client.get("/%zz"), List.of());
+
+        assertEquals(400, rejected.status());
+        assertEquals("native", rejected.fields().get("X-Handler"));
       }
     }
   }

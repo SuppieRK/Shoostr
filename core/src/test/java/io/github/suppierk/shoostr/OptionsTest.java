@@ -70,6 +70,8 @@ class OptionsTest {
             (Consumer<Options>) o -> o.setEarlyReplyTimeout(null),
             Duration.ofSeconds(30)),
         Arguments.of("http2", (Consumer<Options>) o -> o.setHttp2(null), false),
+        Arguments.of(
+            "allowSchemeMismatch", (Consumer<Options>) o -> o.setAllowSchemeMismatch(null), false),
         Arguments.of("compression", (Consumer<Options>) o -> o.setCompression(null), false),
         Arguments.of("maxParameters", (Consumer<Options>) o -> o.setMaxParameters(null), 1000),
         Arguments.of("multipart", (Consumer<Options>) o -> o.setMultipart(null), null),
@@ -125,6 +127,7 @@ class OptionsTest {
     assertEquals(Duration.ofSeconds(5), options.getShutdownTimeout());
     assertEquals(Duration.ofSeconds(30), options.getEarlyReplyTimeout());
     assertFalse(options.getHttp2());
+    assertFalse(options.getAllowSchemeMismatch());
     assertFalse(options.getCompression());
     assertEquals(1000, options.getMaxParameters());
     assertDefaultMultipart(options.getMultipart());
@@ -159,6 +162,7 @@ class OptionsTest {
     assertEquals(Duration.ofSeconds(5), options.getShutdownTimeout());
     assertEquals(Duration.ofSeconds(30), options.getEarlyReplyTimeout());
     assertFalse(options.getHttp2());
+    assertFalse(options.getAllowSchemeMismatch());
     assertFalse(options.getCompression());
     assertFalse(options.getVirtualThreads());
   }
@@ -276,6 +280,7 @@ class OptionsTest {
     options.setShutdownTimeout(Duration.ofSeconds(2));
     options.setEarlyReplyTimeout(Duration.ofSeconds(3));
     options.setHttp2(true);
+    options.setAllowSchemeMismatch(true);
     options.setCompression(true);
     options.setMaxParameters(4);
     var multipart = new MultipartOptions();

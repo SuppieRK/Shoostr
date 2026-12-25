@@ -30,8 +30,12 @@ untrusted peer.
   See [RFC 7239's guidance on header integrity](https://www.rfc-editor.org/rfc/rfc7239.html#section-8.1).
 - Malformed input in the selected family from a trusted peer receives `400`.
 
-Some proxies terminate TLS and then send `https` request URLs over plain HTTP. An HTTP/2 proxy can do this through the
-`:scheme` field. Shoostr returns `421` for these requests unless `trustedProxies(...)` accepts the physical peer.
+Some proxies terminate TLS and then send `https` or `wss` request URLs over plain HTTP. An HTTP/2 proxy can do this
+through the `:scheme` field. Shoostr returns `421` for these requests unless `trustedProxies(...)` accepts the physical peer.
+
+If you need neither the client address nor `isEffectivelySecure()`, you can enable
+[`allowSchemeMismatch`](../../application/server-options/) instead. It accepts these requests from every peer and
+trusts no forwarding headers, so use it only when clients can reach the listener solely through your proxy.
 
 `isEffectivelySecure()` reports whether the trusted forwarded protocol is HTTPS, or whether the direct connection uses
 TLS when no protocol was forwarded. An `https` URL alone does not make it return `true` over plain HTTP. Configure the

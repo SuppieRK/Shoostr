@@ -36,6 +36,7 @@ Finish updating the options before another thread uses them to construct an appl
 | `shutdownTimeout`       | 5 seconds                                         | `setShutdownTimeout`       |
 | `earlyReplyTimeout`     | 30 seconds                                        | `setEarlyReplyTimeout`     |
 | `http2`                 | `false`                                           | `setHttp2`                 |
+| `allowSchemeMismatch`   | `false`                                           | `setAllowSchemeMismatch`   |
 | `compression`           | `false`                                           | `setCompression`           |
 | `maxParameters`         | 1,000 decoded pairs per query or URL-encoded form | `setMaxParameters`         |
 | `multipart`             | `new MultipartOptions()`                          | `setMultipart`             |
@@ -66,6 +67,18 @@ Use the boolean settings to select execution and transport behavior.
 - **HTTP/2**. Call `options.setHttp2(true)` to enable HTTP/2 with HTTP/1.1 fallback. The listener uses ALPN with TLS
   and h2c on plaintext connections. Shoostr returns `400` for HTTP/2 requests that carry HTTP/1.1 connection fields
   or an invalid path.
+- **Scheme mismatch**. Shoostr returns `421` for a request that names an `https` or `wss` URL over a plain connection.
+  Some proxies terminate TLS and then send such requests. If your application needs the client address, or needs
+  `isEffectivelySecure()` to report the client's HTTPS connection, accept the proxy's address with
+  [`trustedProxies(...)`](../../security/proxies/) and have the proxy send forwarding headers. The
+  [pac4j adapter](../../security/pac4j/) needs this too. Otherwise, call `options.setAllowSchemeMismatch(true)` to
+  accept these requests from every peer.
+  - Enable this only when clients can reach the listener solely through your proxy. Anyone who connects directly can
+    choose the scheme in `scheme()`, `url()` and `effectiveUrl()`. CORS and CSRF compare origins with that scheme.
+  - The setting trusts no forwarding headers. Without `trustedProxies(...)`, `isSecure()` and `isEffectivelySecure()`
+    return `false` for these requests, even when the client used HTTPS. Do not use the URL scheme as proof of HTTPS.
+  - Mark session cookies `Secure` with [`setSecureCookies(true)`](../../security/sessions/) instead of relying on the
+    scheme.
 - **Compression**. Call `options.setCompression(true)` to enable gzip for eligible responses. Use
   `response.disableCompression()` to opt out for one response. A `HEAD` response for a file has the same
   `Content-Encoding` and `ETag` as the matching `GET`. Incoming request bodies receive no automatic decompression.
