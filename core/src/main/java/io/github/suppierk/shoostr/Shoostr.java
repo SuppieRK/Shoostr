@@ -1001,8 +1001,9 @@ public final class Shoostr {
    * Enables RFC7239 forwarding from explicitly trusted IP peers. Configure before startup. The
    * shared predicate must be thread-safe and nonblocking; it must identify actual proxy addresses.
    * Proxies must remove untrusted input or append truthful forwarding entries. A trusted peer may
-   * also send {@code https} targets over a plain connection. Shoostr refuses such targets from any
-   * other peer with {@code 421}, including when no proxy trust is configured.
+   * also send {@code https} or {@code wss} targets over a plain connection. Shoostr refuses such
+   * targets from any other peer with {@code 421}, including when no proxy trust is configured,
+   * unless {@link Options#setAllowSchemeMismatch(Boolean)} accepts them.
    *
    * @param trusted predicate evaluated against the physical peer and preceding proxy addresses
    * @return this application
@@ -1017,8 +1018,9 @@ public final class Shoostr {
    * Enables one explicit forwarding header family from trusted IP peers. Configure before startup.
    * The shared predicate must be thread-safe and nonblocking; it must identify actual proxy
    * addresses. The selected family exclusively controls effective metadata. A trusted peer may also
-   * send {@code https} targets over a plain connection. Shoostr refuses such targets from any other
-   * peer with {@code 421}, including when no proxy trust is configured.
+   * send {@code https} or {@code wss} targets over a plain connection. Shoostr refuses such targets
+   * from any other peer with {@code 421}, including when no proxy trust is configured, unless
+   * {@link Options#setAllowSchemeMismatch(Boolean)} accepts them.
    *
    * @param trusted predicate evaluated against the physical peer and preceding proxy addresses
    * @param headers accepted forwarding header family
@@ -2414,6 +2416,7 @@ public final class Shoostr {
     private final @Nullable WebSocketRuntime websocketRuntime;
     private final boolean interceptPreflights;
     private final long earlyReplyNanos;
+    private final boolean allowSchemeMismatch;
     private final org.eclipse.jetty.server.Handler sessionContinuation;
     private final @Nullable SessionHandler applicationSessions;
 
@@ -2440,6 +2443,7 @@ public final class Shoostr {
       this.interceptPreflights = extensions.stream().anyMatch(Cors.class::isInstance);
       // Saturates, because the longest accepted timeout exceeds the nanosecond range.
       this.earlyReplyNanos = TimeUnit.NANOSECONDS.convert(options.getEarlyReplyTimeout());
+      this.allowSchemeMismatch = options.getAllowSchemeMismatch();
 
       this.sessionContinuation =
           new Abstract() {
@@ -2988,7 +2992,7 @@ public final class Shoostr {
       }
 
       final var trusted = proxy != null && proxy.apply(request);
-      if (!trusted) {
+      if (!trusted && !allowSchemeMismatch) {
         refuseUnsecuredTarget(rawRequest, request);
       }
 

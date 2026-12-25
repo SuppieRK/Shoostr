@@ -183,8 +183,122 @@ class SecuredTargetTest {
     }
   }
 
-  private Shoostr application() {
+  @ParameterizedTest
+  @CsvSource({
+    "https, https://shop.example/target",
+    "wss, wss://shop.example/target",
+    "http, http://shop.example/target"
+  })
+  void servesMismatchedSchemesOnHttp1WhenAllowedWithoutTrustingThem(String scheme, String target)
+      throws Exception {
+    var app = application(mismatchAllowed());
+
+    try (Closeable appCleanup = app::close) {
+      app.start();
+
+      var claims = "Forwarded: for=203.0.113.7;proto=https\r\nX-Forwarded-Proto: https\r\n";
+      var response = exchange(app, "GET", target, claims);
+
+      assertEquals(200, response.getStatus());
+      assertEquals(scheme + " " + target + " false false false", response.getContent());
+    }
+  }
+
+  @Test
+  void servesMismatchedSchemesOnHttp2WhenAllowedWithoutTrustingThem() throws Exception {
+    var app = application(mismatchAllowed());
+
+    try (Closeable appCleanup = app::close;
+        var client = new RawHttp2Client(started(app).port())) {
+      var claims = List.of(Map.entry("forwarded", "for=203.0.113.7;proto=https"));
+      var reply = client.exchange(request("https", "/target"), claims);
+
+      assertEquals(200, reply.status());
+      assertEquals("https https://shop.example/target false false false", reply.body());
+    }
+  }
+
+  @ParameterizedTest
+  @CsvSource({"true, false true true", "false, false false false"})
+  void appliesForwardingOnlyFromTrustedProxiesWhenMismatchedSchemesAreAllowed(
+      boolean trusted, String security) throws Exception {
+    var app = application(mismatchAllowed()).trustedProxies(address -> trusted);
+
+    try (Closeable appCleanup = app::close) {
+      app.start();
+
+      var claims = "Forwarded: for=203.0.113.7;proto=https\r\n";
+      var response = exchange(app, "GET", "https://shop.example/target", claims);
+
+      assertEquals(200, response.getStatus());
+      assertEquals("https https://shop.example/target " + security, response.getContent());
+    }
+  }
+
+  @ParameterizedTest
+  @CsvSource({"https://shop.example/target, 200", "http://shop.example/target, 403"})
+  void comparesOriginsWithTheNamedSchemeWhenMismatchedSchemesAreAllowed(String target, int status)
+      throws Exception {
+    var app = application(mismatchAllowed());
+
+    try (Closeable appCleanup = app::close) {
+      app.start();
+
+      var origin = "Origin: https://shop.example\r\n";
+
+      assertEquals(status, exchange(app, "GET", target, origin).getStatus());
+    }
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"https://shop.example/socket", "wss://shop.example/socket"})
+  void opensWebSocketsWithMismatchedSchemesOnHttp1WhenAllowed(String target) throws Exception {
+    var app = application(mismatchAllowed());
+
+    try (Closeable appCleanup = app::close) {
+      app.start();
+
+      assertEquals(101, exchange(app, "GET", target, upgradeFields()).getStatus());
+    }
+  }
+
+  @Test
+  void opensWebSocketsWithMismatchedSchemesOnHttp2WhenAllowed() throws Exception {
+    var app = application(mismatchAllowed());
+
+    try (Closeable appCleanup = app::close;
+        var client = new RawHttp2Client(started(app).port())) {
+      var fields = List.of(Map.entry("sec-websocket-version", "13"));
+
+      assertEquals(200, client.open(connect("https"), fields).status());
+    }
+  }
+
+  @Test
+  void answersPreflightsWithMismatchedSchemesWhenAllowed() throws Exception {
+    var app = application(mismatchAllowed());
+
+    try (Closeable appCleanup = app::close) {
+      app.start();
+
+      assertEquals(
+          204,
+          exchange(app, "OPTIONS", "https://shop.example/value", preflightFields()).getStatus());
+    }
+  }
+
+  private static Options mismatchAllowed() {
     var options = new Options();
+    options.setAllowSchemeMismatch(true);
+
+    return options;
+  }
+
+  private Shoostr application() {
+    return application(new Options());
+  }
+
+  private Shoostr application(Options options) {
     options.setPort(0);
     options.setHttp2(true);
     var cors = new Cors(CorsPolicy.builder().origins(Set.of("https://client.example")).build());
@@ -194,7 +308,18 @@ class SecuredTargetTest {
         .routes(routes ->
             routes
                 .get("/value", (request, response) -> handled.incrementAndGet())
+                .get("/target", (request, response) -> response.text(describe(request)))
                 .websocket("/socket", events -> {}));
+  }
+
+  private static String describe(Request request) {
+    return String.join(
+        " ",
+        request.scheme().orElseThrow(),
+        request.url(),
+        String.valueOf(request.isSecure()),
+        String.valueOf(request.isEffectivelySecure()),
+        String.valueOf(request.isForwarded()));
   }
 
   private static Shoostr started(Shoostr app) throws Exception {
