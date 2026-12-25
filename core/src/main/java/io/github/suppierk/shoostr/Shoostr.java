@@ -54,6 +54,7 @@ import org.eclipse.jetty.server.Server;
 import org.eclipse.jetty.server.ServerConnector;
 import org.eclipse.jetty.server.SslConnectionFactory;
 import org.eclipse.jetty.server.handler.ContextHandler;
+import org.eclipse.jetty.server.handler.ErrorHandler;
 import org.eclipse.jetty.server.handler.GracefulHandler;
 import org.eclipse.jetty.session.SessionHandler;
 import org.eclipse.jetty.session.SessionIdManager;
@@ -1374,6 +1375,7 @@ public final class Shoostr {
 
     server = new Server(pool);
     server.setStopTimeout(options.getShutdownTimeout().toMillis());
+    server.setErrorHandler(datedErrorHandler());
 
     final var proxy = trustedProxy;
     final var websocketRoutes = websocketRouter;
@@ -1432,6 +1434,37 @@ public final class Shoostr {
     }
 
     server.start();
+  }
+
+  /**
+   * Creates Jetty's default error handler, adding a missing {@code Date} field unless native HTTP
+   * configuration disables it.
+   *
+   * <p>Works around a gap in Jetty 12.1.16: a malformed HTTP/2 request fails before Jetty adds its
+   * default response fields, so the {@code 400} lacks the {@code Date} that RFC 9110 section 6.6.1
+   * requires. Remove this once Jetty adds the field itself.
+   *
+   * @return error handler that native server configuration can replace
+   */
+  private static ErrorHandler datedErrorHandler() {
+    return new ErrorHandler() {
+      /** {@inheritDoc} */
+      @Override
+      public boolean handle(
+          org.eclipse.jetty.server.Request request,
+          org.eclipse.jetty.server.Response response,
+          Callback callback)
+          throws Exception {
+        final var connection = request.getConnectionMetaData();
+        final var headers = response.getHeaders();
+        if (connection.getHttpConfiguration().getSendDateHeader()
+            && !headers.contains(HttpHeader.DATE)) {
+          headers.add(connection.getConnector().getServer().getDateField());
+        }
+
+        return super.handle(request, response, callback);
+      }
+    };
   }
 
   /**
