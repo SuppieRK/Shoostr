@@ -34,6 +34,7 @@ Finish updating the options before another thread uses them to construct an appl
 | `maxRequestHeaderBytes` | 8,192 bytes                                       | `setMaxRequestHeaderBytes` |
 | `idleTimeout`           | 30 seconds                                        | `setIdleTimeout`           |
 | `shutdownTimeout`       | 5 seconds                                         | `setShutdownTimeout`       |
+| `earlyReplyTimeout`     | 30 seconds                                        | `setEarlyReplyTimeout`     |
 | `http2`                 | `false`                                           | `setHttp2`                 |
 | `compression`           | `false`                                           | `setCompression`           |
 | `maxParameters`         | 1,000 decoded pairs per query or URL-encoded form | `setMaxParameters`         |
@@ -48,6 +49,10 @@ Set values within these limits.
 - **Timeouts**. Use positive whole milliseconds that fit in a Java `long`. `idleTimeout` measures connection inactivity.
   `shutdownTimeout` controls Jetty's server drain. Request deadlines belong to the application, and total shutdown time
   also includes resource cleanup. Jetty applies a separate timeout when stopping its platform worker pool.
+- **Early replies**. `earlyReplyTimeout` limits how long an HTTP/1 connection keeps discarding input when a reply, such
+  as `413`, finishes before the client has sent its whole body. It limits time, not bytes. The connection closes sooner
+  if the client finishes or pauses for about a second. A very short timeout can close the connection before the client
+  reads the reply.
 - **Byte limits**. Use positive values. `maxRequestBytes` must also be below `Integer.MAX_VALUE`.
 - **Parameter count**. Set `maxParameters` to a positive value. Each query or URL-encoded form has its own limit.
   Repeated names count as separate pairs. See [request parameters](../../request/parameters/).

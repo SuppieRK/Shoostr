@@ -58,6 +58,7 @@ class Http2ShutdownTest {
   @ValueSource(booleans = {false, true})
   void closesWithoutFailureWhenAnHttp2ConnectionIsLostDuringAnUpload(boolean secure)
       throws Exception {
+    var responseFlushed = new CountDownLatch(1);
     var connectionClosing = new CountDownLatch(1);
     var shutdownRequested = new CountDownLatch(1);
     var sessionClosedFirst = new CountDownLatch(1);
@@ -81,6 +82,7 @@ class Http2ShutdownTest {
               "/upload",
               (request, response) -> {
                 response.startStream("text/plain").flush();
+                responseFlushed.countDown();
 
                 try {
                   request.input().readAllBytes();
@@ -100,6 +102,8 @@ class Http2ShutdownTest {
       var session = connect(client, tls, connector.get().getLocalPort());
       assertEquals(200, startUpload(session, secure).getStatus());
 
+      // The delayed close can hold Jetty's HTTP/2 writer, which an unfinished flush would wait for.
+      await(responseFlushed);
       ((HTTP2Session) session).disconnect();
       await(connectionClosing);
 
@@ -137,9 +141,8 @@ class Http2ShutdownTest {
           .post(
               "/upload",
               (request, response) -> {
-                response.startStream("text/plain").flush();
-
                 try {
+                  response.startStream("text/plain").flush();
                   request.input().readAllBytes();
                 } finally {
                   uploadLost.countDown();

@@ -8,6 +8,7 @@ import io.github.suppierk.shoostr.http.HttpStatusCodes;
 import io.github.suppierk.shoostr.http.exceptions.ContentTooLargeException;
 import io.github.suppierk.shoostr.http.exceptions.ForbiddenException;
 import io.github.suppierk.shoostr.http.exceptions.HttpException;
+import io.github.suppierk.shoostr.http.exceptions.MisdirectedRequestException;
 import java.io.EOFException;
 import java.io.IOException;
 import java.lang.invoke.MethodHandles;
@@ -26,6 +27,7 @@ import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -35,6 +37,7 @@ import org.eclipse.jetty.compression.server.CompressionConfig;
 import org.eclipse.jetty.compression.server.CompressionHandler;
 import org.eclipse.jetty.http.HttpCookie;
 import org.eclipse.jetty.http.HttpHeader;
+import org.eclipse.jetty.http.HttpScheme;
 import org.eclipse.jetty.http.HttpURI;
 import org.eclipse.jetty.http.HttpVersion;
 import org.eclipse.jetty.http.QuotedQualityCSV;
@@ -997,7 +1000,9 @@ public final class Shoostr {
   /**
    * Enables RFC7239 forwarding from explicitly trusted IP peers. Configure before startup. The
    * shared predicate must be thread-safe and nonblocking; it must identify actual proxy addresses.
-   * Proxies must remove untrusted input or append truthful forwarding entries.
+   * Proxies must remove untrusted input or append truthful forwarding entries. A trusted peer may
+   * also send {@code https} targets over a plain connection. Shoostr refuses such targets from any
+   * other peer with {@code 421}, including when no proxy trust is configured.
    *
    * @param trusted predicate evaluated against the physical peer and preceding proxy addresses
    * @return this application
@@ -1011,7 +1016,9 @@ public final class Shoostr {
   /**
    * Enables one explicit forwarding header family from trusted IP peers. Configure before startup.
    * The shared predicate must be thread-safe and nonblocking; it must identify actual proxy
-   * addresses. The selected family exclusively controls effective metadata.
+   * addresses. The selected family exclusively controls effective metadata. A trusted peer may also
+   * send {@code https} targets over a plain connection. Shoostr refuses such targets from any other
+   * peer with {@code 421}, including when no proxy trust is configured.
    *
    * @param trusted predicate evaluated against the physical peer and preceding proxy addresses
    * @param headers accepted forwarding header family
@@ -2406,6 +2413,7 @@ public final class Shoostr {
     private final @Nullable CompressionHandler compressionHandler;
     private final @Nullable WebSocketRuntime websocketRuntime;
     private final boolean interceptPreflights;
+    private final long earlyReplyNanos;
     private final org.eclipse.jetty.server.Handler sessionContinuation;
     private final @Nullable SessionHandler applicationSessions;
 
@@ -2430,6 +2438,8 @@ public final class Shoostr {
       this.compressionHandler = compressionHandler;
       this.websocketRuntime = websocketRuntime;
       this.interceptPreflights = extensions.stream().anyMatch(Cors.class::isInstance);
+      // Saturates, because the longest accepted timeout exceeds the nanosecond range.
+      this.earlyReplyNanos = TimeUnit.NANOSECONDS.convert(options.getEarlyReplyTimeout());
 
       this.sessionContinuation =
           new Abstract() {
@@ -2476,7 +2486,7 @@ public final class Shoostr {
         org.eclipse.jetty.server.Response rawResponse,
         Callback callback) {
       // Must precede session handling, whose release would otherwise wait for a lingering client.
-      LingeringClose.register(rawRequest);
+      LingeringClose.register(rawRequest, earlyReplyNanos);
       closeAfterHttp10TransferEncoding(rawRequest);
 
       if (websocketRoutes != null) {
@@ -2924,7 +2934,7 @@ public final class Shoostr {
         @Nullable Completion observation,
         Selection selection)
         throws Exception {
-      if (prepareRequest(request, response, observation, selection)) {
+      if (prepareRequest(rawRequest, request, response, observation, selection)) {
         response.preflight();
         response.complete();
 
@@ -2955,8 +2965,9 @@ public final class Shoostr {
     }
 
     /**
-     * Applies observation, proxy and CORS admission before header hooks.
+     * Applies observation, proxy, target and CORS admission before header hooks.
      *
+     * @param rawRequest transport-owned input
      * @param request live request
      * @param response live response
      * @param observation optional terminal observation
@@ -2966,14 +2977,19 @@ public final class Shoostr {
      */
     @SuppressWarnings("java:S112") // Header hooks retain their checked exception contracts.
     private boolean prepareRequest(
-        Request request, Response response, @Nullable Completion observation, Selection selection)
+        org.eclipse.jetty.server.Request rawRequest,
+        Request request,
+        Response response,
+        @Nullable Completion observation,
+        Selection selection)
         throws Exception {
       if (observation != null) {
         observation.begin(request, dispatch.instrumentation(), 0);
       }
 
-      if (proxy != null) {
-        proxy.apply(request);
+      final var trusted = proxy != null && proxy.apply(request);
+      if (!trusted) {
+        refuseUnsecuredTarget(rawRequest, request);
       }
 
       final var endpoint = selection.endpoint();
@@ -3012,6 +3028,24 @@ public final class Shoostr {
       }
 
       return preflight;
+    }
+
+    /**
+     * Refuses a target that needs a secured connection but arrived over a plain one from an
+     * untrusted peer (RFC 9110, section 7.4). Reads the scheme as received, because native
+     * customizers can rewrite it from forwarding headers of any peer. Jetty's {@code
+     * Request.isSecure()} is not used, because it derives from that scheme.
+     *
+     * @param rawRequest transport-owned input
+     * @param request live request
+     * @throws MisdirectedRequestException if the connection does not meet the target's requirements
+     */
+    private static void refuseUnsecuredTarget(
+        org.eclipse.jetty.server.Request rawRequest, Request request) {
+      final var target = org.eclipse.jetty.server.Request.unWrap(rawRequest).getHttpURI();
+      if (HttpScheme.isSecure(target.getScheme()) && !request.isSecure()) {
+        throw new MisdirectedRequestException();
+      }
     }
 
     /**

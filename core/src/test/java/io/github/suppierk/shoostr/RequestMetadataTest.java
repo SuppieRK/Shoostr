@@ -667,7 +667,9 @@ class RequestMetadataTest {
 
   @Test
   void doesNotInferTransportSecurityFromAnAbsoluteTarget() throws Exception {
-    app.routes()
+    // Only a trusted proxy may name an https target over a plain connection.
+    app.trustedProxies(InetAddress::isLoopbackAddress)
+        .routes()
         .get(
             "/absolute",
             (request, response) -> {

@@ -1,6 +1,7 @@
 package io.github.suppierk.shoostr;
 
 import static org.awaitility.Awaitility.await;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -120,6 +121,46 @@ class EarlyReplyTest {
   }
 
   @Test
+  void keepsTheConnectionOpenWhileTheClientSendsWithinTheLimit() throws Exception {
+    try (var server = TestServer.start(earlyReplyApplication());
+        var socket = connect(server)) {
+      sendHeaders(socket, "/ignored", "text/plain", FIXED_LENGTH);
+      replied.get(3, TimeUnit.SECONDS);
+
+      // Outlasts the first progress check, which runs after a second.
+      assertDoesNotThrow(() -> keepSending(socket, Duration.ofMillis(1500)));
+    }
+  }
+
+  @Test
+  void disconnectsClientThatKeepsSendingPastTheConfiguredLimit() throws Exception {
+    var options = new Options();
+    options.setEarlyReplyTimeout(Duration.ofMillis(100));
+
+    try (var server = TestServer.start(earlyReplyApplication(options));
+        var socket = connect(server)) {
+      sendHeaders(socket, "/ignored", "text/plain", FIXED_LENGTH);
+      replied.get(3, TimeUnit.SECONDS);
+
+      assertThrows(IOException.class, () -> keepSending(socket, Duration.ofMillis(900)));
+    }
+  }
+
+  @Test
+  void deliversTheReplyUnderTheLongestConfigurableLimit() throws Exception {
+    var options = new Options();
+    options.setEarlyReplyTimeout(Duration.ofMillis(Long.MAX_VALUE));
+
+    try (var server = TestServer.start(earlyReplyApplication(options));
+        var socket = connect(server)) {
+      sendHeaders(socket, "/ignored", "text/plain", FIXED_LENGTH);
+      sendBodyAfterTheReply(socket, new byte[BODY_BYTES]);
+
+      assertEquals("early", replyBeforeTheEnd(socket).getContent());
+    }
+  }
+
+  @Test
   void shutsDownPromptlyWhileRejectedClientKeepsSending() throws Exception {
     try (var server = TestServer.start(earlyReplyApplication());
         var socket = connect(server);
@@ -176,11 +217,14 @@ class EarlyReplyTest {
   }
 
   private Shoostr earlyReplyApplication() {
+    return earlyReplyApplication(new Options());
+  }
+
+  private Shoostr earlyReplyApplication(Options options) {
     var multipart = new MultipartOptions();
     multipart.setMaxFileBytes(100L);
     multipart.setMaxBytes(1000L);
 
-    var options = new Options();
     options.setMaxRequestBytes(300_000);
     options.setMultipart(multipart);
 

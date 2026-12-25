@@ -22,12 +22,11 @@ import org.jspecify.annotations.Nullable;
  * Delivers an HTTP/1 reply sent before the whole request body arrived. Closing a socket while the
  * client still sends resets the connection, which can discard the reply before the client reads it.
  * This keeps the input open after the reply, discards late bytes, and closes the connection once
- * the client finishes, pauses, exceeds the time limit, or the server shuts down (RFC 9112, section
- * 9.6).
+ * the client finishes, pauses, exceeds the configured time limit, or the server shuts down (RFC
+ * 9112, section 9.6).
  */
 final class LingeringClose extends HttpStream.Wrapper {
-  private static final long PAUSE_SECONDS = 1;
-  private static final long LIMIT_NANOS = TimeUnit.SECONDS.toNanos(30);
+  private static final long PAUSE_NANOS = TimeUnit.SECONDS.toNanos(1);
   private static final int BUFFER_BYTES = 32_768;
 
   private final EndPoint endPoint;
@@ -35,6 +34,7 @@ final class LingeringClose extends HttpStream.Wrapper {
   private final ByteBufferPool buffers;
   private final Scheduler scheduler;
   private final Callback readable;
+  private final long limitNanos;
   private final AtomicReference<@Nullable Throwable> postponedFailure;
   private volatile boolean replied;
   private volatile boolean received;
@@ -45,8 +45,9 @@ final class LingeringClose extends HttpStream.Wrapper {
    *
    * @param stream wrapped transport stream
    * @param request native exchange
+   * @param limitNanos longest time to discard late input
    */
-  private LingeringClose(HttpStream stream, Request request) {
+  private LingeringClose(HttpStream stream, Request request, long limitNanos) {
     super(stream);
     this.endPoint = request.getConnectionMetaData().getConnection().getEndPoint();
     this.connector = request.getConnectionMetaData().getConnector();
@@ -54,6 +55,7 @@ final class LingeringClose extends HttpStream.Wrapper {
     this.scheduler = request.getComponents().getScheduler();
     this.readable =
         Callback.from(Invocable.InvocationType.NON_BLOCKING, this::discard, ignored -> finish());
+    this.limitNanos = limitNanos;
     this.postponedFailure = new AtomicReference<>();
     this.replied = false;
     this.received = false;
@@ -65,15 +67,17 @@ final class LingeringClose extends HttpStream.Wrapper {
    * Wraps the transport's own request because GracefulHandler counts wrappers added to its request.
    *
    * @param request native exchange before other handlers add stream wrappers
+   * @param limitNanos longest time to discard late input after a complete reply
    */
-  static void register(Request request) {
+  static void register(Request request, long limitNanos) {
     final var version = request.getConnectionMetaData().getHttpVersion();
     final var headers = request.getHeaders();
     final var body =
         headers.getLongField(HttpHeader.CONTENT_LENGTH) > 0
             || headers.contains(HttpHeader.TRANSFER_ENCODING);
     if (body && (version == HttpVersion.HTTP_1_1 || version == HttpVersion.HTTP_1_0)) {
-      Request.unWrap(request).addHttpStreamWrapper(stream -> new LingeringClose(stream, request));
+      Request.unWrap(request)
+          .addHttpStreamWrapper(stream -> new LingeringClose(stream, request, limitNanos));
     }
   }
 
@@ -114,7 +118,7 @@ final class LingeringClose extends HttpStream.Wrapper {
 
     postponedFailure.set(failure);
     started = System.nanoTime();
-    scheduler.schedule(this::checkProgress, PAUSE_SECONDS, TimeUnit.SECONDS);
+    scheduleCheck(limitNanos);
 
     discard();
   }
@@ -128,14 +132,23 @@ final class LingeringClose extends HttpStream.Wrapper {
       return;
     }
 
-    final var overdue = System.nanoTime() - started > LIMIT_NANOS;
-    if (!received || overdue || connector.isShutdown()) {
+    final var remaining = limitNanos - (System.nanoTime() - started);
+    if (!received || remaining <= 0 || connector.isShutdown()) {
       finish();
       return;
     }
 
     received = false;
-    scheduler.schedule(this::checkProgress, PAUSE_SECONDS, TimeUnit.SECONDS);
+    scheduleCheck(remaining);
+  }
+
+  /**
+   * Schedules the next check after a possible pause, or at the time limit if that comes first.
+   *
+   * @param remaining nanoseconds left before the time limit
+   */
+  private void scheduleCheck(long remaining) {
+    scheduler.schedule(this::checkProgress, Math.min(PAUSE_NANOS, remaining), TimeUnit.NANOSECONDS);
   }
 
   /**

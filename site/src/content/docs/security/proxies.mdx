@@ -30,6 +30,16 @@ untrusted peer.
   See [RFC 7239's guidance on header integrity](https://www.rfc-editor.org/rfc/rfc7239.html#section-8.1).
 - Malformed input in the selected family from a trusted peer receives `400`.
 
+Some proxies terminate TLS and then send `https` request URLs over plain HTTP. An HTTP/2 proxy can do this through the
+`:scheme` field. Shoostr returns `421` for these requests unless `trustedProxies(...)` accepts the physical peer.
+
+`isEffectivelySecure()` reports whether the trusted forwarded protocol is HTTPS, or whether the direct connection uses
+TLS when no protocol was forwarded. An `https` URL alone does not make it return `true` over plain HTTP. Configure the
+proxy to send the original protocol in the selected header family too.
+
+Adding Jetty's `ForwardedRequestCustomizer` through [`modifyHttpConfiguration(...)`](../../application/native-configuration/)
+does not replace `trustedProxies(...)`, because the customizer accepts forwarding headers from every peer.
+
 The legacy family uses `X-Forwarded-For` for client addresses and `X-Forwarded-Host`, `X-Forwarded-Proto` and
 `X-Forwarded-Port` for the origin. Many proxies append to `X-Forwarded-For` but send one value in each origin field.
 

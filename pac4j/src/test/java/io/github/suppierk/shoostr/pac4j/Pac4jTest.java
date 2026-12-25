@@ -822,7 +822,9 @@ class Pac4jTest {
                 provider,
                 "Basic",
                 (context, ignoredSessionStore, ignoredList) -> context.isSecure());
-        app.routes()
+        // Without proxy trust, the server refuses this target before the authorizer runs.
+        app.trustedProxies(InetAddress::isLoopbackAddress)
+            .routes()
             .path(
                 "/",
                 routes ->
