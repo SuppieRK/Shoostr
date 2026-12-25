@@ -5,6 +5,8 @@ import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
+const retryDelaysInSeconds = [15, 30, 60];
+
 export async function main(command, execute = gradle, exists = published) {
   if (command === 'stage') {
     execute(['publicationProjects']);
@@ -61,11 +63,24 @@ export async function selectProjects(projects, exists = published) {
 
 async function published(project) {
   const { group, artifact, version } = project;
-  const response = await fetch(`https://repo.maven.apache.org/maven2/${group.replaceAll('.', '/')}/${artifact}/${version}/${artifact}-${version}.pom`, {
-    method: 'HEAD', redirect: 'error', signal: AbortSignal.timeout(30_000),
-  });
+  const url = `https://repo.maven.apache.org/maven2/${group.replaceAll('.', '/')}/${artifact}/${version}/${artifact}-${version}.pom`;
+
+  let response = await lookUp(url);
+  for (const seconds of retryDelaysInSeconds) {
+    // Central limits request rates by address, which hosted runners share with other projects.
+    if (response.status !== 429 && response.status < 500) break;
+
+    console.log(`Central answered HTTP ${response.status} for ${artifact}:${version}; trying again in ${seconds} seconds`);
+    await new Promise(resume => { setTimeout(resume, seconds * 1000); });
+    response = await lookUp(url);
+  }
+
   assert(response.ok || response.status === 404, `Central lookup failed: HTTP ${response.status}`);
   return response.ok;
+}
+
+function lookUp(url) {
+  return fetch(url, { method: 'HEAD', redirect: 'error', signal: AbortSignal.timeout(30_000) });
 }
 
 function gradle(args) {
