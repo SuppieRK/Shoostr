@@ -7,7 +7,7 @@ For every tracked repository change, including documentation and benchmark fixtu
 
 1. Create a separate branch from the current `main`.
 2. Commit and push the branch to the remote, then open a pull request targeting `main`.
-3. Fix failures on that branch and push again until CI passes for the pull request's latest commit. The Gradle build and test validation must succeed. Trusted runs also require a passing Sonar quality gate and zero open issues.
+3. Fix failures on that branch and push again until CI passes for the pull request's latest commit. Every [selected job](#ci-and-external-contributions) must pass. When Sonar runs, it requires a passing quality gate and zero open issues.
 4. Leave the pull request unmerged for review unless the user authorizes merging it.
 
 Check available Gradle dependency and plugin updates with
@@ -19,12 +19,27 @@ transitive buildscript dependencies when investigating build-tool findings.
 
 ## CI and external contributions
 
-The required `build` check requires Java validation, documentation and successful example
-selection. Pull requests run container checks for changed example folders; shared library,
-build or CI tooling changes select all examples. An empty selection explicitly skips
-containers. Failed selection or an unexpected skipped job fails the gate. Pushes to `main`
-and manual runs check every example. All example Java tests run in the ordinary build.
-External contributions do not need a replacement pull request on a maintainer branch.
+The `changes` job tests the CI scripts and checks the README for every change. It then selects
+the other jobs from the changed files:
+
+| Changed files | Jobs |
+| --- | --- |
+| Markdown outside `src` folders, such as this guide or a README | No other job |
+| Files in `site/` | Documentation |
+| An example | Java validation, Sonar, documentation and that example's containers |
+| Shared library, build or CI files | Every job |
+| Any other file | Java validation, Sonar and documentation |
+
+Each file counts only in the first row that it matches, and a change runs the jobs of all its files. The rules are in [`changes.mjs`](.github/ci/changes.mjs) and, for containers, in
+[`example-containers.test.mjs`](.github/ci/example-containers.test.mjs).
+The required `build` check fails if the selection fails, a selected job does not pass, or
+an unselected job does not skip. All example Java tests run in the ordinary build.
+
+A pull request into `main` compares its branch with `main`. A pull request into another branch
+runs every job. A push to `main` compares with the last
+`main` revision that passed CI, so a small change cannot hide an earlier failure. If there
+is no such revision, every job runs. Each push to `main` also builds the site.
+Manual runs select every job. External contributions do not need a replacement pull request on a maintainer branch.
 
 Never leave instance-field writes unqualified in constructors. Use `this.field`, or
 `EnclosingClass.this.field` when writing an enclosing instance's field. This includes
@@ -45,8 +60,8 @@ The ordinary local `build` command still assembles all projects.
 After the validation jobs, the `analysis` job runs Sonar on the coverage and test results
 they recorded. It compiles the sources again and runs no tests.
 
-Trusted pull requests and CI runs in `SuppieRK/Shoostr` must pass the Sonar quality gate
-and have zero open issues. A missing analysis token, scanner failure, failed quality gate,
+When Java validation is selected, trusted pull requests and CI runs in `SuppieRK/Shoostr` must
+pass the Sonar quality gate and have zero open issues. A missing analysis token, scanner failure, failed quality gate,
 API error or nonzero issue count fails the `analysis` job and the required `build` check.
 Fork and Dependabot pull requests run validation without Sonar; repository secrets remain
 restricted to trusted analysis.
@@ -122,8 +137,9 @@ whenever its published constraints change.
    inputs, dependency changes and shared build changes. Set selected artifact versions
    and change internal dependency versions only deliberately.
 2. Commit through the contribution workflow and merge the reviewed changes. Wait for
-   successful [main CI](#ci-and-external-contributions) on that exact revision, including
-   Sonar. The publication workflow requires that result and main-branch ancestry.
+   successful [main CI](#ci-and-external-contributions) on that exact revision. If that run
+   skipped Sonar, an earlier `main` revision that passed CI already covers the code. The publication
+   workflow requires a passing run for the revision and main-branch ancestry.
 3. Draft a GitHub Release with one tag for that verified revision. The tag identifies
    the source batch; it does not need to encode every artifact version. List selected
    coordinates, dependency changes and any breaking changes or migration instructions.
@@ -203,16 +219,15 @@ journey, both themes, mobile navigation, code-copy controls, production search a
 
 Consumer documentation is hosted at <https://suppierk.github.io/Shoostr/>. The
 [CI workflow](.github/workflows/ci.yml) builds and checks it in the `documentation` job
-on pull requests and main-branch runs, using `SITE_URL=https://suppierk.github.io` and
+on main-branch runs and selected pull requests, using `SITE_URL=https://suppierk.github.io` and
 `BASE_PATH=/Shoostr/`. Changes to example classes also update the rendered documentation,
-so the job runs for every change.
+so the job runs for code changes too.
 
-After a merge to `main`, publication waits for the complete CI gate: Java validation,
-example containers, documentation checks and the applicable Sonar quality gate with zero open
-issues. The deployment job publishes that run's `site/dist/` artifact. Deployments are
+After a merge to `main`, publication waits for the complete CI gate, which covers every
+[selected job](#ci-and-external-contributions). The deployment job publishes that run's `site/dist/` artifact. Deployments are
 serialized, and a run skips publication if `main` has advanced. Pull requests and non-main
-manual runs cannot publish. To retry publication, rerun CI for the current `main` revision or
-dispatch the CI workflow on `main`; its validation requirements remain the same.
+manual runs cannot publish. To retry publication, rerun CI for the current `main` revision.
+You can also dispatch the CI workflow on `main`, which runs every job.
 
 In [Pages settings](https://github.com/SuppieRK/Shoostr/settings/pages), select **GitHub Actions**
 as the publishing source. Keep the `github-pages` environment restricted to the `main` branch
@@ -441,18 +456,17 @@ bounded public HTTP/protocol checks. An empty or unknown selection fails. These 
 complement ordinary JUnit tests; they do not replace the observability backend tests,
 MCP Inspector checks or official MCP conformance suite.
 
-Pushes to `main` and manual CI runs build all registered examples through both distribution and
-Jib images. Pull requests select examples from changed files. Changes under an example
+Manual CI runs build all registered examples through both distribution and Jib images.
+Other runs select examples from [changed files](#ci-and-external-contributions). Changes under an example
 folder select that example; shared library, build and CI changes select the full matrix.
-Unrelated site, root documentation and benchmark changes skip containers. Nested example
+README, site and benchmark changes skip containers. Nested example
 folders can also select their parent example.
 
 Each selected example is checked through both image paths for image identity, nonroot/read-only
 configuration, public behavior and graceful exit. Resource launchers also check external-file
 configuration failures. The metrics and tracing backend suites run once per example; MCP
 Inspector runs with both images. App logs and backend test diagnostics are retained.
-The required `build` check waits for the selected matrix, Java validation, documentation
-and applicable Sonar checks.
+The required `build` check waits for the selected matrix and every other selected job.
 
 References: [Jib image tarballs](https://github.com/GoogleContainerTools/jib/tree/master/jib-gradle-plugin#build-an-image-tarball),
 [Docker multi-stage builds](https://docs.docker.com/build/building/multi-stage/),

@@ -15,9 +15,50 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      validation: ${{ steps.select.outputs.validation }}
+      documentation: ${{ steps.select.outputs.documentation }}
+      examples: ${{ steps.select.outputs.examples }}
+      matrix: ${{ steps.select.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+      # These run for every change: a broken selection must not skip its own tests.
+      - name: Test the CI scripts and check the README
+        run: node --test .github/ci/*.test.mjs
+      - name: Select the jobs that the changes can affect
+        id: select
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Without a revision that passed, a main push runs every job.
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            LAST_PASSED_REVISION=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --branch main \
+              --event push --status success --limit 1 --json headSha --jq '.[].headSha') || LAST_PASSED_REVISION=''
+            export LAST_PASSED_REVISION
+          fi
+
+          jobs=$(node .github/ci/changes.mjs)
+          matrix=$(node .github/ci/example-containers.test.mjs --matrix)
+          {
+            echo "$jobs"
+            echo "examples=$(jq -r '.include | length > 0' <<< "$matrix")"
+            echo "matrix=$matrix"
+          } | tee -a "$GITHUB_OUTPUT"
+
   # Separate runners keep the timing-sensitive suites from competing for the same processors.
   validation:
     name: validation (${{ matrix.part }})
+    if: needs.changes.outputs.validation == 'true'
+    needs: changes
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -125,7 +166,8 @@ jobs:
           if-no-files-found: warn
 
   analysis:
-    needs: validation
+    if: needs.changes.outputs.validation == 'true'
+    needs: [changes, validation]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -195,6 +237,8 @@ jobs:
           if-no-files-found: warn
 
   documentation:
+    if: needs.changes.outputs.documentation == 'true'
+    needs: changes
     runs-on: ubuntu-latest
     timeout-minutes: 15
     outputs:
@@ -241,30 +285,14 @@ jobs:
           name: ${{ steps.pages-artifact.outputs.name }}
           path: site/dist
 
-  example-inventory:
-    runs-on: ubuntu-latest
-    outputs:
-      matrix: ${{ steps.inventory.outputs.matrix }}
-      run: ${{ steps.inventory.outputs.run }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          fetch-depth: 0
-      - id: inventory
-        run: |
-          matrix=$(node .github/ci/example-containers.test.mjs --matrix)
-          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
-          echo "run=$(jq -r '.include | length > 0' <<< "$matrix")" >> "$GITHUB_OUTPUT"
-
   examples:
-    if: needs.example-inventory.outputs.run == 'true'
-    needs: example-inventory
+    if: needs.changes.outputs.examples == 'true'
+    needs: changes
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
-      matrix: ${{ fromJSON(needs.example-inventory.outputs.matrix) }}
+      matrix: ${{ fromJSON(needs.changes.outputs.matrix) }}
     env:
       EXAMPLE: ${{ matrix.project }}
       EXAMPLE_DIRECTORY: ${{ matrix.directory }}
@@ -382,31 +410,39 @@ jobs:
 
   build:
     if: ${{ always() }}
-    needs: [validation, analysis, example-inventory, examples, documentation]
+    needs: [changes, validation, analysis, examples, documentation]
     runs-on: ubuntu-latest
     steps:
-      - name: Require all validation jobs
+      - name: Require every selected job
         env:
+          CHANGES: ${{ needs.changes.result }}
+          RUN_VALIDATION: ${{ needs.changes.outputs.validation }}
+          RUN_DOCUMENTATION: ${{ needs.changes.outputs.documentation }}
+          RUN_EXAMPLES: ${{ needs.changes.outputs.examples }}
           VALIDATION: ${{ needs.validation.result }}
           ANALYSIS: ${{ needs.analysis.result }}
-          INVENTORY: ${{ needs.example-inventory.result }}
-          RUN_EXAMPLES: ${{ needs.example-inventory.outputs.run }}
-          EXAMPLES: ${{ needs.examples.result }}
           DOCUMENTATION: ${{ needs.documentation.result }}
+          EXAMPLES: ${{ needs.examples.result }}
         run: |
-          test "$VALIDATION" = success
-          test "$ANALYSIS" = success
-          test "$DOCUMENTATION" = success
-          test "$INVENTORY" = success
-          if [[ "$RUN_EXAMPLES" == true ]]; then
-            test "$EXAMPLES" = success
-          else
-            test "$RUN_EXAMPLES" = false
-            test "$EXAMPLES" = skipped
-          fi
+          require() {
+            local selected=$1 result=$2
+            case "$selected" in
+              true) test "$result" = success ;;
+              false) test "$result" = skipped ;;
+              *) return 1 ;;
+            esac
+          }
+
+          test "$CHANGES" = success
+          require "$RUN_VALIDATION" "$VALIDATION"
+          require "$RUN_VALIDATION" "$ANALYSIS"
+          require "$RUN_DOCUMENTATION" "$DOCUMENTATION"
+          require "$RUN_EXAMPLES" "$EXAMPLES"
 
   publish-documentation:
+    # Naming both results lets the site publish when the changes skipped an earlier job.
     if: >-
+      !cancelled() && needs.build.result == 'success' && needs.documentation.result == 'success' &&
       github.repository == 'SuppieRK/Shoostr' && github.ref == 'refs/heads/main' &&
       (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     needs: [build, documentation]
