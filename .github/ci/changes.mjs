@@ -5,6 +5,8 @@ import process from 'node:process';
 import { pathToFileURL } from 'node:url';
 
 const revision = /^[a-f0-9]{40}$/;
+// A fixed location keeps other programs on the search path from answering for Git.
+const gitProgram = process.platform === 'win32' ? 'C:/Program Files/Git/cmd/git.exe' : '/usr/bin/git';
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const jobs = selectJobs(changedFiles(process.env));
@@ -51,5 +53,5 @@ function difference(base, head, directory) {
 }
 
 function git(directory, ...command) {
-  return spawnSync('git', command, { cwd: directory, encoding: 'utf8' });
+  return spawnSync(gitProgram, command, { cwd: directory, encoding: 'utf8' });
 }
