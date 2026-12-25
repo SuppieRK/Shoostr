@@ -126,7 +126,8 @@ test('the agent index describes every guide and links to a complete page-sized e
     const homeMarkdown = await home.text();
     expect(homeMarkdown).toContain('# Your HTTP API, written in plain Java.');
     expect(homeMarkdown).toContain('## Before you start');
-    expect(homeMarkdown).toContain('routes.get("/hello", (req, res) -> res.text("Hi!"))');
+    expect(homeMarkdown).toContain('.get("/hello", (req, res) -> res.text("Hi!"))');
+    expect(homeMarkdown).toContain('.sse("/ticks", (req, res) -> {');
 
     const firstRequest = await request.get('llms/start/first-request.md');
     expect(firstRequest.ok()).toBe(true);
@@ -201,15 +202,44 @@ test('the landing page shows the App route registration example', async ({page})
         'import io.github.suppierk.shoostr.Shoostr;',
         '',
         'public class App {',
-        '  public static void main(String[] args) {',
+        '  public static void main(String[] args) throws Exception {',
         '    new Shoostr()',
-        '      .routes(routes ->',
-        '        routes.get("/hello", (req, res) -> res.text("Hi!"))',
-        '      )',
+        '      .routes(routes -> routes',
+        '        .get("/hello", (req, res) -> res.text("Hi!")))',
         '      .start();',
         '  }',
         '}',
     ]);
+});
+
+test('homepage excerpts emphasize their key lines unless the reader asks for more contrast', async ({page}) => {
+    const excerpt = page.locator('.landing-reasons .expressive-code').first();
+    const colorOf = line => excerpt.locator('.ec-line').nth(line).locator('span').first()
+        .evaluate(element => getComputedStyle(element).color);
+
+    await page.goto('./');
+    const supporting = await colorOf(0);
+    const key = await colorOf(2);
+
+    await page.emulateMedia({contrast: 'more'});
+    await page.reload();
+    expect(await colorOf(0)).not.toBe(supporting);
+    expect(await colorOf(2)).toBe(key);
+});
+
+test('project links in the header and the mobile menu open a new tab', async ({page}) => {
+    await page.goto('start/first-request/');
+
+    for (const area of ['header.header', '.mobile-preferences']) {
+        for (const [name, destination] of [
+            ['GitHub', 'https://github.com/SuppieRK/Shoostr'],
+            ['Maven Central', 'https://central.sonatype.com/artifact/io.github.suppierk/shoostr-core'],
+        ]) {
+            const link = page.locator(area).locator('a').filter({hasText: `${name} (opens in a new tab)`});
+            await expect(link).toHaveAttribute('href', destination);
+            await expect(link).toHaveAttribute('target', '_blank');
+        }
+    }
 });
 
 test('the homepage and guides publish search, ownership and social metadata', async ({page, request}) => {

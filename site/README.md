@@ -25,6 +25,7 @@ search, because development mode does not build the Pagefind search index.
 | What to change                   | File or folder, relative to the repository root               |
 |----------------------------------|---------------------------------------------------------------|
 | Homepage text and layout         | [site/src/content/docs/index.mdx](src/content/docs/index.mdx) |
+| Homepage Java samples            | [site/src/homepage-example.mjs](src/homepage-example.mjs)     |
 | Documentation pages              | [site/src/content/docs/](src/content/docs)                    |
 | Sidebar grouping and order       | [site/astro.config.mjs](astro.config.mjs)                     |
 | Colors, typography and spacing   | [site/src/styles/brand.css](src/styles/brand.css)             |

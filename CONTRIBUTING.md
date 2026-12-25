@@ -288,6 +288,8 @@ This exception does not permit build commands, checkout instructions, or build-s
 
 Import complete compiled Java files with `?raw` and render them with Starlight's `Code` component.
 Keep the source and its tests under the example project. Do not maintain a second Java copy in documentation.
+The short homepage samples in `site/src/homepage-example.mjs` are the exception. No build compiles them, so compile and
+run them when you change them or the interfaces they use.
 Adjust or split examples when the topic requires it. Existing examples do not determine the documentation scope.
 Use JDK annotations only in application examples. Tests may also use JUnit 5 annotations.
 
