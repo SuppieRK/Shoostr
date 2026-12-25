@@ -173,7 +173,7 @@ test('installation, Javadocs and Markdown use the versions declared in Gradle', 
         const version = versions.get(module);
         const link = libraryRow(page, module).getByRole('link');
         await expect.soft(link).toHaveText(version);
-        await expect.soft(link).toHaveAttribute('href', `${basePath}javadoc/${module}/${version}/index.html`);
+        await expect.soft(link).toHaveAttribute('href', `${basePath}javadoc/${module}/latest/index.html`);
     }
 });
 

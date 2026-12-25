@@ -63,7 +63,8 @@ covers `/Shoostr/` hosting and the automated browser checks.
 The [version loader](dependency-versions.mjs) reads each module's `build.gradle`. Keep one literal `version`
 assignment per module. The installation examples, Java API reference and Markdown exports use those versions.
 
-The site build generates Javadocs with the repository's Gradle wrapper and copies them to versioned paths.
+The site build generates Javadocs with the repository's Gradle wrapper and copies them to `javadoc/<module>/latest/`.
+These addresses stay the same in every release.
 The dev server generates Javadocs when you first open a Javadoc page. Editing a Gradle version refreshes the dev server.
 Builds with `SITE_URL` also generate the machine-readable documentation from the rendered guides.
 

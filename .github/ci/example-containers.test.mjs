@@ -5,6 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
 import test from 'node:test';
+import { affectsBuild, changedFiles } from './changes.mjs';
 
 // These are public launcher behaviors, independent of the Gradle inventory below.
 const probes = behaviorProbes();
@@ -29,11 +30,13 @@ if (process.argv.includes('--matrix')) {
       ['wrapper', ['gradle/wrapper/gradle-wrapper.properties'], examples.map(example => example.project)],
       ['root build', ['settings.gradle'], examples.map(example => example.project)],
       ['CI tooling', ['.github/workflows/ci.yml'], examples.map(example => example.project)],
+      ['CI setup action', ['.github/actions/gradle/action.yml'], examples.map(example => example.project)],
       ['shared example file', ['examples/shared.properties'], examples.map(example => example.project)],
       ['documentation', ['README.md', 'site/src/content/docs/start/index.md'], []],
       ['benchmark', ['.github/benchmarks/run.sh', '.github/workflows/benchmarks.yml'], []],
       ['mixed changes', ['README.md', 'examples/01-hello/Dockerfile'], ['hello-example']],
       ['renamed file paths', ['examples/01-hello/old.txt', 'examples/04-request/new.txt'], ['hello-example', 'request-example']],
+      ['example guide', ['examples/01-hello/README.md', 'examples/10-streaming/README.md'], []],
       ['no files', [], []],
     ]) {
       test(`container selection follows ${label} changes`, () => {
@@ -42,7 +45,7 @@ if (process.argv.includes('--matrix')) {
     }
     test('matrix output is JSON and empty or unknown live selections fail', () => {
       const matrix = spawnSync(process.execPath, [process.argv[1], '--matrix'], { encoding: 'utf8',
-        env: { ...process.env, GITHUB_EVENT_NAME: 'push' } });
+        env: { ...process.env, GITHUB_EVENT_NAME: 'push', LAST_PASSED_REVISION: '' } });
 
       assert.equal(matrix.status, 0, matrix.stderr);
       assert.equal(JSON.parse(matrix.stdout).include.length, examples.length);
@@ -186,20 +189,13 @@ function inventory() {
 }
 
 function matrixExamples() {
-  if (process.env.GITHUB_EVENT_NAME !== 'pull_request') return examples;
-  const event = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'));
-  const base = event.pull_request.base.sha;
-  const head = event.pull_request.head.sha;
-  assert(/^[a-f0-9]{40}$/.test(base) && /^[a-f0-9]{40}$/.test(head), 'Invalid PR revisions');
-  const changed = spawnSync('git', ['diff', '--name-only', '--no-renames', '-z', `${base}...${head}`], { encoding: 'utf8' });
-
-  assert.equal(changed.status, 0, changed.stderr || 'Cannot determine changed files');
-
-  return selectedExamples(changed.stdout.split('\0').filter(Boolean));
+  const files = changedFiles(process.env);
+  return files ? selectedExamples(files) : examples;
 }
 
-function selectedExamples(files) {
-  const shared = /^(bom|core|http|test|pac4j|micrometer|opentelemetry|openapi|mcp|build-logic|config|gradle|\.github\/ci)\//;
+function selectedExamples(changed) {
+  const files = changed.filter(affectsBuild);
+  const shared = /^(bom|core|http|test|pac4j|micrometer|opentelemetry|openapi|mcp|build-logic|config|gradle|\.github\/(actions|ci))\//;
   const rootBuild = /^(build\.gradle|settings\.gradle|gradle\.properties|gradlew|gradlew\.bat|\.dockerignore|\.github\/workflows\/ci\.yml)$/;
   if (files.some(file => shared.test(file) || rootBuild.test(file)
     || (file.startsWith('examples/') && !examples.some(example => file.startsWith(example.directory + '/'))))) return examples;

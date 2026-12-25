@@ -253,6 +253,21 @@ configure(frameworkProjects + exampleProjects) {
 	}
 }
 
+// CI caches what this downloads; the listed configurations are otherwise resolved only by tests and reports.
+subprojects {
+	tasks.register('downloadDependencies') {
+		group = 'help'
+		description = 'Downloads the dependencies that tests and coverage reports use.'
+		inputs.files(configurations.matching {
+			it.name in [
+				'testRuntimeClasspath',
+				'jacocoAnt'
+			]
+		})
+		doLast { inputs.files.files }
+	}
+}
+
 tasks.register('mutationTest') {
 	group = 'verification'
 	description = 'Runs diagnostic mutation analysis for all client-facing libraries (not part of build).'
