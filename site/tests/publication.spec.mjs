@@ -212,7 +212,7 @@ test('the landing page shows the App route registration example', async ({page})
     ]);
 });
 
-test('the homepage and guides publish search and social metadata', async ({page, request}) => {
+test('the homepage and guides publish search, ownership and social metadata', async ({page, request}) => {
     const imageUrl = new URL('shoostr-social.png', published).href;
     const head = page.locator('head');
 
@@ -228,6 +228,9 @@ test('the homepage and guides publish search and social metadata', async ({page,
         await expect(head.locator('meta[property="og:type"]')).toHaveAttribute('content', type);
         await expect(head.locator('meta[property="og:image"]')).toHaveAttribute('content', imageUrl);
         await expect(head.locator('meta[name="twitter:image"]')).toHaveAttribute('content', imageUrl);
+        for (const owner of ['google-site-verification', 'msvalidate.01']) {
+            await expect(head.locator(`meta[name="${owner}"]`)).toHaveAttribute('content', /\S/);
+        }
         await expect(head.locator('script[type="application/ld+json"]')).toHaveCount(type === 'website' ? 1 : 0);
         await expect(page.locator('site-search .pagefind-ui__search-input')).toBeAttached();
     }
