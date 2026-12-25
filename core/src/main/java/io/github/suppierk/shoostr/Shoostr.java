@@ -38,8 +38,10 @@ import org.eclipse.jetty.http.HttpHeader;
 import org.eclipse.jetty.http.HttpURI;
 import org.eclipse.jetty.http.HttpVersion;
 import org.eclipse.jetty.http.QuotedQualityCSV;
+import org.eclipse.jetty.http2.HTTP2Connection;
 import org.eclipse.jetty.http2.server.HTTP2CServerConnectionFactory;
 import org.eclipse.jetty.http2.server.HTTP2ServerConnectionFactory;
+import org.eclipse.jetty.io.Connection;
 import org.eclipse.jetty.server.Handler.Wrapper;
 import org.eclipse.jetty.server.HttpConfiguration;
 import org.eclipse.jetty.server.HttpConnectionFactory;
@@ -1417,9 +1419,33 @@ public final class Shoostr {
               applicationHandler.validateSessions(true);
             }
           });
+      listener.addEventListener(lostHttp2SessionListener());
     }
 
     server.start();
+  }
+
+  /**
+   * Creates a listener that lets shutdown finish when an HTTP/2 connection was lost just before.
+   *
+   * <p>Works around a Jetty 12.1.16 race: a session asked to stop while its lost connection is
+   * closing returns a future that Jetty never completes, so stopping waits for the whole shutdown
+   * timeout and fails. A closed connection has nothing left to send, and running requests are
+   * tracked separately. Remove this once Jetty completes that future itself.
+   *
+   * @return listener for every connection of a connector
+   */
+  private static Connection.Listener lostHttp2SessionListener() {
+    return new Connection.Listener() {
+      /** {@inheritDoc} */
+      @Override
+      public void onClosed(Connection connection) {
+        if (connection instanceof HTTP2Connection http2) {
+          // Returns the future already given to a stopping server, or a completed one.
+          http2.getSession().shutdown().complete(null);
+        }
+      }
+    };
   }
 
   /**
