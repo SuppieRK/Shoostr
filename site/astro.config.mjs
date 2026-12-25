@@ -99,6 +99,7 @@ export default defineConfig({
                 Hero: './src/components/HomepageHero.astro',
                 LanguageSelect: './src/components/LanguageSelect.astro',
                 Sidebar: './src/components/Sidebar.astro',
+                SocialIcons: './src/components/SocialIcons.astro',
                 PageFrame: './src/components/PageFrame.astro',
             },
             sidebar,

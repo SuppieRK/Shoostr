@@ -1,0 +1,13 @@
+---
+import { Icon } from '@astrojs/starlight/components';
+import config from 'virtual:starlight/user-config';
+---
+
+{
+  config.social?.map(({ label, href, icon }) => (
+    <a href={href} rel="me noopener" target="_blank" class="sl-flex">
+      <span class="sr-only">{label} (opens in a new tab)</span>
+      <Icon name={icon} />
+    </a>
+  ))
+}

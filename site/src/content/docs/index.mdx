@@ -24,8 +24,7 @@ head:
 hero:
   title: Your HTTP API, written in plain Java.
   tagline: >-
-    Shoostr is a Java web framework built on <a href="https://jetty.org/">Jetty</a>.
-    Define routes, handle request bodies, and stream responses through a fluent Java API.
+    A Java web framework for HTTP APIs, built on <a href="https://jetty.org/">Jetty</a>.
   actions:
     - text: Build your first endpoint
       link: start/first-request/
@@ -34,29 +33,96 @@ hero:
 pagefind: false
 ---
 
+import { Code } from '@astrojs/starlight/components';
+import { reasonExamples } from '../../homepage-example.mjs';
+
 <div className="landing-content not-content">
-  <section className="landing-section" aria-labelledby="why-shoostr">
+  <section aria-labelledby="why-shoostr">
     <h2 id="why-shoostr">Why Shoostr?</h2>
-    <dl className="landing-benefits">
-      <div><dt>Routes are just Java</dt><dd>Path and handler live in a single call. No base classes to extend, no annotations to decode, no XML to chase. See the <a href="routing/methods/">method-routing example</a>.</dd></div>
-      <div><dt>Learn from code that runs</dt><dd>Each task guide pairs a complete app with its HTTP test. Copy it, change a route, and see which assertion catches you.</dd></div>
-      <div><dt>Bring your own JSON</dt><dd>Use the serialization library you need. The <a href="json/codec/">JSON guide</a> follows one user payload from decoding to the HTTP response.</dd></div>
-      <div><dt>Set the rules once</dt><dd><code>/admin</code> can fail differently from <code>/public</code> - group related routes under a shared prefix, then give the whole group its own <a href="errors/exceptions/">error responses</a>.</dd></div>
-      <div><dt>Built for live data too</dt><dd>Stream <a href="streaming/sse/">server-sent events</a> or exchange <a href="websockets/managed/">WebSocket</a> messages with the same API you use for plain endpoints.</dd></div>
-      <div><dt>Jetty: fully within reach</dt><dd>Listeners, timeouts and protocols are one call away. For anything deeper, configure Jetty before startup with <a href="application/native-configuration/">native configuration callbacks</a>.</dd></div>
-    </dl>
-  </section>
-  <section className="landing-section" aria-labelledby="choose-task">
-    <h2 id="choose-task">What do you want to build?</h2>
-    <div className="landing-tasks">
-      <div><h3>Build an API</h3><p>Read <a href="request/parameters/">parameters</a>, accept a <a href="bodies/buffered/">request body</a>, and <a href="responses/bodies/">write the response</a>. Each guide follows the input from the handler to its test.</p></div>
-      <div><h3>Go real-time</h3><p>Push updates to clients with <a href="streaming/sse/">server-sent events</a>, or open a <a href="websockets/managed/">WebSocket</a> when messages need to flow both ways.</p></div>
-      <div><h3>Plug in the extras</h3><p>Add <a href="security/pac4j/">pac4j authentication</a>, <a href="observability/metrics/">Micrometer metrics</a>, <a href="openapi/documents/">OpenAPI descriptions</a>, or <a href="mcp/server/">MCP tools and resources</a>. Each guide shows where the integration registers and who owns what.</p></div>
+    <div className="landing-reasons">
+      <div>
+        <div><h3>Routes are just Java</h3><p>A path and its handler are <a href="routing/methods/">one method call</a>. No annotations.</p></div>
+        <Code code={reasonExamples.routes} lang="java" meta="wrap {3-4}" />
+      </div>
+      <div>
+        <div><h3>Learn from code that runs</h3><p>Task guides pair a complete app with <a href="start/first-request/">its HTTP test</a>.</p></div>
+        <Code code={reasonExamples.test} lang="java" meta="wrap {5-8}" />
+      </div>
+      <div>
+        <div><h3>Bring your own JSON</h3><p>Write a small <a href="json/codec/">codec</a> for the library you use.</p></div>
+        <Code code={reasonExamples.json} lang="java" meta="wrap {2,4-5}" />
+      </div>
+      <div>
+        <div><h3>Set the rules once</h3><p>Give a group its own <a href="errors/exceptions/">error responses</a>. Here, <code>Jobs.rebuild</code> throws if a rebuild is already running, and the client gets a 409.</p></div>
+        <Code code={reasonExamples.group} lang="java" meta="wrap {4-6}" />
+      </div>
+      <div>
+        <div><h3>Built for live data too</h3><p>Stream <a href="streaming/sse/">server-sent events</a> or open a <a href="websockets/managed/">WebSocket</a>.</p></div>
+        <Code code={reasonExamples.events} lang="java" meta="wrap {3-7}" />
+      </div>
+      <div>
+        <div><h3>Jetty within reach</h3><p><a href="application/native-configuration/">Configure the server directly</a> before it starts.</p></div>
+        <Code code={reasonExamples.jetty} lang="java" meta="wrap {2-3}" />
+      </div>
     </div>
   </section>
-  <section className="landing-section" aria-labelledby="application-fit">
+  <section aria-labelledby="choose-task">
+    <h2 id="choose-task">What do you want to build?</h2>
+    <div className="landing-projects">
+      <div>
+        <div><h3>A JSON API</h3><p>Objects in, objects out.</p></div>
+        <ol>
+          <li><a href="json/codec/">Read and write JSON</a></li>
+          <li><a href="request/parameters/">Read parameters</a></li>
+          <li><a href="errors/problem-details/">Return clear errors</a></li>
+          <li><a href="openapi/documents/">Document it</a></li>
+        </ol>
+      </div>
+      <div>
+        <div><h3>A live dashboard</h3><p>Updates reach the browser as they happen.</p></div>
+        <ol>
+          <li><a href="streaming/sse/">Send events</a></li>
+          <li><a href="streaming/sse-objects/">Send objects as events</a></li>
+          <li><a href="lifecycle/stream-admission/">Limit open streams</a></li>
+        </ol>
+      </div>
+      <div>
+        <div><h3>A chat</h3><p>Messages travel both ways.</p></div>
+        <ol>
+          <li><a href="websockets/managed/">Handle messages</a></li>
+          <li><a href="websockets/objects/">Exchange objects</a></li>
+          <li><a href="security/login-logout/">Log people in</a></li>
+        </ol>
+      </div>
+      <div>
+        <div><h3>A file service</h3><p>Take uploads, hand files back.</p></div>
+        <ol>
+          <li><a href="bodies/multipart/">Read uploads</a></li>
+          <li><a href="bodies/persist-upload/">Keep the files</a></li>
+          <li><a href="resources/downloads/">Send downloads</a></li>
+        </ol>
+      </div>
+      <div>
+        <div><h3>An MCP server</h3><p>Give AI apps tools to call.</p></div>
+        <ol>
+          <li><a href="mcp/server/">Expose tools</a></li>
+          <li><a href="mcp/security/">Protect access</a></li>
+          <li><a href="mcp/interactions/">Ask the client for input</a></li>
+        </ol>
+      </div>
+      <div>
+        <div><h3>Then run it</h3><p>Know what it does in production.</p></div>
+        <ol>
+          <li><a href="observability/metrics/">Measure requests</a></li>
+          <li><a href="observability/tracing/">Trace requests</a></li>
+          <li><a href="lifecycle/shutdown/">Shut down safely</a></li>
+        </ol>
+      </div>
+    </div>
+  </section>
+  <section aria-labelledby="application-fit">
     <h2 id="application-fit">Before you start</h2>
-      <p><a href="start/libraries/">Install Shoostr with Maven or Gradle</a> in a Java 21 or later project. Shoostr is licensed under <a href="https://github.com/SuppieRK/Shoostr/blob/main/LICENSE">Apache 2.0</a>.</p>
-      {import.meta.env.SITE && <p><a href="llms.txt">Machine-readable guides</a></p>}
+    <p>You need Java 21 or later. <a href="start/libraries/">Install Shoostr with Maven or Gradle</a>.</p>
+    <p>Shoostr is licensed under <a href="https://github.com/SuppieRK/Shoostr/blob/main/LICENSE">Apache 2.0</a>.{import.meta.env.SITE && <> AI tools can read the <a href="llms.txt">machine-readable guides</a>.</>}</p>
   </section>
 </div>
