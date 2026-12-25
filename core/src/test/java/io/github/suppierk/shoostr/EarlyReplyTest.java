@@ -113,7 +113,7 @@ class EarlyReplyTest {
       replyBeforeTheEnd(socket);
 
       // Any byte sent earlier would count as progress and keep the connection open.
-      Thread.sleep(2500);
+      pause(Duration.ofMillis(2500));
 
       assertThrows(IOException.class, () -> keepSending(socket, Duration.ofSeconds(1)));
     }
@@ -240,7 +240,7 @@ class EarlyReplyTest {
     // A premature close answers the first half with a reset, which discards the unread reply.
     var half = body.length / 2;
     socket.getOutputStream().write(body, 0, half);
-    Thread.sleep(100);
+    pause(Duration.ofMillis(100));
     socket.getOutputStream().write(body, half, body.length - half);
   }
 
@@ -253,12 +253,15 @@ class EarlyReplyTest {
     return reply;
   }
 
-  private static void keepSending(Socket socket, Duration duration)
-      throws IOException, InterruptedException {
+  private static void keepSending(Socket socket, Duration duration) throws IOException {
     var end = System.nanoTime() + duration.toNanos();
     while (System.nanoTime() < end) {
       socket.getOutputStream().write(0);
-      Thread.sleep(20);
+      pause(Duration.ofMillis(20));
     }
+  }
+
+  private static void pause(Duration duration) {
+    await().pollDelay(duration).until(() -> true);
   }
 }

@@ -3,7 +3,7 @@ package io.github.suppierk.shoostr;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import org.eclipse.jetty.http.HttpHeader;
 import org.eclipse.jetty.http.HttpVersion;
 import org.eclipse.jetty.http.MetaData;
@@ -35,11 +35,10 @@ final class LingeringClose extends HttpStream.Wrapper {
   private final ByteBufferPool buffers;
   private final Scheduler scheduler;
   private final Callback readable;
-  private final AtomicBoolean finished;
+  private final AtomicReference<@Nullable Throwable> postponedFailure;
   private volatile boolean replied;
   private volatile boolean received;
   private volatile long started;
-  private volatile @Nullable Throwable cause;
 
   /**
    * Captures the transport while the exchange is still active.
@@ -55,11 +54,10 @@ final class LingeringClose extends HttpStream.Wrapper {
     this.scheduler = request.getComponents().getScheduler();
     this.readable =
         Callback.from(Invocable.InvocationType.NON_BLOCKING, this::discard, ignored -> finish());
-    this.finished = new AtomicBoolean();
+    this.postponedFailure = new AtomicReference<>();
     this.replied = false;
     this.received = false;
     this.started = 0;
-    this.cause = null;
   }
 
   /**
@@ -114,7 +112,7 @@ final class LingeringClose extends HttpStream.Wrapper {
     // Jetty finds input left by a streaming handler too late to end the output itself.
     endPoint.shutdownOutput();
 
-    cause = failure;
+    postponedFailure.set(failure);
     started = System.nanoTime();
     scheduler.schedule(this::checkProgress, PAUSE_SECONDS, TimeUnit.SECONDS);
 
@@ -126,7 +124,7 @@ final class LingeringClose extends HttpStream.Wrapper {
    * Otherwise checks again later.
    */
   private void checkProgress() {
-    if (finished.get()) {
+    if (postponedFailure.get() == null) {
       return;
     }
 
@@ -170,8 +168,9 @@ final class LingeringClose extends HttpStream.Wrapper {
 
   /** Closes the connection once through Jetty's original failure path. */
   private void finish() {
-    if (finished.compareAndSet(false, true)) {
-      super.failed(cause);
+    final var failure = postponedFailure.getAndSet(null);
+    if (failure != null) {
+      super.failed(failure);
     }
   }
 
