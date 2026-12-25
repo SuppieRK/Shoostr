@@ -14,7 +14,6 @@ import java.nio.channels.SocketChannel;
 import java.security.KeyStore;
 import java.time.Duration;
 import java.util.List;
-import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
@@ -110,7 +109,7 @@ class Http2ShutdownTest {
   }
 
   @Test
-  void waitsForARunningRequestWhenAnotherHttp2ConnectionIsLost() throws Exception {
+  void waitsForRunningRequestWhenAnotherHttp2ConnectionIsLost() throws Exception {
     var requestRunning = new CountDownLatch(1);
     var requestReleased = new CountDownLatch(1);
     var uploadLost = new CountDownLatch(1);
@@ -150,7 +149,7 @@ class Http2ShutdownTest {
 
       try (var running = new RawHttp2Client(app.port());
           var lost = new RawHttp2Client(app.port())) {
-        var reply =
+        final var reply =
             executor.submit(() -> running.exchange(RawHttp2Client.get("/running"), List.of()));
         await(requestRunning);
         lost.open(RawHttp2Client.request("POST", "/upload"), List.of());
@@ -240,13 +239,8 @@ class Http2ShutdownTest {
   }
 
   private static KeyStore testKeyStore() {
-    try (var input =
-        Objects.requireNonNull(
-            Http2ShutdownTest.class.getResourceAsStream("/localhost-test.p12"))) {
-      var store = KeyStore.getInstance("PKCS12");
-      store.load(input, PASSWORD.toCharArray());
-
-      return store;
+    try {
+      return TransportTest.testKeyStore();
     } catch (Exception failure) {
       throw new IllegalStateException(failure);
     }

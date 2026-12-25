@@ -12,6 +12,7 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
+import java.security.KeyStore;
 import java.time.Duration;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executors;
@@ -80,14 +81,8 @@ class EarlyReplyTest {
   @ValueSource(strings = {"/ignored", "/streamed"})
   void deliversTheReplyOverTls(String path) throws Exception {
     var store = TransportTest.testKeyStore();
-    var app =
-        earlyReplyApplication()
-            .tls(tls -> {
-              tls.setKeyStore(store);
-              tls.setKeyStorePassword("changeit");
-            });
 
-    try (var server = TestServer.start(app);
+    try (var server = TestServer.start(tlsApplication(store));
         var socket =
             TransportTest.trustedClientContext(store)
                 .getSocketFactory()
@@ -96,6 +91,17 @@ class EarlyReplyTest {
       sendBodyAfterTheReply(socket, new byte[BODY_BYTES]);
 
       assertEquals("early", replyBeforeTheEnd(socket).getContent());
+    }
+  }
+
+  @Test
+  void abortsWithoutWaitingWhenStreamFailsMidway() throws Exception {
+    try (var server = TestServer.start(earlyReplyApplication());
+        var socket = connect(server)) {
+      sendHeaders(socket, "/failing-stream", "text/plain", FIXED_LENGTH);
+      replied.get(3, TimeUnit.SECONDS);
+
+      assertThrows(IOException.class, () -> keepSending(socket, Duration.ofSeconds(1)));
     }
   }
 
@@ -114,7 +120,7 @@ class EarlyReplyTest {
   }
 
   @Test
-  void shutsDownPromptlyWhileARejectedClientKeepsSending() throws Exception {
+  void shutsDownPromptlyWhileRejectedClientKeepsSending() throws Exception {
     try (var server = TestServer.start(earlyReplyApplication());
         var socket = connect(server);
         var senderExecutor = Executors.newSingleThreadExecutor()) {
@@ -136,7 +142,7 @@ class EarlyReplyTest {
   }
 
   @Test
-  void releasesTheSessionBeforeALingeringClientFinishes() throws Exception {
+  void releasesTheSessionBeforeLingeringClientFinishes() throws Exception {
     var used = new CompletableFuture<ManagedSession>();
     var app = earlyReplyApplication().sessions();
     app.routes()
@@ -161,6 +167,14 @@ class EarlyReplyTest {
     }
   }
 
+  private Shoostr tlsApplication(KeyStore store) {
+    return earlyReplyApplication()
+        .tls(tls -> {
+          tls.setKeyStore(store);
+          tls.setKeyStorePassword("changeit");
+        });
+  }
+
   private Shoostr earlyReplyApplication() {
     var multipart = new MultipartOptions();
     multipart.setMaxFileBytes(100L);
@@ -178,6 +192,7 @@ class EarlyReplyTest {
                 .post("/buffered", (request, response) -> request.bodyBytes())
                 .post("/ignored", (request, response) -> response.text("early"))
                 .post("/streamed", EarlyReplyTest::stream)
+                .post("/failing-stream", EarlyReplyTest::failMidway)
                 .post(
                     "/streamed-with-flush-hook",
                     EarlyReplyTest::stream,
@@ -186,6 +201,11 @@ class EarlyReplyTest {
 
   private static void stream(Request request, Response response) throws IOException {
     response.startStream("text/plain").write("early");
+  }
+
+  private static void failMidway(Request request, Response response) throws IOException {
+    response.startStream("text/plain").write("partial").flush();
+    throw new IOException("Source failed");
   }
 
   private static Socket connect(TestServer server) throws IOException {
@@ -199,16 +219,19 @@ class EarlyReplyTest {
 
   private static void sendHeaders(Socket socket, String path, String contentType, String framing)
       throws IOException {
-    var headers =
-        String.join(
-            "\r\n",
-            "POST " + path + " HTTP/1.1",
-            "Host: localhost",
-            "Content-Type: " + contentType,
-            framing,
-            "",
-            "");
+    var headers = requestHeaders(path, contentType, framing);
     socket.getOutputStream().write(headers.getBytes(StandardCharsets.US_ASCII));
+  }
+
+  private static String requestHeaders(String path, String contentType, String framing) {
+    return String.join(
+        "\r\n",
+        "POST " + path + " HTTP/1.1",
+        "Host: localhost",
+        "Content-Type: " + contentType,
+        framing,
+        "",
+        "");
   }
 
   private void sendBodyAfterTheReply(Socket socket, byte[] body) throws Exception {
