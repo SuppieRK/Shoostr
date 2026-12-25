@@ -7,11 +7,14 @@ import io.github.suppierk.shoostr.testing.TestServer;
 import java.io.Closeable;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import org.eclipse.jetty.server.ServerConnector;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 @Timeout(15)
@@ -982,5 +985,46 @@ class ConstrainedRoutingTest {
           nativeConnector.setPort(0);
           nativeConnector.setIdleTimeout(5000);
         });
+  }
+
+  @ParameterizedTest
+  @EnumSource(CountingCallback.class)
+  void keepsMatchingWhenRequestsChangeRegisteredCallbackHash(CountingCallback callback)
+      throws Exception {
+    var app = new Shoostr();
+
+    try (Closeable appCleanup = app::close) {
+      var counter = new RequestCounter(new ConcurrentHashMap<>());
+      if (callback == CountingCallback.HANDLER) {
+        app.routes().get("/items/{id:[0-9]+}", counter);
+      } else {
+        app.routes()
+            .get(
+                "/items/{id:[0-9]+}",
+                (request, response) -> response.text("counted"),
+                lifecycle -> lifecycle.beforeRouteHandler(counter));
+      }
+
+      app.routes().delete("/items/{id:[0-9]+}", (request, response) -> response.text("deleted"));
+
+      try (var test = TestServer.start(app)) {
+        for (var requests = 1; requests <= 20; requests++) {
+          assertEquals(200, test.send(request -> request.path("/items/7")).statusCode());
+          assertEquals(requests, counter.counts().get("GET"));
+        }
+      }
+    }
+  }
+
+  private enum CountingCallback {
+    HANDLER,
+    HOOK
+  }
+
+  private record RequestCounter(Map<String, Integer> counts) implements Handler {
+    @Override
+    public void handle(Request request, Response response) {
+      counts.merge(request.method(), 1, Integer::sum);
+    }
   }
 }

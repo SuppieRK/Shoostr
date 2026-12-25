@@ -155,6 +155,7 @@ public sealed class Response implements AutoCloseable {
   private int requiredChallengeStatus;
   private @Nullable HttpFields requiredCorsHeaders;
   private @Nullable Throwable afterFlushFailure;
+  private @Nullable Throwable clientFailure;
 
   /**
    * Creates a response while its request is privately under construction. Retains the peer without
@@ -2550,7 +2551,7 @@ public sealed class Response implements AutoCloseable {
     switch (state) {
       case OPEN -> completeOpen();
       case STREAMING -> completeStreaming();
-      default -> throw new IOException("Response already terminated");
+      default -> throw new IOException("Response already terminated", clientFailure);
     }
   }
 
@@ -2916,14 +2917,7 @@ public sealed class Response implements AutoCloseable {
     try {
       protectRequiredHeaders();
 
-      if (snapshot == null) {
-        Content.Sink.write(delegate, last, activeStream.view(length));
-      } else {
-        try (var callback = Blocker.callback()) {
-          submitSnapshot(last, callback);
-          callback.block();
-        }
-      }
+      send(last, length);
 
       notifyAfterFlush();
       flushed = true;
@@ -2933,6 +2927,54 @@ public sealed class Response implements AutoCloseable {
         activeStream.view = null;
       }
     }
+  }
+
+  /**
+   * Transfers one streaming batch and remembers a transport failure, which means that the client
+   * left or stopped reading.
+   *
+   * @param last whether this write ends the response
+   * @param length number of bytes to send from the start of the buffer
+   * @throws IOException if the transport cannot complete the write
+   */
+  private void send(boolean last, int length) throws IOException {
+    try {
+      if (snapshot == null) {
+        Content.Sink.write(delegate, last, Objects.requireNonNull(stream).view(length));
+      } else {
+        try (var callback = Blocker.callback()) {
+          submitSnapshot(last, callback);
+          callback.block();
+        }
+      }
+    } catch (IOException failure) {
+      recordClientFailure(failure);
+      throw failure;
+    }
+  }
+
+  /**
+   * Remembers the transport failure that shows the client is no longer taking part in the exchange.
+   *
+   * @param failure failed streaming write or prematurely ended streaming read
+   */
+  void recordClientFailure(Throwable failure) {
+    clientFailure = failure;
+  }
+
+  /**
+   * Distinguishes a lost client from an application failure of the same exception type.
+   *
+   * <p>ReferenceEquality is suppressed because only the recorded failure identifies the lost
+   * client.
+   *
+   * @param failure failure that ended the request, possibly wrapping the recorded one
+   * @return whether the lost client caused it
+   */
+  @SuppressWarnings("ReferenceEquality")
+  boolean causedByLostClient(Throwable failure) {
+    return clientFailure != null
+        && (failure == clientFailure || failure.getCause() == clientFailure);
   }
 
   /** Disposes available input or advertises finite closure before response commitment. */

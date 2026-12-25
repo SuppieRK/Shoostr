@@ -9,6 +9,7 @@ import java.net.InetSocketAddress;
 import java.net.URI;
 import java.net.UnknownHostException;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -234,15 +235,20 @@ final class TrustedProxy {
   }
 
   /**
-   * Returns an absent legacy list or rejects one that cannot align with client identities.
+   * Aligns a legacy origin list with the client identities. Proxies commonly append to {@code
+   * X-Forwarded-For} but set one origin value, so a single value describes every hop.
    *
    * @param lines repeated header lines
    * @param expected required list length
    * @return an empty or exactly aligned list
-   * @throws BadRequestException if supplied values do not align
+   * @throws BadRequestException if several supplied values do not align
    */
   private static List<String> aligned(List<String> lines, int expected) {
     final var values = values(lines);
+    if (values.size() == 1) {
+      return Collections.nCopies(expected, values.getFirst());
+    }
+
     if (!values.isEmpty() && values.size() != expected) {
       throw new BadRequestException();
     }
@@ -588,7 +594,7 @@ final class TrustedProxy {
   }
 
   /**
-   * Applies strict same-index legacy forwarding assertions from a trusted peer.
+   * Applies same-index or single-value legacy forwarding assertions from a trusted peer.
    *
    * @param request live request on the handler thread
    * @throws BadRequestException if trusted forwarding metadata is malformed

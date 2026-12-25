@@ -1507,7 +1507,7 @@ public sealed class Request {
    * @return a bounded stream backed by the transport request body
    */
   private InputStream boundedInput() {
-    return new FilterInputStream(Content.Source.asInputStream(delegate)) {
+    return new FilterInputStream(clientInput()) {
       private long consumed;
 
       /** Reads one byte while enforcing the configured consumed-byte limit. */
@@ -1567,6 +1567,37 @@ public sealed class Request {
         consumed += amount;
         if (consumed > limit) {
           throw new ContentTooLargeException();
+        }
+      }
+    };
+  }
+
+  /**
+   * Creates a transport stream that records a prematurely ended body as a lost client.
+   *
+   * @return the unbounded transport request body
+   */
+  private InputStream clientInput() {
+    return new FilterInputStream(Content.Source.asInputStream(delegate)) {
+      /** Reads one byte and records a premature end of the body. */
+      @Override
+      public int read() throws IOException {
+        try {
+          return super.read();
+        } catch (EOFException failure) {
+          response.recordClientFailure(failure);
+          throw failure;
+        }
+      }
+
+      /** Reads bytes into the supplied buffer and records a premature end of the body. */
+      @Override
+      public int read(byte[] value, int offset, int length) throws IOException {
+        try {
+          return super.read(value, offset, length);
+        } catch (EOFException failure) {
+          response.recordClientFailure(failure);
+          throw failure;
         }
       }
     };
@@ -1740,6 +1771,8 @@ public sealed class Request {
       Thread.currentThread().interrupt();
       throw new IOException("Interrupted while parsing multipart body", failure);
     } catch (ExecutionException failure) {
+      // Jetty would rethrow the stored parsing failure after the reply and close the connection.
+      delegate.removeAttribute(MultiPartFormData.class.getName());
       throw multipartFailure(failure);
     }
   }

@@ -270,7 +270,7 @@ sealed class RadixRoutes {
    * @param to first excluded pattern
    * @return endpoint ranks
    */
-  private static Map<Endpoint, Integer> ranks(
+  private static IdentityHashMap<Endpoint, Integer> ranks(
       Map<String, Map<HttpMethods, Endpoint>> routes,
       Map<Endpoint, Integer> registrationOrder,
       String[] paths,
@@ -739,7 +739,7 @@ sealed class RadixRoutes {
   /** Segment-local character-class matcher kept off the ordinary node's consume hot path. */
   private static final class ConstrainedRoutes extends RadixRoutes {
     private final Constraint constraint;
-    private final Map<Endpoint, Integer> ranks;
+    private final IdentityHashMap<Endpoint, Integer> ranks;
 
     /**
      * Creates a frozen constrained branch.
@@ -753,14 +753,15 @@ sealed class RadixRoutes {
      */
     private ConstrainedRoutes(
         Constraint constraint,
-        Map<Endpoint, Integer> ranks,
+        IdentityHashMap<Endpoint, Integer> ranks,
         Map<HttpMethods, Endpoint> endpoints,
         RadixRoutes[] children,
         @Nullable RadixRoutes parameter,
         List<StaticFiles> staticFiles) {
       super(null, CONSTRAINT_LABEL, endpoints, children, parameter, staticFiles);
       this.constraint = Objects.requireNonNull(constraint);
-      this.ranks = Map.copyOf(ranks);
+      // Endpoint hashes include application callbacks, whose hash can change between requests.
+      this.ranks = new IdentityHashMap<>(ranks);
     }
 
     /**
@@ -774,7 +775,7 @@ sealed class RadixRoutes {
       return other instanceof ConstrainedRoutes node
           && super.equals(node)
           && constraint.equals(node.constraint)
-          && ranks.equals(node.ranks);
+          && ranksByValue().equals(node.ranksByValue());
     }
 
     /**
@@ -784,7 +785,17 @@ sealed class RadixRoutes {
      */
     @Override
     public int hashCode() {
-      return 31 * (31 * super.hashCode() + constraint.hashCode()) + ranks.hashCode();
+      return 31 * (31 * super.hashCode() + constraint.hashCode()) + ranksByValue().hashCode();
+    }
+
+    /**
+     * Copies ranks for structural comparison, because identity maps never equal those of a
+     * separately compiled tree.
+     *
+     * @return ranks compared by endpoint value
+     */
+    private Map<Endpoint, Integer> ranksByValue() {
+      return Map.copyOf(ranks);
     }
 
     /**

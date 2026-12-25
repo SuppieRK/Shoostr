@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -44,12 +45,15 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.eclipse.jetty.http.HttpTester;
 import org.eclipse.jetty.server.ServerConnector;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 @Timeout(15)
@@ -2330,6 +2334,117 @@ class MultipartRequestTest {
                 .method("POST")
                 .body(malformedBody()),
         HttpResponse.BodyHandlers.ofString());
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("bodiesThatFailParsing")
+  void answersTheNextRequestOnTheConnectionAfterParsingFails(
+      String failure, int expectedStatus, byte[] rejectedBody) throws Exception {
+    try (var server = TestServer.start(limitedUploadApplication(false));
+        var socket = new Socket()) {
+      var port = server.baseUri().getPort();
+      socket.connect(new InetSocketAddress(InetAddress.getLoopbackAddress(), port), 3000);
+      socket.setSoTimeout(3000);
+      var input = HttpTester.from(socket.getInputStream());
+
+      socket.getOutputStream().write(persistentUpload(rejectedBody));
+      var rejected = HttpTester.parseResponse(input);
+
+      assertNotNull(rejected);
+      assertEquals(expectedStatus, rejected.getStatus());
+      assertNull(rejected.get("Connection"));
+
+      socket.getOutputStream().write(persistentUpload(fileBody("next")));
+      var next = HttpTester.parseResponse(input);
+
+      assertNotNull(next, "The connection closed without notice");
+      assertEquals(200, next.getStatus());
+      assertEquals("report.txt", next.getContent());
+
+      awaitFile(temporaryDirectory, false);
+    }
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("bodiesThatFailParsing")
+  void answersTheNextHttp2RequestAfterParsingFails(
+      String failure, int expectedStatus, byte[] rejectedBody) throws Exception {
+    var request = RawHttp2Client.request("POST", "/upload");
+    var fields = List.of(Map.entry("content-type", "multipart/form-data; boundary=" + BOUNDARY));
+
+    try (var server = TestServer.start(limitedUploadApplication(true));
+        var client = new RawHttp2Client(server.baseUri().getPort())) {
+      assertEquals(expectedStatus, client.exchange(request, fields, rejectedBody).status());
+
+      var next = client.exchange(request, fields, fileBody("next"));
+
+      assertEquals(200, next.status());
+      assertEquals("report.txt", next.body());
+      assertEquals(List.of(), client.terminations());
+
+      awaitFile(temporaryDirectory, false);
+    }
+  }
+
+  private static Stream<Arguments> bodiesThatFailParsing() {
+    var storedPart =
+        "--" + BOUNDARY + "\r\nContent-Disposition: " + FILE_DISPOSITION + "\r\n\r\nkept";
+    var nextPart = "\r\n--" + BOUNDARY + "\r\nContent-Disposition: form-data; name=\"title\"";
+    var end = "\r\n--" + BOUNDARY + "--\r\n";
+
+    return Stream.of(
+        failedParsing("part size", 413, storedPart + "x".repeat(100) + end),
+        failedParsing("part count", 413, storedPart + (nextPart + "\r\n\r\n").repeat(2) + end),
+        failedParsing(
+            "part headers",
+            413,
+            storedPart + nextPart + "\r\nX: " + "x".repeat(200) + "\r\n\r\n" + end),
+        failedParsing("missing closing boundary", 400, storedPart + nextPart + "\r\n\r\npartial"));
+  }
+
+  private static Arguments failedParsing(String failure, int expectedStatus, String body) {
+    return Arguments.of(failure, expectedStatus, body.getBytes(StandardCharsets.US_ASCII));
+  }
+
+  private Shoostr limitedUploadApplication(boolean http2) {
+    var multipart = new MultipartOptions();
+    multipart.setMaxFileBytes(100L);
+    multipart.setMaxBytes(1000L);
+    multipart.setMaxParts(2);
+    multipart.setMaxPartHeadersBytes(200);
+    multipart.setMaxMemoryPartBytes(0L);
+    multipart.setTemporaryDirectory(temporaryDirectory);
+
+    var options = new Options();
+    options.setMultipart(multipart);
+    options.setHttp2(http2);
+
+    return new Shoostr(options)
+        .routes(routes ->
+            routes.post(
+                "/upload",
+                (request, response) ->
+                    response.text(request.file("document").orElseThrow().fileName())));
+  }
+
+  private static byte[] persistentUpload(byte[] body) {
+    var request = new ByteArrayOutputStream();
+    request.writeBytes(persistentUploadHeaders(body.length).getBytes(StandardCharsets.US_ASCII));
+    request.writeBytes(body);
+
+    return request.toByteArray();
+  }
+
+  private static String persistentUploadHeaders(int contentLength) {
+    return
+        """
+        POST /upload HTTP/1.1\r
+        Host: localhost\r
+        Content-Type: multipart/form-data; boundary=%s\r
+        Content-Length: %d\r
+        \r
+        """
+        .formatted(BOUNDARY, contentLength);
   }
 
   @Test

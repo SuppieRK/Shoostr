@@ -12,6 +12,7 @@ import java.lang.reflect.RecordComponent;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import nl.jqno.equalsverifier.EqualsVerifier;
@@ -157,12 +158,19 @@ class FrozenRoutingEqualityTest {
                     constructRecord(constraint, 1L, 2L, 1, 10),
                     constructRecord(constraint, 4L, 8L, 2, 20))
                 .withPrefabValuesForField(
-                    "ranks", Map.of(firstEndpoint, 1), Map.of(firstEndpoint, 2))
+                    "ranks", singleRank(firstEndpoint, 1), singleRank(firstEndpoint, 2))
                 .withNonnullFields("endpoints", "children", "staticFiles", "constraint", "ranks");
       }
 
       verifier.verify();
     }
+  }
+
+  private IdentityHashMap<Endpoint, Integer> singleRank(Endpoint endpoint, int position) {
+    var ranks = new IdentityHashMap<Endpoint, Integer>();
+    ranks.put(endpoint, position);
+
+    return ranks;
   }
 
   private SingleTypeEqualsVerifierApi<?> createVerifierForVerifyNode(
