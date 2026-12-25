@@ -532,20 +532,22 @@ final class TrustedProxy {
    * Validates the physical peer before inspecting forwarding input.
    *
    * @param request live request on the handler thread
+   * @return whether the physical peer is trusted, even if it sent no forwarding metadata
    * @throws BadRequestException if trusted forwarding metadata is malformed
    */
-  void apply(Request request) {
+  boolean apply(Request request) {
     if (!(request.remoteAddress().orElse(null) instanceof InetSocketAddress peer)
         || !trusted.test(peer.getAddress())) {
-      return;
+      return false;
     }
 
-    if (headers != ForwardedHeaders.RFC7239) {
+    if (headers == ForwardedHeaders.RFC7239) {
+      applyRfc(request);
+    } else {
       applyLegacy(request);
-      return;
     }
 
-    applyRfc(request);
+    return true;
   }
 
   /**

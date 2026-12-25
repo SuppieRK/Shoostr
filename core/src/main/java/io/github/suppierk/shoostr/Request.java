@@ -668,7 +668,9 @@ public sealed class Request {
 
   /**
    * Reads the request URI scheme. Absolute request targets can supply this value; it does not prove
-   * transport security. Proxy headers do not alter it by default.
+   * transport security. Proxy headers do not alter it by default. Shoostr refuses an {@code https}
+   * target over a plain connection with {@code 421}, unless {@link
+   * Shoostr#trustedProxies(java.util.function.Predicate)} accepts the direct peer.
    *
    * @return scheme supplied by the transport, or empty when unavailable
    */

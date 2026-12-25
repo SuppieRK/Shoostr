@@ -87,12 +87,12 @@ class MetadataExampleTest {
     }
 
     @Test
-    void distinguishesLogicalAuthorityAndSchemeFromThePhysicalConnection() throws Exception {
+    void distinguishesLogicalAuthorityFromThePhysicalConnection() throws Exception {
         try (var test = TestServer.start(MetadataExample.application());
              var socket = new Socket(InetAddress.getAllByName("127.0.0.1")[0], test.baseUri().getPort())) {
             socket.setSoTimeout(3000);
             socket.getOutputStream().write(String.join("\r\n",
-                "GET https://docs.example:8443/inspect/Ada HTTP/1.1",
+                "GET http://docs.example:8443/inspect/Ada HTTP/1.1",
                 "Host: docs.example:8443",
                 "Connection: close",
                 "",
@@ -122,7 +122,7 @@ class MetadataExampleTest {
                 fields.getProperty("serverPort")
             );
             assertEquals(
-                "https",
+                "http",
                 fields.getProperty("scheme")
             );
             assertEquals(
@@ -137,6 +137,28 @@ class MetadataExampleTest {
                 "/127.0.0.1:" + socket.getLocalPort(),
                 fields.getProperty("remote")
             );
+        }
+    }
+
+    @Test
+    void refusesHttpsTargetsOnPlainConnections() throws Exception {
+        try (var test = TestServer.start(MetadataExample.application());
+             var socket = new Socket(InetAddress.getAllByName("127.0.0.1")[0], test.baseUri().getPort())) {
+            socket.setSoTimeout(3000);
+            socket.getOutputStream().write(String.join("\r\n",
+                "GET https://docs.example/inspect/Ada HTTP/1.1",
+                "Host: docs.example",
+                "Connection: close",
+                "",
+                ""
+            ).getBytes(StandardCharsets.US_ASCII));
+
+            var wire = new String(
+                socket.getInputStream().readAllBytes(),
+                StandardCharsets.UTF_8
+            );
+
+            assertTrue(wire.startsWith("HTTP/1.1 421"), wire);
         }
     }
 
