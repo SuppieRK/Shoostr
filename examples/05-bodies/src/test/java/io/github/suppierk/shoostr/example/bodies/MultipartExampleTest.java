@@ -2,8 +2,10 @@ package io.github.suppierk.shoostr.example.bodies;
 
 import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import io.github.suppierk.shoostr.testing.TestServer;
+import org.eclipse.jetty.http.HttpTester;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -13,6 +15,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import java.io.ByteArrayOutputStream;
 import java.io.Closeable;
 import java.io.IOException;
+import java.net.Socket;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -30,6 +33,39 @@ class MultipartExampleTest {
             .header("Content-Type", "multipart/form-data; boundary=example")
             .body(body),
             HttpResponse.BodyHandlers.ofString());
+    }
+
+    private static int statusAfterCompleteRequest(TestServer test, byte[] body) throws IOException {
+        var address = test.baseUri();
+        var request = completeRequest(address.getAuthority(), body);
+
+        // The declared length alone can exceed the aggregate limit,
+        // so send the whole body before the early rejection closes the connection.
+        try (var socket = new Socket(address.getHost(), address.getPort())) {
+            socket.setSoTimeout(3000);
+            socket.getOutputStream().write(request);
+
+            var response = HttpTester.parseResponse(HttpTester.from(socket.getInputStream()));
+
+            assertNotNull(response);
+            return response.getStatus();
+        }
+    }
+
+    private static byte[] completeRequest(String authority, byte[] body) {
+        var request = new ByteArrayOutputStream();
+        request.writeBytes(String.join("\r\n",
+            "POST /documents HTTP/1.1",
+            "Host: " + authority,
+            "Connection: close",
+            "Content-Type: multipart/form-data; boundary=example",
+            "Content-Length: " + body.length,
+            "",
+            ""
+        ).getBytes(StandardCharsets.US_ASCII));
+        request.writeBytes(body);
+
+        return request.toByteArray();
     }
 
     private static byte[] multipart(byte[]... parts) {
@@ -143,7 +179,7 @@ class MultipartExampleTest {
         }
 
         try (var test = TestServer.start(MultipartExample.application(directory))) {
-            assertEquals(413, send(test, multipart(parts)).statusCode());
+            assertEquals(413, statusAfterCompleteRequest(test, multipart(parts)));
         }
 
         awaitEmptyDirectory();
