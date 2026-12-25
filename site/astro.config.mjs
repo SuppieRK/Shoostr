@@ -74,6 +74,9 @@ export default defineConfig({
                 {icon: 'seti:maven', label: 'Maven Central', href: 'https://central.sonatype.com/artifact/io.github.suppierk/shoostr-core'},
             ],
             head: [
+                // Google and Bing check these again after verification, so removing one ends access to its reports.
+                {tag: 'meta', attrs: {name: 'google-site-verification', content: '0aAWfDJD13NyLulBlZ4A5L10z1j5MIHj8GMHnYGeeHA'}},
+                {tag: 'meta', attrs: {name: 'msvalidate.01', content: '0A3BC22B257833ED2779421464886CF3'}},
                 {tag: 'meta', attrs: {property: 'og:image', content: socialImage}},
                 {tag: 'meta', attrs: {property: 'og:image:type', content: 'image/png'}},
                 {tag: 'meta', attrs: {property: 'og:image:width', content: '1200'}},
