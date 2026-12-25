@@ -1771,6 +1771,8 @@ public sealed class Request {
       Thread.currentThread().interrupt();
       throw new IOException("Interrupted while parsing multipart body", failure);
     } catch (ExecutionException failure) {
+      // Jetty would rethrow the stored parsing failure after the reply and close the connection.
+      delegate.removeAttribute(MultiPartFormData.class.getName());
       throw multipartFailure(failure);
     }
   }

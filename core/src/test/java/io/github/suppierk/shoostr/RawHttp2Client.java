@@ -114,6 +114,17 @@ final class RawHttp2Client implements Closeable {
     return receive(sendRequest(pseudoFields, fields, END_STREAM), END_STREAM);
   }
 
+  Reply exchange(
+      List<Map.Entry<String, String>> pseudoFields,
+      List<Map.Entry<String, String>> fields,
+      byte[] body)
+      throws Exception {
+    var stream = sendRequest(pseudoFields, fields, 0);
+    send(DATA, END_STREAM, stream, body);
+
+    return receive(stream, END_STREAM);
+  }
+
   Reply open(List<Map.Entry<String, String>> pseudoFields, List<Map.Entry<String, String>> fields)
       throws Exception {
     return receive(sendRequest(pseudoFields, fields, 0), END_HEADERS);
