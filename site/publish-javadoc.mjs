@@ -7,9 +7,9 @@ const checkout = fileURLToPath(new URL('../', import.meta.url));
 
 export async function publishJavadoc({dir}, libraries) {
     await generateJavadoc(libraries);
-    await Promise.all(Object.entries(libraries).map(async ([module, version]) => {
+    await Promise.all(Object.keys(libraries).map(async module => {
         const source = javadocDirectory(module);
-        const output = new URL(`javadoc/${module}/${version}/`, dir);
+        const output = new URL(`javadoc/${module}/latest/`, dir);
         await access(resolve(source, 'index.html'));
         await cp(source, output, {recursive: true});
     }));
@@ -26,7 +26,7 @@ export function serveJavadoc({server, logger}, base, libraries) {
         if (!pathname.startsWith(prefix)) return next();
 
         const [module, version, ...segments] = pathname.slice(prefix.length).split('/');
-        if (!Object.hasOwn(libraries, module) || libraries[module] !== version) return next();
+        if (!Object.hasOwn(libraries, module) || version !== 'latest') return next();
 
         const root = javadocDirectory(module);
         const path = resolve(root, segments.join('/') || 'index.html');

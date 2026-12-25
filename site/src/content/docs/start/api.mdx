@@ -5,7 +5,7 @@ description: Find Shoostr's core and integration types, method signatures, overl
 
 export const libraries = SHOOSTR_VERSIONS.libraries;
 export const javadoc = (module, path = 'index.html') =>
-  `${import.meta.env.BASE_URL.replace(/\/$/, '')}/javadoc/${module}/${libraries[module]}/${path}`;
+  `${import.meta.env.BASE_URL.replace(/\/$/, '')}/javadoc/${module}/latest/${path}`;
 export const prefix = 'io/github/suppierk/shoostr/';
 
 Use these Javadocs to check type packages, signatures, overloads and exceptions.
