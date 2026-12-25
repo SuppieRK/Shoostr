@@ -2475,6 +2475,8 @@ public final class Shoostr {
         org.eclipse.jetty.server.Request rawRequest,
         org.eclipse.jetty.server.Response rawResponse,
         Callback callback) {
+      // Must precede session handling, whose release would otherwise wait for a lingering client.
+      LingeringClose.register(rawRequest);
       closeAfterHttp10TransferEncoding(rawRequest);
 
       if (websocketRoutes != null) {

@@ -90,7 +90,7 @@ class TransportTest {
     return secureClientProperties(version, context).build();
   }
 
-  private static SSLContext trustedClientContext(KeyStore store) throws Exception {
+  static SSLContext trustedClientContext(KeyStore store) throws Exception {
     var trust = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
     trust.init(store);
 
@@ -130,7 +130,7 @@ class TransportTest {
     return context;
   }
 
-  private static KeyStore testKeyStore() throws Exception {
+  static KeyStore testKeyStore() throws Exception {
     var store = KeyStore.getInstance("PKCS12");
 
     try (var input =
