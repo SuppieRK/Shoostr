@@ -6,3 +6,5 @@ RUN --mount=type=bind,from=modules,target=/modules \
     mkdir -p /root/.gradle/caches/modules-2 /root/.gradle/wrapper \
     && cp -R /modules/. /root/.gradle/caches/modules-2/ \
     && cp -R /wrapper/. /root/.gradle/wrapper/
+# The cache mount belongs to root. The resulting image is not used, so it does not keep that user.
+USER 1000:1000
