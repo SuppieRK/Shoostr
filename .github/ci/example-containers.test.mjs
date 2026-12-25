@@ -29,6 +29,7 @@ if (process.argv.includes('--matrix')) {
       ['wrapper', ['gradle/wrapper/gradle-wrapper.properties'], examples.map(example => example.project)],
       ['root build', ['settings.gradle'], examples.map(example => example.project)],
       ['CI tooling', ['.github/workflows/ci.yml'], examples.map(example => example.project)],
+      ['CI setup action', ['.github/actions/gradle/action.yml'], examples.map(example => example.project)],
       ['shared example file', ['examples/shared.properties'], examples.map(example => example.project)],
       ['documentation', ['README.md', 'site/src/content/docs/start/index.md'], []],
       ['benchmark', ['.github/benchmarks/run.sh', '.github/workflows/benchmarks.yml'], []],
@@ -199,7 +200,7 @@ function matrixExamples() {
 }
 
 function selectedExamples(files) {
-  const shared = /^(bom|core|http|test|pac4j|micrometer|opentelemetry|openapi|mcp|build-logic|config|gradle|\.github\/ci)\//;
+  const shared = /^(bom|core|http|test|pac4j|micrometer|opentelemetry|openapi|mcp|build-logic|config|gradle|\.github\/(actions|ci))\//;
   const rootBuild = /^(build\.gradle|settings\.gradle|gradle\.properties|gradlew|gradlew\.bat|\.dockerignore|\.github\/workflows\/ci\.yml)$/;
   if (files.some(file => shared.test(file) || rootBuild.test(file)
     || (file.startsWith('examples/') && !examples.some(example => file.startsWith(example.directory + '/'))))) return examples;

@@ -5,28 +5,74 @@
 [![shoostr-core on Maven Central](https://img.shields.io/maven-central/v/io.github.suppierk/shoostr-core?label=shoostr-core)](https://central.sonatype.com/artifact/io.github.suppierk/shoostr-core)
 [![shoostr-test on Maven Central](https://img.shields.io/maven-central/v/io.github.suppierk/shoostr-test?label=shoostr-test)](https://central.sonatype.com/artifact/io.github.suppierk/shoostr-test)
 [![shoostr-core Javadoc](https://www.javadocs.dev/io.github.suppierk/shoostr-core/badge.svg)](https://www.javadocs.dev/io.github.suppierk/shoostr-core/latest)
+[![Web Frameworks Benchmark](https://web-frameworks-benchmark.vercel.app/frameworks/java/shoostr/badge-language.svg)](https://web-frameworks-benchmark.vercel.app/frameworks/java/shoostr/)
 
-A Java web framework for HTTP APIs.
+Shoostr is a Java web framework for HTTP APIs, built on [Jetty](https://jetty.org/).
+Register routes and handlers through a fluent Java API, without framework annotations.
 
-Define routes and handle requests through a fluent Java API. Build on Jetty and configure
-HTTP behavior in application code. Shoostr requires Java 21.
+[Install](https://suppierk.github.io/Shoostr/start/libraries/) · [First HTTP request](https://suppierk.github.io/Shoostr/start/first-request/) · [Guides](https://suppierk.github.io/Shoostr/) · [Java API](https://suppierk.github.io/Shoostr/start/api/)
 
-- Typed handlers and scoped integration configuration keep API behavior in your code.
-- Serve HTTP, multipart uploads, static files, streaming responses, SSE, and WebSockets.
-- Performance work measures latency, allocation, and retained memory.
+## Quick start
 
-Start with the [complete Java example and its HTTP test](https://suppierk.github.io/Shoostr/start/first-request/).
-Application code does not need framework annotations. Platform threads are the default;
-virtual threads are opt-in.
+You need Java 21 or later. Add `io.github.suppierk:shoostr-core` to serve HTTP and
+`io.github.suppierk:shoostr-test` to test it. The [installation guide](https://suppierk.github.io/Shoostr/start/libraries/)
+has current versions for Maven and Gradle.
 
-Your application chooses focused libraries and connects them through ordinary Java calls.
-Authentication, metrics, tracing, OpenAPI, and MCP integrations are optional. The
-[stream admission example](https://suppierk.github.io/Shoostr/lifecycle/executors/#compose-stream-admission)
-shows how an application uses Resilience4j's admission API and defines its HTTP failure
-response. Your team owns configuration, security updates, and compatibility checks for
-the libraries it selects.
+This application answers `GET /hello` with plain text. It logs its address through SLF4J;
+add a provider such as Logback to see the message.
 
-The public interfaces can change.
+```java
+import io.github.suppierk.shoostr.Shoostr;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+public final class HelloExample {
+    private static final Logger LOGGER =
+            LoggerFactory.getLogger(HelloExample.class);
+
+    public static void main(String[] args) throws Exception {
+        var app = application();
+        app.start();
+
+        LOGGER.info("Hello: http://127.0.0.1:{}/hello", app.port());
+    }
+
+    public static Shoostr application() {
+        return new Shoostr()
+            .routes(routes ->
+                routes.get(
+                    "/hello",
+                    (request, response) -> response.text("Hello, Shoostr!")
+                )
+            );
+    }
+}
+```
+
+Start it and open <http://127.0.0.1:8080/hello>. The server listens on every IPv4 interface by default;
+[server options](https://suppierk.github.io/Shoostr/application/server-options/) change the address and port.
+
+The [first-request guide](https://suppierk.github.io/Shoostr/start/first-request/) explains this class and tests it over HTTP.
+
+## What you can build
+
+- **HTTP APIs:** [route groups](https://suppierk.github.io/Shoostr/routing/groups/), [request parameters](https://suppierk.github.io/Shoostr/request/parameters/),
+  [JSON](https://suppierk.github.io/Shoostr/json/codec/) with the library you choose, and [error responses](https://suppierk.github.io/Shoostr/errors/exceptions/) for each group.
+- **Uploads and files:** [multipart forms](https://suppierk.github.io/Shoostr/bodies/multipart/), [downloads](https://suppierk.github.io/Shoostr/resources/downloads/)
+  and [static files](https://suppierk.github.io/Shoostr/resources/static/).
+- **Live data:** [streaming responses](https://suppierk.github.io/Shoostr/streaming/output/), [server-sent events](https://suppierk.github.io/Shoostr/streaming/sse/)
+  and [WebSockets](https://suppierk.github.io/Shoostr/websockets/managed/).
+
+Handlers run on platform threads by default. You can [select virtual threads](https://suppierk.github.io/Shoostr/lifecycle/executors/).
+
+Optional libraries connect [pac4j authentication](https://suppierk.github.io/Shoostr/security/pac4j/), [Micrometer metrics](https://suppierk.github.io/Shoostr/observability/metrics/),
+[OpenTelemetry tracing](https://suppierk.github.io/Shoostr/observability/tracing/), [OpenAPI documents](https://suppierk.github.io/Shoostr/openapi/documents/) and
+[MCP servers](https://suppierk.github.io/Shoostr/mcp/server/). You own the configuration, security updates and compatibility checks
+for the third-party libraries you select.
+
+## Releases
+
+Public interfaces can change between releases. Only the latest release of each library [receives fixes](SECURITY.md).
 
 ## Scope
 
@@ -36,6 +82,9 @@ through composition is outside that scope.
 
 Shoostr adds serving contracts where composition requires them. Integrations connect those
 contracts to existing libraries without recreating their features or introducing parallel
-configuration models.
+configuration models. The [guide to limiting concurrent streams](https://suppierk.github.io/Shoostr/lifecycle/stream-admission/) shows this composition with Resilience4j.
 
-[Documentation](https://suppierk.github.io/Shoostr/) · [Contribute](CONTRIBUTING.md) · [Apache License 2.0](LICENSE)
+## Contribute
+
+Read the [contribution guide](CONTRIBUTING.md) before you open a pull request.
+Shoostr uses the [Apache License 2.0](LICENSE).

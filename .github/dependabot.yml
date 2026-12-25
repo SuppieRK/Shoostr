@@ -22,7 +22,9 @@ updates:
           - '*'
 
   - package-ecosystem: github-actions
-    directory: /
+    directories:
+      - /
+      - /.github/actions/gradle
     schedule:
       interval: daily
     groups:

@@ -91,7 +91,6 @@ class PublishedConsumerTest {
             project.toString(),
             "--no-daemon",
             "--no-build-cache",
-            "--refresh-dependencies",
             "--console=plain",
             "--max-workers=2",
             "--gradle-user-home",

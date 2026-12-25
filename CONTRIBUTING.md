@@ -34,25 +34,47 @@ and `verifyConstructorFieldsTest` tasks run through `check` for every Java proje
 including build logic, examples and benchmarks. They resolve field bindings, so local
 variables, parameters and static fields are outside this rule. There are no suppressions.
 
-The validation job runs `ciBuild` and MCP conformance. `ciBuild` retains all project
+The three validation jobs together run `ciBuild` and MCP conformance on separate runners.
+The `core` and `mcp` parts take the slowest suites. The `remaining` part runs `ciBuild`
+without those checks, so it covers new projects by default. When you move a check to
+another part, name it there and exclude it from `remaining`. `ciBuild` retains all project
 checks and assembles libraries and benchmark projects. Example compilation remains
 necessary for Java tests. The selected container matrix owns example packaging.
 The ordinary local `build` command still assembles all projects.
-Trusted runs include Sonar in the same Gradle invocation, so analysis reuses test
-results without republishing the consumer fixture and rerunning core tests.
+
+After the validation jobs, the `analysis` job runs Sonar on the coverage and test results
+they recorded. It compiles the sources again and runs no tests.
 
 Trusted pull requests and CI runs in `SuppieRK/Shoostr` must pass the Sonar quality gate
 and have zero open issues. A missing analysis token, scanner failure, failed quality gate,
-API error or nonzero issue count fails validation and the required `build` check.
+API error or nonzero issue count fails the `analysis` job and the required `build` check.
 Fork and Dependabot pull requests run validation without Sonar; repository secrets remain
 restricted to trusted analysis.
 
-The `validation-results` artifact contains JUnit reports, published-consumer and MCP
-conformance evidence, CI-script coverage and scanner task metadata, including after failure.
+The `validation-results-<part>` artifacts contain JUnit reports, coverage, published-consumer and
+MCP conformance evidence, including after failure. `analysis-results` contains scanner task metadata.
 
 The aggregate `build` job runs even when another required job fails or is skipped. Main's ruleset
 requires `build` from GitHub Actions and an up-to-date branch; the existing administrator
 bypass is retained.
+
+### Dependency downloads
+
+Maven Central limits requests by address, and hosted runners share addresses with other projects.
+CI therefore downloads each dependency as rarely as possible:
+
+- The [Gradle setup action](.github/actions/gradle/action.yml) restores one shared cache in every CI job
+  that uses Gradle, and in publication. After a build-file change, it restores the latest earlier cache, so Gradle
+  downloads only what changed.
+- When no saved cache matches the current build files, the `remaining` part on `main` saves one.
+  It runs `downloadDependencies` first to include what the other jobs need.
+  A pull request saves its own cache only when it had nothing to restore.
+- Example jobs copy the restored downloads into Docker's Gradle cache mount before they build an image.
+- Core tests that start separate Gradle builds read a copy through
+  [`GRADLE_RO_DEP_CACHE`](https://docs.gradle.org/current/userguide/dependency_caching.html#sec:shared-readonly-cache).
+
+[`gradle.properties`](gradle.properties) also extends Gradle's retries for HTTP 429 and server errors
+to about a minute per request. These are internal Gradle settings; check their names when you upgrade Gradle.
 
 # Publish library artifacts
 
@@ -128,6 +150,8 @@ and [Central requirements](https://central.sonatype.org/publish/requirements/).
 
 The Starlight site in `site/` is for library consumers.
 The root README provides a short product overview. Other repository documents are for maintainers.
+After a README change, run `node --test .github/ci/readme.test.mjs` from the repository root. It compares
+the README application with the tested hello example and checks that linked guides and repository files exist.
 Keep contribution procedures, build diagnostics, provenance, and agent instructions out of the consumer site.
 Show focused library composition through public Shoostr interfaces, with caller-owned
 configuration and resources. Keep dependency-wiring, dependency-injection and general service
@@ -408,8 +432,8 @@ The Jib stage inherits the distribution build's compiled workspace and Gradle ta
 history. CI builds Jib first, then the installed-distribution image; both images run
 their behavior and shutdown checks. Observability backend tests run in the Jib pass
 before the first Compose startup. Building the standalone Jib target also runs
-`installDist`. The Gradle cache mount reuses downloads within the builder; it does
-not establish persistent caching across fresh hosted runners.
+`installDist`. The Gradle cache mount reuses downloads within the builder. On hosted runners,
+CI fills that mount from the [shared dependency cache](#dependency-downloads) first.
 
 Run `node --test .github/ci/example-containers.test.mjs` from the root for the inventory check.
 Set `EXAMPLE` to a registered example project and `BASE_URL` to its running listener for

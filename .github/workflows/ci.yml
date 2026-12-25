@@ -15,42 +15,41 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # Separate runners keep the timing-sensitive suites from competing for the same processors.
   validation:
+    name: validation (${{ matrix.part }})
     runs-on: ubuntu-latest
-    env:
-      EXPECTED_REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
-      TRUSTED_ANALYSIS: >-
-        ${{ github.repository == 'SuppieRK/Shoostr' &&
-        (github.event_name != 'pull_request' ||
-        (github.event.pull_request.head.repo.full_name == github.repository &&
-        github.event.pull_request.user.login != 'dependabot[bot]' && github.actor != 'dependabot[bot]')) }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: core
+            tasks: :core:check
+          - part: mcp
+            tasks: :mcp:check :mcp-example:check :mcp-example:conformanceTest :microbenchmarks:check
+          # Leaves out only the checks named by the other parts, so new projects are covered here.
+          - part: remaining
+            tasks: ciBuild -x :core:check -x :mcp:check -x :mcp-example:check -x :microbenchmarks:check
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          fetch-depth: 0
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
-      - name: Set up Java 21
-        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
-        with:
-          distribution: temurin
-          java-version: '21'
+      - name: Set up Java and Gradle
+        id: gradle
+        uses: ./.github/actions/gradle
 
-      - name: Set up Gradle and validate the wrapper
-        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
-        with:
-          cache-provider: basic
-
-      - name: Set up MCP compatibility tooling
+      - name: Set up Node.js
+        if: matrix.part != 'core'
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
-          cache: npm
-          cache-dependency-path: |
-            examples/17-mcp/package-lock.json
-            site/package-lock.json
+          cache: ${{ matrix.part == 'mcp' && 'npm' || '' }}
+          cache-dependency-path: examples/17-mcp/package-lock.json
 
       - name: Verify the CI gate with coverage
+        if: matrix.part == 'remaining'
         run: |
           mkdir -p build/reports/ci
           node --test --experimental-test-coverage \
@@ -59,56 +58,140 @@ jobs:
             .github/ci/*.test.mjs
 
       - name: Install pinned HTTP benchmark tool
+        if: matrix.part == 'remaining'
         run: bash .github/benchmarks/install-zrk.sh "$RUNNER_TEMP/benchmark-tools"
 
       - name: Verify benchmark resources and evidence
+        if: matrix.part == 'remaining'
         env:
           BENCHMARK_TEST_CGROUP: '1'
           ZRK_BINARY: ${{ runner.temp }}/benchmark-tools/zrk
         run: node --test .github/benchmarks/*.test.mjs
 
       - name: Install MCP conformance tooling
+        if: matrix.part == 'mcp'
         working-directory: examples/17-mcp
         run: npm ci --ignore-scripts
 
+      # Core tests run Gradle builds with their own Gradle home. Gradle reads this copy
+      # before it asks Maven Central, and requires that no other build writes to it.
+      - name: Share downloaded dependencies with nested Gradle builds
+        if: matrix.part == 'core' && steps.gradle.outputs.cache-matched-key != ''
+        run: |
+          mkdir -p "$RUNNER_TEMP/dependency-cache"
+          cp -R ~/.gradle/caches/modules-2 "$RUNNER_TEMP/dependency-cache/"
+          rm -f "$RUNNER_TEMP"/dependency-cache/modules-2/{*.lock,gc.properties}
+          echo "GRADLE_RO_DEP_CACHE=$RUNNER_TEMP/dependency-cache" >> "$GITHUB_ENV"
+
       - name: Build and verify
         env:
-          SONAR_TOKEN: ${{ env.TRUSTED_ANALYSIS == 'true' && secrets.SONAR_TOKEN || '' }}
-        shell: bash
+          TASKS: ${{ matrix.tasks }}
+        run: ./gradlew $TASKS --console=plain
+
+      # Only main saves entries for other branches. A pull request saves one for its own reruns
+      # when it had nothing to restore. An entry is never replaced, so only a complete run saves one.
+      - name: Resolve dependencies for the shared cache
+        id: resolve
+        if: >-
+          matrix.part == 'remaining' &&
+          steps.gradle.outputs.cache-matched-key != steps.gradle.outputs.cache-key &&
+          (github.ref == 'refs/heads/main' || steps.gradle.outputs.cache-matched-key == '')
         run: |
-          set -euo pipefail
-
-          gradle_args=(ciBuild :mcp-example:conformanceTest --console=plain)
-          if [[ "$TRUSTED_ANALYSIS" == true ]]; then
-            test -n "$SONAR_TOKEN"
-            npm --prefix site ci --ignore-scripts
-            test -s build/reports/ci/lcov.info
-            gradle_args+=(sonar -Dsonar.scm.revision="$EXPECTED_REVISION")
-            if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_REF_NAME" != main ]]; then
-              gradle_args+=(-Dsonar.branch.name="$GITHUB_REF_NAME")
-            fi
-          fi
-
-          ./gradlew "${gradle_args[@]}"
-
-          if [[ "$TRUSTED_ANALYSIS" == true ]]; then
-            node .github/ci/sonar-gate.mjs
-          fi
+          ./gradlew downloadDependencies testClasses --console=plain
+          ./gradlew --stop
+      - name: Save downloaded dependencies
+        if: steps.resolve.outcome == 'success'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ steps.gradle.outputs.cache-key }}
 
       - name: Preserve validation results
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: validation-results
+          name: validation-results-${{ matrix.part }}
           path: |
             **/build/test-results/**/TEST-*.xml
+            **/build/jacoco/*.exec
             **/build/reports/tests/
             build/reports/ci/
             core/build/reports/published-consumer/
             build/published-consumer-repository/
             examples/17-mcp/build/conformance/
-            build/sonar/report-task.txt
           include-hidden-files: true
+          if-no-files-found: warn
+
+  analysis:
+    needs: validation
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      EXPECTED_REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
+      TRUSTED_ANALYSIS: >-
+        ${{ github.repository == 'SuppieRK/Shoostr' &&
+        (github.event_name != 'pull_request' ||
+        (github.event.pull_request.head.repo.full_name == github.repository &&
+        github.event.pull_request.user.login != 'dependabot[bot]' && github.actor != 'dependabot[bot]')) }}
+    steps:
+      # Untrusted runs pass without analysis. Every later step requires a trusted run.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        if: env.TRUSTED_ANALYSIS == 'true'
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+
+      - name: Set up Java and Gradle
+        if: env.TRUSTED_ANALYSIS == 'true'
+        uses: ./.github/actions/gradle
+
+      - name: Set up Node.js
+        if: env.TRUSTED_ANALYSIS == 'true'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: site/package-lock.json
+
+      - name: Restore test results and coverage
+        if: env.TRUSTED_ANALYSIS == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: validation-results-*
+          merge-multiple: true
+
+      - name: Analyze and require zero open issues
+        if: env.TRUSTED_ANALYSIS == 'true'
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: |
+          set -euo pipefail
+
+          test -n "$SONAR_TOKEN"
+          # Each validation part must have delivered its coverage.
+          test -s core/build/jacoco/test.exec
+          test -s mcp/build/jacoco/test.exec
+          test -s http/build/jacoco/test.exec
+          test -s build/reports/ci/lcov.info
+          npm --prefix site ci --ignore-scripts
+
+          # The validation jobs already ran the tests; this reuses their recorded coverage.
+          gradle_args=(testClasses sonar -x test --console=plain -Dsonar.scm.revision="$EXPECTED_REVISION")
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_REF_NAME" != main ]]; then
+            gradle_args+=(-Dsonar.branch.name="$GITHUB_REF_NAME")
+          fi
+          ./gradlew "${gradle_args[@]}"
+
+          node .github/ci/sonar-gate.mjs
+
+      - name: Preserve analysis metadata
+        if: always() && env.TRUSTED_ANALYSIS == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: analysis-results
+          path: build/sonar/report-task.txt
           if-no-files-found: warn
 
   documentation:
@@ -128,13 +211,7 @@ jobs:
           node-version: '22'
           cache: npm
           cache-dependency-path: site/package-lock.json
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
-        with:
-          distribution: temurin
-          java-version: '21'
-      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
-        with:
-          cache-provider: basic
+      - uses: ./.github/actions/gradle
       - name: Install documentation and browser tooling
         working-directory: site
         run: |
@@ -198,21 +275,20 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
-        if: matrix.project == 'micrometer-example' || matrix.project == 'opentelemetry-example'
-        with:
-          distribution: temurin
-          java-version: '21'
-      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
-        if: matrix.project == 'micrometer-example' || matrix.project == 'opentelemetry-example'
-        with:
-          cache-provider: basic
+      - id: gradle
+        uses: ./.github/actions/gradle
       - name: Install Inspector browser checks
         if: matrix.project == 'mcp-example'
         working-directory: examples/17-mcp
         run: |
           npm ci --ignore-scripts
           node node_modules/playwright/cli.js install --with-deps firefox
+      - name: Share downloaded dependencies with the image builds
+        if: steps.gradle.outputs.cache-matched-key != ''
+        run: |
+          docker buildx build -f .github/ci/seed-gradle-cache.Dockerfile \
+            --build-context modules="$HOME/.gradle/caches/modules-2" \
+            --build-context wrapper="$HOME/.gradle/wrapper" .github/ci
       - name: Build and verify both container paths
         shell: bash
         run: |
@@ -306,18 +382,20 @@ jobs:
 
   build:
     if: ${{ always() }}
-    needs: [validation, example-inventory, examples, documentation]
+    needs: [validation, analysis, example-inventory, examples, documentation]
     runs-on: ubuntu-latest
     steps:
       - name: Require all validation jobs
         env:
           VALIDATION: ${{ needs.validation.result }}
+          ANALYSIS: ${{ needs.analysis.result }}
           INVENTORY: ${{ needs.example-inventory.result }}
           RUN_EXAMPLES: ${{ needs.example-inventory.outputs.run }}
           EXAMPLES: ${{ needs.examples.result }}
           DOCUMENTATION: ${{ needs.documentation.result }}
         run: |
           test "$VALIDATION" = success
+          test "$ANALYSIS" = success
           test "$DOCUMENTATION" = success
           test "$INVENTORY" = success
           if [[ "$RUN_EXAMPLES" == true ]]; then

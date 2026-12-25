@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Shoostr is experimental. Only the latest published release of each artifact is supported.
+Only the latest published release of each artifact is supported.
 Security fixes land on the `main` branch and ship in a new release. Older releases do not receive fixes.
 
 ## Report a vulnerability
