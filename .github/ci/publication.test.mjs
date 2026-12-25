@@ -40,13 +40,58 @@ test('an independent release requires its exact old dependency binary', async ()
   await assert.rejects(selectProjects([library('mcp', mcp.version, { missing: oldCore })], exists), /Unknown dependency/);
 });
 
-test('Central lookup errors fail instead of selecting an artifact for upload', async t => {
-  const fetch = t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 503 }));
-  await assert.rejects(selectProjects([http]), /HTTP 503/);
-  fetch.mock.mockImplementation(async () => new Response(null, { status: 404 }));
+for (const status of [429, 503]) {
+  test(`Central lookups wait and try again after HTTP ${status}`, async t => {
+    const waits = recordWaits(t);
+    const fetch = mockCentral(t, [status, status, 404]);
 
-  assert.deepEqual(await selectProjects([http]), [http]);
+    assert.deepEqual(await selectProjects([http]), [http]);
+    assert.equal(fetch.mock.callCount(), 3);
+    assert.deepEqual(waits, [15_000, 30_000]);
+  });
+
+  test(`a lasting HTTP ${status} fails instead of selecting an artifact for upload`, async t => {
+    const waits = recordWaits(t);
+    const fetch = mockCentral(t, [status]);
+
+    await assert.rejects(selectProjects([http]), new RegExp(`HTTP ${status}`));
+    assert.equal(fetch.mock.callCount(), 4);
+    assert.deepEqual(waits, [15_000, 30_000, 60_000]);
+  });
+}
+
+test('a version found after a retry is not selected for upload', async t => {
+  recordWaits(t);
+  mockCentral(t, [429, 200]);
+
+  await assert.rejects(selectProjects([http]), /No unpublished/);
 });
+
+test('Central lookup errors that waiting cannot fix fail at once', async t => {
+  const waits = recordWaits(t);
+  const fetch = mockCentral(t, [403]);
+
+  await assert.rejects(selectProjects([http]), /HTTP 403/);
+  assert.equal(fetch.mock.callCount(), 1);
+  assert.deepEqual(waits, []);
+});
+
+function recordWaits(t) {
+  const waits = [];
+  t.mock.method(globalThis, 'setTimeout', (resume, milliseconds) => {
+    waits.push(milliseconds);
+    queueMicrotask(resume);
+  });
+
+  return waits;
+}
+
+function mockCentral(t, statuses) {
+  let lookup = 0;
+
+  return t.mock.method(globalThis, 'fetch', async () =>
+    new Response(null, { status: statuses[Math.min(lookup++, statuses.length - 1)] }));
+}
 
 test('a BOM release requires its pinned versions even when current library versions differ', async () => {
   const bom = library('bom', '2026.11.27.0', { core: core.version, http: http.version });
