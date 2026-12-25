@@ -44,6 +44,35 @@ on the affected listener. Shoostr keeps Jetty's default unless you change it. Th
 queue size. A larger queue lets more connections wait for acceptance. Check queue drops and response times under
 your expected load before you choose a size.
 
+### Choose a header cache size
+
+Jetty keeps a cache of repeated request headers, such as `Host`, `User-Agent` and `Cookie`, for each HTTP/1.1
+connection. It allocates the cache at the second request and holds it until the connection closes. The full size
+is allocated even when the client sends few headers. HTTP/2 connections do not use this cache.
+
+Shoostr keeps Jetty's default size of 1,024. The size is roughly the number of characters of header names and values
+that the cache can hold, not bytes of heap. When a new value does not fit, Jetty clears the cache and starts again.
+It does not cache most values that are longer than the size.
+
+The default suits most applications, including those behind a proxy that reuses a small number of connections.
+Consider another choice in these cases.
+
+- Many clients hold reused HTTP/1.1 connections open and heap is the limit. At the default size, 10,000 such
+  connections hold about 1 GB of caches.
+- Clients send large cookies or tokens that fill the cache.
+
+To change the size, call `app.modifyHttpConfiguration(http -> http.setHeaderCacheSize(0))` before startup.
+
+| Choice                                                                                    | Pros                                                                                                    | Cons                                                                                                                                                                                                 |
+|-------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Keep the default                                                                          | Parses repeated headers fastest when they fit in the cache.                                             | Holds about 100 KB of heap for each reused connection. When cacheable headers together exceed the size, for example with a 900-character session cookie, parsing can be slower than without a cache. |
+| Disable the cache with `setHeaderCacheSize(0)`                                            | Removes that memory cost. Parsing time does not depend on whether headers repeat or fit.                | Adds about 1 µs of parsing and up to 1 KB of short-lived allocation to a request whose headers would fit in the default cache.                                                                       |
+| Set a smaller size, such as `setHeaderCacheSize(256)`                                     | Reduces heap use in proportion to the size. A size of 256 holds about 25 KB for each reused connection. | Fewer clients send headers that fit. Ordinary browser headers exceed 256 and allocate more for each request than with the default or a disabled cache.                                               |
+| Keep the cache and shorten the connection idle timeout with `options.setIdleTimeout(...)` | Releases all memory of an idle connection sooner, not only its cache.                                   | Clients reconnect more often, which adds connection and TLS handshakes. The timeout also applies during a request, so stalled uploads and downloads can fail sooner.                                 |
+
+These figures come from Jetty 12.1.16 and vary with the headers, JVM and hardware. Measure heap use and response
+times with your own clients before you change the size.
+
 ## Example
 
 `NativeConfigurationExample.application(int port)` binds to loopback and serves `ready` at `GET /health`.
