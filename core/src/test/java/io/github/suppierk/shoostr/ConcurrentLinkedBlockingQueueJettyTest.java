@@ -59,7 +59,8 @@ class ConcurrentLinkedBlockingQueueJettyTest {
 
     assertTrue(worker.join(Duration.ofSeconds(3)));
     assertTrue(jobs.isEmpty());
-    assertThrows(RejectedExecutionException.class, () -> pool.execute(new PendingJob()));
+    final var rejected = new PendingJob();
+    assertThrows(RejectedExecutionException.class, () -> pool.execute(rejected));
   }
 
   @Test

@@ -28,6 +28,8 @@ import org.jspecify.annotations.Nullable;
  *     supported JDK implementation such as {@link java.util.concurrent.LinkedTransferQueue}.
  */
 @Deprecated(since = "2026.12.27.0", forRemoval = true)
+@SuppressWarnings(
+    "java:S1133") // The trial API deliberately warns consumers from its first release.
 public final class ConcurrentLinkedBlockingQueue<E> extends AbstractQueue<E>
     implements BlockingQueue<E> {
   private static final long ONE_WAITER = 1L << Integer.SIZE;
@@ -49,8 +51,7 @@ public final class ConcurrentLinkedBlockingQueue<E> extends AbstractQueue<E>
   /** {@inheritDoc} */
   @Override
   public boolean offer(E element) {
-    elements.add(element);
-    signalWaiter();
+    put(element);
     return true;
   }
 
@@ -64,7 +65,8 @@ public final class ConcurrentLinkedBlockingQueue<E> extends AbstractQueue<E>
   /** {@inheritDoc} */
   @Override
   public void put(E element) {
-    offer(element);
+    elements.add(element);
+    signalWaiter();
   }
 
   /** {@inheritDoc} */

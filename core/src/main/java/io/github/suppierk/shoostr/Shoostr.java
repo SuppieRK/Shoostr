@@ -1486,22 +1486,31 @@ public final class Shoostr {
         factory == null
             ? new QueuedThreadPool()
             : Objects.requireNonNull(factory.get(), "Thread pool factory returned null");
-    if (!pool.isStopped() || closed) {
-      throw new IllegalStateException("Startup requires a stopped pool and an open application");
+    if (!pool.isStopped()) {
+      throw new IllegalStateException("Startup requires a stopped thread pool");
     }
 
+    checkPoolStartupOpen();
     if (Boolean.TRUE.equals(options.getVirtualThreads())
-        && pool.getVirtualThreadsExecutor() == null
-        && !closed) {
+        && pool.getVirtualThreadsExecutor() == null) {
+      checkPoolStartupOpen();
       ownedVirtualThreads = Executors.newVirtualThreadPerTaskExecutor();
       pool.setVirtualThreadsExecutor(ownedVirtualThreads);
     }
 
+    checkPoolStartupOpen();
+    return pool;
+  }
+
+  /**
+   * Checks for reentrant closure after calling application-supplied pool code.
+   *
+   * @throws IllegalStateException if the application has closed
+   */
+  private void checkPoolStartupOpen() {
     if (closed) {
       throw new IllegalStateException("Application closed while configuring the thread pool");
     }
-
-    return pool;
   }
 
   /**
@@ -1886,15 +1895,7 @@ public final class Shoostr {
           failure = finishManagedWebSocketDispatch(failure);
           failure = closeStaticResources(failure);
 
-          try {
-            failure = closeOwnedVirtualThreads(failure);
-          } catch (Error executorFailure) {
-            final var executorCause = retainCloseFailure(executorFailure, failure);
-            failure = null;
-            fatal = (Error) mergeCloseFailure(fatal, executorCause);
-          }
-
-          final var cancellation = cancelPendingMatches(failure);
+          final var cancellation = stopExecutorAndCancelMatches(failure);
           if (cancellation instanceof Error cancellationFailure) {
             fatal = (Error) mergeCloseFailure(fatal, cancellationFailure);
             failure = null;
@@ -2020,6 +2021,25 @@ public final class Shoostr {
     }
 
     return failure;
+  }
+
+  /**
+   * Cancels pending exchanges even when a supplied pool fails during executor detachment.
+   *
+   * @param failure earlier shutdown failure, or null
+   * @return accumulated failure with the first fatal error taking precedence, or null
+   */
+  @SuppressWarnings("java:S1181") // Keep cancellation and later cleanup reachable on fatal errors.
+  private @Nullable Throwable stopExecutorAndCancelMatches(@Nullable IOException failure) {
+    try {
+      failure = closeOwnedVirtualThreads(failure);
+    } catch (Error executorFailure) {
+      final var fatal = retainCloseFailure(executorFailure, failure);
+      final var cancellation = cancelPendingMatches(null);
+      return cancellation == null ? fatal : mergeCloseFailure(fatal, cancellation);
+    }
+
+    return cancelPendingMatches(failure);
   }
 
   /**
