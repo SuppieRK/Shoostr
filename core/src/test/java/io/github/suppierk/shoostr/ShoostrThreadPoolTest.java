@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import io.github.suppierk.shoostr.testing.TestServer;
 import java.io.Closeable;
@@ -73,9 +74,7 @@ class ShoostrThreadPoolTest {
 
     try (Closeable cleanup = app::close) {
       assertThrows(NullPointerException.class, () -> app.threadPool(null));
-      app.threadPool(() -> {
-        throw new AssertionError("Closed before startup");
-      });
+      app.threadPool(() -> fail("Closed before startup"));
       assertThrows(IllegalStateException.class, () -> app.threadPool(QueuedThreadPool::new));
     }
 
@@ -199,7 +198,7 @@ class ShoostrThreadPoolTest {
     });
 
     if (fatal) {
-      final var cleanup = assertThrows(AssertionError.class, app::start);
+      final var cleanup = assertThrows(LinkageError.class, app::start);
       assertEquals("detach", cleanup.getMessage());
       assertEquals(1, cleanup.getSuppressed().length);
       assertSame(failure, cleanup.getSuppressed()[0]);
@@ -218,19 +217,19 @@ class ShoostrThreadPoolTest {
     final var pool = new RefusingPool(true);
     final var extension = new TrackingExtension();
     final var app = virtualApplication().withExtension(extension).threadPool(() -> pool);
-    final var failure = new AssertionError("startup");
+    final var failure = new LinkageError("startup");
     final var owned = new AtomicReference<ExecutorService>();
     app.modifyServer(server -> {
       owned.set(assertInstanceOf(ExecutorService.class, pool.getVirtualThreadsExecutor()));
       throw failure;
     });
 
-    final var primary = assertThrows(AssertionError.class, app::start);
+    final var primary = assertThrows(LinkageError.class, app::start);
     assertTrue(owned.get().isShutdown());
     assertTrue(extension.closed);
     assertSame(failure, primary);
     assertEquals(1, primary.getSuppressed().length);
-    assertInstanceOf(AssertionError.class, primary.getSuppressed()[0]);
+    assertInstanceOf(LinkageError.class, primary.getSuppressed()[0]);
     assertEquals("detach", primary.getSuppressed()[0].getMessage());
   }
 
@@ -265,7 +264,7 @@ class ShoostrThreadPoolTest {
     public void setVirtualThreadsExecutor(Executor executor) {
       if (executor == null) {
         if (fatal) {
-          throw new AssertionError("detach");
+          throw new LinkageError("detach");
         }
 
         throw new IllegalStateException("detach");
