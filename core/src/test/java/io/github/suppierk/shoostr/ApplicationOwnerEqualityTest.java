@@ -36,6 +36,7 @@ import org.eclipse.jetty.server.ServerConnector;
 import org.eclipse.jetty.session.SessionHandler;
 import org.eclipse.jetty.util.ssl.SslContextFactory;
 import org.eclipse.jetty.util.thread.AutoLock;
+import org.eclipse.jetty.util.thread.QueuedThreadPool;
 import org.junit.jupiter.api.Test;
 
 class ApplicationOwnerEqualityTest {
@@ -206,6 +207,10 @@ class ApplicationOwnerEqualityTest {
         .withPrefabValues(Request.class, exchanges.get(0).getKey(), exchanges.get(1).getKey())
         .withPrefabValues(Response.class, exchanges.get(0).getValue(), exchanges.get(1).getValue())
         .withPrefabValues(Server.class, nativeServers.get(0), nativeServers.get(1))
+        .withPrefabValues(
+            QueuedThreadPool.class,
+            (QueuedThreadPool) nativeServers.get(0).getThreadPool(),
+            (QueuedThreadPool) nativeServers.get(1).getThreadPool())
         .withPrefabValues(
             ServerConnector.class,
             (ServerConnector) nativeServers.get(0).getConnectors()[0],

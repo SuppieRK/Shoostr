@@ -32,6 +32,7 @@ import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 import org.eclipse.jetty.alpn.server.ALPNServerConnectionFactory;
 import org.eclipse.jetty.compression.server.CompressionConfig;
 import org.eclipse.jetty.compression.server.CompressionHandler;
@@ -110,6 +111,7 @@ public final class Shoostr {
   private @Nullable Codec codec;
   private boolean installing;
   private @Nullable TrustedProxy trustedProxy;
+  private @Nullable Supplier<? extends QueuedThreadPool> threadPoolFactory;
   private @Nullable Consumer<SslContextFactory.Server> tlsConfiguration;
   private @Nullable Consumer<SessionHandler> sessionConfiguration;
   private @Nullable Server server;
@@ -717,6 +719,40 @@ public final class Shoostr {
   }
 
   /**
+   * Selects the Jetty worker pool for this application. The factory runs once during startup,
+   * before the server is constructed. Without a factory, Jetty's default pool is used.
+   *
+   * <p>Supply a fresh, stopped pool dedicated to this application with an empty, unbounded job
+   * queue. Shoostr manages the accepted pool through Jetty, including shutdown after failed
+   * startup. A null result or a pool that is not stopped fails startup. The factory remains
+   * responsible for resources it creates but does not successfully transfer.
+   *
+   * <p>A virtual executor already configured on the pool stays caller-owned and takes precedence
+   * over {@link Options#getVirtualThreads()}. A later {@link #modifyServer(Consumer)} callback sees
+   * this same pool regardless of registration order.
+   *
+   * @param factory supplier of a dedicated Jetty pool
+   * @return this application
+   * @throws IllegalStateException if already configured, startup has begun or the app is closed
+   * @throws NullPointerException if the factory is null
+   */
+  public Shoostr threadPool(Supplier<? extends QueuedThreadPool> factory) {
+    lock.lock();
+
+    try {
+      if (started || closed || threadPoolFactory != null) {
+        throw new IllegalStateException("Thread pool must be configured once before startup");
+      }
+
+      threadPoolFactory = Objects.requireNonNull(factory);
+    } finally {
+      lock.unlock();
+    }
+
+    return this;
+  }
+
+  /**
    * Registers native Jetty configuration before startup. Callbacks run in registration order after
    * HTTP configuration, the default connector and application handler have been installed. Native
    * settings override defaults. Shoostr owns startup and shutdown; callbacks must preserve its
@@ -1321,6 +1357,7 @@ public final class Shoostr {
    * @return this application
    * @throws Exception if startup fails
    * @throws IllegalStateException if started, closed, or route registration is in progress
+   * @throws Error if startup or cleanup fails fatally, retaining the other failure if present
    */
   @SuppressWarnings(
       "java:S1181") // Startup cleanup must also run when Jetty or a callback throws Error.
@@ -1347,6 +1384,8 @@ public final class Shoostr {
           close();
         } catch (IOException cleanup) {
           failure.addSuppressed(cleanup);
+        } catch (Error cleanup) {
+          throw (Error) mergeCloseFailure(failure, cleanup);
         }
 
         throw failure;
@@ -1367,11 +1406,7 @@ public final class Shoostr {
    */
   private void startServer() throws Exception {
     final var dispatch = DispatchConfiguration.capture(this);
-    final var pool = new QueuedThreadPool();
-    if (Boolean.TRUE.equals(options.getVirtualThreads())) {
-      ownedVirtualThreads = Executors.newVirtualThreadPerTaskExecutor();
-      pool.setVirtualThreadsExecutor(ownedVirtualThreads);
-    }
+    final var pool = createThreadPool();
 
     server = new Server(pool);
     server.setStopTimeout(options.getShutdownTimeout().toMillis());
@@ -1434,6 +1469,39 @@ public final class Shoostr {
     }
 
     server.start();
+  }
+
+  /**
+   * Consumes the pool factory before Jetty takes ownership and supplies a missing virtual executor
+   * when requested. A factory can call back into this application's lifecycle under the same lock.
+   *
+   * @return the dedicated stopped pool
+   * @throws IllegalStateException if the pool is not stopped or the application closed
+   * @throws NullPointerException if the factory returned null
+   */
+  private QueuedThreadPool createThreadPool() {
+    final var factory = threadPoolFactory;
+    threadPoolFactory = null;
+    final var pool =
+        factory == null
+            ? new QueuedThreadPool()
+            : Objects.requireNonNull(factory.get(), "Thread pool factory returned null");
+    if (!pool.isStopped() || closed) {
+      throw new IllegalStateException("Startup requires a stopped pool and an open application");
+    }
+
+    if (Boolean.TRUE.equals(options.getVirtualThreads())
+        && pool.getVirtualThreadsExecutor() == null
+        && !closed) {
+      ownedVirtualThreads = Executors.newVirtualThreadPerTaskExecutor();
+      pool.setVirtualThreadsExecutor(ownedVirtualThreads);
+    }
+
+    if (closed) {
+      throw new IllegalStateException("Application closed while configuring the thread pool");
+    }
+
+    return pool;
   }
 
   /**
@@ -1787,6 +1855,7 @@ public final class Shoostr {
       } finally {
         serverConfigurations.clear();
         httpConfigurations.clear();
+        threadPoolFactory = null;
         tlsConfiguration = null;
         sessionConfiguration = null;
       }
@@ -1816,7 +1885,14 @@ public final class Shoostr {
         try {
           failure = finishManagedWebSocketDispatch(failure);
           failure = closeStaticResources(failure);
-          failure = closeOwnedVirtualThreads(failure);
+
+          try {
+            failure = closeOwnedVirtualThreads(failure);
+          } catch (Error executorFailure) {
+            final var executorCause = retainCloseFailure(executorFailure, failure);
+            failure = null;
+            fatal = (Error) mergeCloseFailure(fatal, executorCause);
+          }
 
           final var cancellation = cancelPendingMatches(failure);
           if (cancellation instanceof Error cancellationFailure) {
@@ -1953,18 +2029,23 @@ public final class Shoostr {
    * @return accumulated shutdown failure, or null
    */
   private @Nullable IOException closeOwnedVirtualThreads(@Nullable IOException failure) {
-    if (ownedVirtualThreads != null) {
+    final var owned = ownedVirtualThreads;
+    if (owned != null) {
       try {
         if (server != null
             && server.getThreadPool() instanceof QueuedThreadPool pool
-            && ownedVirtualThreads.equals(pool.getVirtualThreadsExecutor())) {
+            && owned.equals(pool.getVirtualThreadsExecutor())) {
           // Let native late cleanup use Jetty's policy instead of a closed virtual delegate.
           pool.setVirtualThreadsExecutor(null);
         }
-
-        ownedVirtualThreads.shutdownNow();
       } catch (RuntimeException executorFailure) {
-        return appendCloseFailure(failure, "Could not close HTTP executor", executorFailure);
+        failure = appendCloseFailure(failure, "Could not detach HTTP executor", executorFailure);
+      } finally {
+        try {
+          owned.shutdownNow();
+        } catch (RuntimeException executorFailure) {
+          failure = appendCloseFailure(failure, "Could not close HTTP executor", executorFailure);
+        }
       }
     }
 
