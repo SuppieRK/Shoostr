@@ -31,7 +31,7 @@ Passez l’instance voulue aux méthodes réutilisables d’enregistrement de ro
 - Pour une `ApplicationExtension`, utilisez `app.withExtension(instance)` avant d’enregistrer les routes. Utilisez `app.withExtension(instance, settings -> ...)` pour personnaliser les valeurs par défaut. Les points de terminaison enregistrés héritent de la sélection. Shoostr refuse une seconde sélection de la même instance au niveau de l’application.
 - Utilisez `lifecycle.withoutExtension(instance)` pour exclure son comportement de la portée. Les fonctions de rappel de l’installation et les ressources détenues restent attachées à l’application. À un niveau plus profond, `withExtension(instance)` inclut de nouveau le même fournisseur avec les paramètres conservés.
 
-### Suivez le cycle de vie du fournisseur
+### Respecter le cycle de vie du fournisseur
 
 Shoostr appelle les méthodes de l’extension aux moments suivants.
 
@@ -56,7 +56,7 @@ L’authentification, CSRF et CORS conservent l’instance sélectionnée malgr�
 
 Les sessions HTTP utilisent la configuration de Jetty au niveau de l’application et l’API de requête habituelle. Consultez [les sessions](../../security/sessions/).
 
-### Enregistrer des callbacks et des métadonnées de routage
+### Enregistrer des fonctions de rappel et des métadonnées de route
 
 Dans `configure(...)`, utilisez le `Lifecycle` fourni pour enregistrer le traitement des requêtes des routes et groupes sélectionnés. Utilisez `endpoint.onRoute(...)` pour recevoir les métadonnées d’enregistrement avant le démarrage. Le tableau indique quelles méthodes sont disponibles au niveau de l’application, dans la portée locale ou aux deux niveaux.
 

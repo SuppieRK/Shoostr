@@ -47,7 +47,7 @@ Beachte beim Festlegen der Werte folgende Grenzen.
 - **Frühzeitige Antworten**. Wenn eine Antwort wie `413` abgeschlossen ist, bevor der Client den gesamten Body gesendet hat, begrenzt `earlyReplyTimeout` die Zeit, in der die HTTP/1-Verbindung weitere Eingaben verwirft. Die Datenmenge ist dabei nicht begrenzt. Die Verbindung schließt früher, wenn die Übertragung endet oder der Client etwa eine Sekunde pausiert. Bei einem sehr kurzen Zeitlimit kann sich die Verbindung schließen, bevor der Client die Antwort liest.
 - **Bytegrenzen**. Verwende positive Werte. `maxRequestBytes` muss außerdem kleiner als `Integer.MAX_VALUE` sein.
 - **Anzahl der Parameter**. Setze `maxParameters` auf einen positiven Wert. Für die Abfrage und das URL-kodierte Formular gilt die Grenze jeweils separat. Jeder wiederholte Name zählt als eigenes Paar. Siehe [Anfrageparameter](../../request/parameters/).
-- **Multipart-Grenzen**. Lege über [`MultipartOptions`](../../bodies/multipart/) die Obergrenzen für die Gesamtgröße, einzelne Teile und den Speicherverbrauch fest.
+- **Multipart-Grenzen**. Lege über [`MultipartOptions`](../../bodies/multipart/) die Obergrenzen für die Gesamtgröße, einzelne Teile und die Zwischenspeicherung fest.
 
 Über die booleschen Einstellungen steuerst du Ausführung und Transport.
 
@@ -56,7 +56,7 @@ Beachte beim Festlegen der Werte folgende Grenzen.
 - **Abweichendes URL-Schema**. Shoostr gibt `421` zurück, wenn eine Anfrage über eine unverschlüsselte Verbindung eine URL mit dem Schema `https` oder `wss` angibt. Einige Proxys senden solche Anfragen, nachdem sie TLS terminiert haben. Braucht deine Anwendung die Clientadresse oder soll `isEffectivelySecure()` die HTTPS-Verbindung des Clients erkennen, trage die Proxy-Adresse mit [`trustedProxies(...)`](../../security/proxies/) als vertrauenswürdig ein und lasse den Proxy die Weiterleitungsheader senden. Auch der [pac4j-Adapter](../../security/pac4j/) setzt das voraus. Andernfalls kannst du mit `options.setAllowSchemeMismatch(true)` solche Anfragen von jeder Gegenstelle zulassen.
   - Aktiviere diese Option nur, wenn Clients den Listener ausschließlich über deinen Proxy erreichen. Wer direkt auf den Listener zugreift, kann das Schema in `scheme()`, `url()` und `effectiveUrl()` selbst bestimmen. CORS und CSRF vergleichen den Ursprung mit diesem Schema.
   - Die Option stuft keine Weiterleitungsheader als vertrauenswürdig ein. Ohne `trustedProxies(...)` liefern `isSecure()` und `isEffectivelySecure()` für diese Anfragen `false`, selbst wenn der Client HTTPS verwendet hat. Das URL-Schema allein belegt keine HTTPS-Verbindung.
-  - Markiere Sitzungscookies mit [`setSecureCookies(true)`](../../security/sessions/) als `Secure`, statt dich auf das Schema zu verlassen.
+  - Markiere Sitzungs-Cookies mit [`setSecureCookies(true)`](../../security/sessions/) als `Secure`, statt dich auf das Schema zu verlassen.
 - **Komprimierung**. Rufe `options.setCompression(true)` auf, um gzip für geeignete Antworten zu aktivieren. Mit `response.disableCompression()` deaktivierst du die Komprimierung für eine einzelne Antwort. Für eine Datei enthält die `HEAD`-Antwort dieselben Werte für `Content-Encoding` und `ETag` wie die entsprechende `GET`-Antwort. Shoostr dekomprimiert eingehende Anfragebodys nicht automatisch.
 
 Du kannst `Options` aus einer externen Konfiguration laden und Jetty vor dem Start anpassen.

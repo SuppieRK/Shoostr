@@ -31,7 +31,7 @@ import test from '../../../../../../examples/13-extensions/src/test/java/io/gith
 - `ApplicationExtension` の場合は、ルートを登録する前に `app.withExtension(instance)` を使います。デフォルト値を変更するには `app.withExtension(instance, settings -> ...)` を使います。登録したエンドポイントはこの選択を継承します。同じインスタンスをアプリケーションレベルで再び選択すると、Shoostr は拒否します。
 - `lifecycle.withoutExtension(instance)` を使うと、そのスコープで拡張機能の処理を除外できます。インストール時のコールバックとリソースの管理は引き続きアプリケーションが担います。子孫スコープで `withExtension(instance)` を呼び出すと、同じプロバイダーを以前の設定で再び有効にできます。
 
-### プロバイダーのライフサイクルに従ってください。
+### プロバイダーのライフサイクルに従う
 
 Shoostr は、次のタイミングで拡張機能のメソッドを呼び出します。
 

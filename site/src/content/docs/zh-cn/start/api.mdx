@@ -8,8 +8,7 @@ export const javadoc = (module, path = 'index.html') =>
   `${import.meta.env.BASE_URL.replace(/\/$/, '')}/javadoc/${module}/latest/${path}`;
 export const prefix = 'io/github/suppierk/shoostr/';
 
-通过以下 Javadoc 可以查阅各类型所属的包、方法签名、重载和异常。
-这些文档对应的版本与 [Maven 和 Gradle 安装指南](../libraries/)中列出的版本一致。
+通过以下 Javadoc 可以查阅各类型所属的包、方法签名、重载和异常。这些文档对应的版本与 [Maven 和 Gradle 安装指南](../libraries/)中列出的版本一致。
 
 ## 核心类型
 
@@ -21,9 +20,9 @@ export const prefix = 'io/github/suppierk/shoostr/';
 | <a href={javadoc('core', prefix + 'Request.html')}><code>Request</code></a> | 读取当前收到的请求。 | [请求参数](../../request/parameters/) |
 | <a href={javadoc('core', prefix + 'Response.html')}><code>Response</code></a> | 为当前 HTTP 交互设置响应状态码、响应头和输出内容。 | [响应体](../../responses/bodies/) |
 | <a href={javadoc('core', prefix + 'Lifecycle.html')}><code>Lifecycle</code></a> | 配置局部钩子并选择扩展。 | [请求钩子](../../lifecycle/hooks/) |
-| <a href={javadoc('core', prefix + 'Extension.html')}><code>Extension</code></a> | 定义扩展提供方的初始化方法和所有权移交方法。 | [创建扩展](../../extensions/route-metadata/) |
-| <a href={javadoc('core', prefix + 'ApplicationExtension.html')}><code>ApplicationExtension</code></a> | 允许扩展提供方设置应用的默认值。 | [创建扩展](../../extensions/route-metadata/) |
-| <a href={javadoc('core', prefix + 'RouteExtension.html')}><code>RouteExtension</code></a> | 允许扩展提供方为选定的路由或路由组指定配置和行为。 | [创建扩展](../../extensions/route-metadata/) |
+| <a href={javadoc('core', prefix + 'Extension.html')}><code>Extension</code></a> | 定义扩展提供者的初始化方法和所有权移交方法。 | [创建扩展](../../extensions/route-metadata/) |
+| <a href={javadoc('core', prefix + 'ApplicationExtension.html')}><code>ApplicationExtension</code></a> | 允许扩展提供者设置应用的默认值。 | [创建扩展](../../extensions/route-metadata/) |
+| <a href={javadoc('core', prefix + 'RouteExtension.html')}><code>RouteExtension</code></a> | 允许扩展提供者为选定的路由或路由组指定配置和行为。 | [创建扩展](../../extensions/route-metadata/) |
 | <a href={javadoc('core', prefix + 'RequestObservation.html')}><code>RequestObservation</code></a> | 在调用期间关联请求上下文，并观察请求何时完成。 | [端点执行](../../lifecycle/executors/) |
 | <a href={javadoc('core', prefix + 'RequestOutcome.html')}><code>RequestOutcome</code></a> | 请求完成后，提供独立于原请求对象的状态和失败信息。 | [请求钩子](../../lifecycle/hooks/) |
 | <a href={javadoc('core', prefix + 'Options.html')}><code>Options</code></a> | 在构建应用之前配置监听器、执行方式和资源限制。 | [服务器选项](../../application/server-options/) |

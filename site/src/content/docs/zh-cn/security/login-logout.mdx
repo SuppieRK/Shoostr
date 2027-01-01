@@ -34,7 +34,7 @@ import test from '../../../../../../examples/14-security/src/test/java/io/github
 ## 示例
 
 1. 发送 `GET /login` 获取 CSRF 令牌。此操作会按需创建匿名会话，并且仅在会话尚未设置主题时设置默认主题。
-2. 发送 `POST /login`，在表单正文中各提供一个 `username` 和 `password`。同时携带当前的会话 Cookie、CSRF 令牌和允许的来源信息。
+2. 发送 `POST /login`，在表单请求体中各提供一个 `username` 和 `password`。同时携带当前的会话 Cookie、CSRF 令牌和允许的来源信息。
 3. 通过 CSRF 检查后，处理器验证凭据，再持有会话锁，确认会话仍为匿名状态。随后它更新会话标识符，为新标识符创建令牌，存入账号 ID，并返回新令牌。原有主题保持不变。
 4. 使用新的 Cookie 和令牌执行 `POST /account/theme` 等写操作。使用 `GET /account/me` 读取账号和主题。
 

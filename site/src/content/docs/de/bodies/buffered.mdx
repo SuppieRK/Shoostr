@@ -31,7 +31,7 @@ Wähle für jede Anfrage genau einen Lesemodus für den Body.
 | Streaming | `input()` | Ein Stream mit Größenlimit rückt mit jedem gelesenen Byte vor |
 | Multipart | Zugriffsmethoden für Multipart-Felder und Dateien | Die eingelesenen Teile bleiben für die Dauer der Anfrage verfügbar |
 
-Der Zugriff auf URL-kodierte Formulare verwendet denselben gepufferten Body wie die Text- und Bytemethoden. Bei einer Anfrage ohne Multipart-Daten liefert die Dateisuche ein leeres Ergebnis, ohne die Eingabe zu lesen.
+Der Zugriff auf URL-kodierte Formulare verwendet denselben gepufferten Body wie die Text- und Bytemethoden. Bei einer Anfrage ohne Multipart-Daten liefert die Dateisuche ein leeres Ergebnis, ohne den Body für einen Lesemodus zu beanspruchen.
 
 ## Beispiel
 

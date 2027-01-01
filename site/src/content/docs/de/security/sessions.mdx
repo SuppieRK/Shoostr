@@ -1,6 +1,6 @@
 ---
 title: "Sitzungszustand speichern und Sitzungs-ID erneuern"
-description: "Verwalte den HTTP-Sitzungszustand mit Jetty. Konfiguriere Sitzungscookies und dateibasierte Speicherung, erneuere Sitzungs-IDs und mache Sitzungen ungültig."
+description: "Verwalte den HTTP-Sitzungszustand mit Jetty. Konfiguriere Sitzungs-Cookies und dateibasierte Speicherung, erneuere Sitzungs-IDs und mache Sitzungen ungültig."
 next:
   label: "Schreibzugriffe mit Cookies vor CSRF schützen"
   link: ../csrf/
@@ -14,7 +14,7 @@ import test from '../../../../../../examples/14-security/src/test/java/io/github
 
 Mit einer HTTP-Sitzung kannst du den Anwendungszustand unter einer Sitzungs-ID über mehrere Anfragen hinweg speichern. Ein Anfrageattribut gilt nur für einen einzelnen Austausch von Anfrage und Antwort. Der Principal identifiziert den Aufrufer. Wenn die Sitzung Kontodaten enthält, prüfe die Identität des Aufrufers per [Authentifizierung](../authentication/).
 
-Das Beispiel speichert die bevorzugte Darstellung in einer Jetty-Sitzung. Es legt die Sitzung bei Bedarf an, erneuert ihre ID und macht die Sitzung schließlich ungültig, wobei es den gespeicherten Zustand löscht.
+Das Beispiel speichert das bevorzugte Design in einer Jetty-Sitzung. Es legt die Sitzung bei Bedarf an, erneuert ihre ID und macht die Sitzung schließlich ungültig, wobei es den gespeicherten Zustand löscht.
 
 - Rufe `app.sessions()` auf, um Sitzungen zu aktivieren, oder `app.sessions(handler -> ...)`, um den Jetty-Handler zu konfigurieren.
 - Für gewöhnliche Anfragen verwendet Shoostr einen gemeinsamen Sitzungs-Handler für die gesamte Anwendung. Eine Sitzung entsteht erst, wenn der Anwendungscode sie anfordert. Greife über die reguläre Anfrage-API darauf zu.

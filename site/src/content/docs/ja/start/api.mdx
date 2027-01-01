@@ -8,8 +8,7 @@ export const javadoc = (module, path = 'index.html') =>
   `${import.meta.env.BASE_URL.replace(/\/$/, '')}/javadoc/${module}/latest/${path}`;
 export const prefix = 'io/github/suppierk/shoostr/';
 
-以下の Javadoc で、各型が属するパッケージ、メソッドのシグネチャ、オーバーロード、例外を確認できます。
-対象バージョンは [Maven と Gradle のインストールガイド](../libraries/)に記載されているものと同じです。
+以下の Javadoc で、各型が属するパッケージ、メソッドのシグネチャ、オーバーロード、例外を確認できます。対象バージョンは [Maven と Gradle のインストールガイド](../libraries/)に記載されているものと同じです。
 
 ## コアモジュールの型
 
@@ -41,7 +40,7 @@ export const prefix = 'io/github/suppierk/shoostr/';
 
 | 型 | 役割 | ガイド |
 | --- | --- | --- |
-| <a href={javadoc('pac4j', prefix + 'pac4j/Pac4j.html')}><code>Pac4j</code></a> | 設定済みの pac4j ダイレクトクライアントで認証します。 | [pac4j による認証](../../security/pac4j/) |
+| <a href={javadoc('pac4j', prefix + 'pac4j/Pac4j.html')}><code>Pac4j</code></a> | 設定済みの pac4j の直接クライアントで認証します。 | [pac4j による認証](../../security/pac4j/) |
 | <a href={javadoc('micrometer', prefix + 'micrometer/MicrometerMetrics.html')}><code>MicrometerMetrics</code></a> | リクエストのメトリクスを利用中の Micrometer レジストリに記録します。 | [リクエストのメトリクス](../../observability/metrics/) |
 | <a href={javadoc('opentelemetry', prefix + 'opentelemetry/OpenTelemetryTracing.html')}><code>OpenTelemetryTracing</code></a> | 利用中の OpenTelemetry SDK でリクエストのスパンを作成します。 | [リクエストのトレース](../../observability/tracing/) |
 | <a href={javadoc('openapi', prefix + 'openapi/OpenApi.html')}><code>OpenApi</code></a> | 明示的に指定した OpenAPI 操作の説明を集め、生成したドキュメントを配信します。 | [OpenAPI ドキュメント](../../openapi/documents/) |

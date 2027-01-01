@@ -30,12 +30,12 @@ import test from '../../../../../../examples/14-security/src/test/java/io/github
 | メソッド | `GET` と `HEAD`。空集合ならどのメソッドも許可しません。`allMethods()` は有効なメソッドトークンをすべて許可します。 |
 | 許可するリクエストヘッダー | ブラウザーのセーフリストにあるリクエストヘッダーのみ。 |
 | 公開するレスポンスヘッダー | ブラウザーのセーフリストにあるレスポンスヘッダーのみ。 |
-| 資格情報 | `false`。資格情報を伴う共有を許可するには、オリジンを正確に指定し、公開するヘッダーを名前で列挙します。 |
+| 認証情報 | `false`。認証情報を伴う共有を許可するには、オリジンを正確に指定し、公開するヘッダーを名前で列挙します。 |
 | キャッシュの有効期間 | 5 秒。`0` にするとブラウザーのプリフライトキャッシュを無効にします。 |
 
 オリジンやヘッダーの集合にワイルドカードがあると、同じ集合内のほかの値すべてに優先します。プリフライトの応答には、要求されたメソッドとヘッダーのうち検証を通過したものが列挙されます。メソッドやリクエストヘッダーにワイルドカードを使った場合も同様です。[Fetch 仕様の CORS プロトコル](https://fetch.spec.whatwg.org/#http-cors-protocol)を参照してください。
 
-ブラウザーはプリフライトで `OPTIONS` リクエストに `Origin` と `Access-Control-Request-Method` を付けて送信します。資格情報は含めません。[Fetch 仕様の資格情報に関する規則](https://fetch.spec.whatwg.org/#cors-protocol-and-credentials)を参照してください。
+ブラウザーはプリフライトで `OPTIONS` リクエストに `Origin` と `Access-Control-Request-Method` を付けて送信します。認証情報は含めません。[Fetch 仕様の認証情報に関する規則](https://fetch.spec.whatwg.org/#cors-protocol-and-credentials)を参照してください。
 
 - Shoostr は認証、CSRF チェック、ネイティブセッション処理の前に、要求されたメソッドで対象を検索します。
 - プリフライトを許可すると `204` を返し、設定したキャッシュ有効期間と必要な `Vary` フィールドを付けます。Shoostr は `OPTIONS` ハンドラーがなくても処理できます。
@@ -63,12 +63,12 @@ import test from '../../../../../../examples/14-security/src/test/java/io/github
 
 ## 実装例
 
-アプリケーションのポリシーでは、`https://app.example` に対して `GET` と `POST` のレスポンスの共有を許可します。プリフライトで `Authorization` と `Content-Type` を要求でき、スクリプトは実際のレスポンスから `X-Request-Id` を読み取れます。資格情報を伴う共有を有効にし、プリフライトキャッシュの有効期間を 600 秒とします。
+アプリケーションのポリシーでは、`https://app.example` に対して `GET` と `POST` のレスポンスの共有を許可します。プリフライトで `Authorization` と `Content-Type` を要求でき、スクリプトは実際のレスポンスから `X-Request-Id` を読み取れます。認証情報を伴う共有を有効にし、プリフライトキャッシュの有効期間を 600 秒とします。
 
 | スコープ | ポリシー |
 | --- | --- |
 | アプリケーションのデフォルト（`/messages` を含む） | 上記のアプリケーションポリシーを使います。 |
-| `/reports` グループ | デフォルトを、`https://reports.example` とリクエストヘッダー `X-Report-Format` を許可するポリシーに置き換えます。資格情報を伴う共有とプリフライトキャッシュは無効です。 |
+| `/reports` グループ | デフォルトを、`https://reports.example` とリクエストヘッダー `X-Report-Format` を許可するポリシーに置き換えます。認証情報を伴う共有とプリフライトキャッシュは無効です。 |
 | `/health` | CORS の対象外です。通常の HTTP で引き続きアクセスできます。 |
 | 別途登録した `/reports/outside`（テストフィクスチャ） | アプリケーションのデフォルトを使います。 |
 

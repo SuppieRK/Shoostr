@@ -28,7 +28,7 @@ Registriere die Shutdown-Callbacks vor dem Start. Im Beispiel weckt ein Callback
 - Beide Callback-Listen werden synchron auf dem Thread ausgeführt, der die Anwendung schließt. Das gilt auch, wenn die Anwendung nie gestartet wurde.
 - Erstelle für einen Neustart nach dem Schließen eine neue Anwendung.
 
-Callbacks zum Signalisieren sollten schnell zurückkehren, damit Jetty das geordnete Herunterfahren beginnen kann. Wecke wartende Handler, damit sie ihre Arbeit in dieser Phase abschließen können. Wer für den Executor zuständig ist, entscheidet auch darüber, wer den Pool stoppt und laufende Aufgaben koordiniert.
+Callbacks zum Signalisieren sollten schnell zurückkehren, damit Jetty das geordnete Herunterfahren beginnen kann. Wecke wartende Handler, damit sie ihre Arbeit in dieser Phase abschließen können. Wer den Executor verwaltet, stoppt den Pool und koordiniert noch laufende Aufgaben.
 
 | Executor oder Aufgabe | Wer das Aufräumen übernimmt |
 |----------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------|

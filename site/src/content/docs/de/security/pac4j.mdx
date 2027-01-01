@@ -56,7 +56,7 @@ Sitzungen und Proxys konfigurierst du auf Anwendungsebene.
 
 Die Tests starten `Pac4jAuthenticationExample.application()` mit `TestServer` auf einem freien Loopback-Port. Die Testumgebung übernimmt das Herunterfahren der Anwendung.
 
-Die Tests senden HTTP-Basic-Zugangsdaten und prüfen den ermittelten Principal und die Rollenentscheidung. Fehlende, abgelehnte oder doppelte Zugangsdaten führen zu `401`. Ein verifizierter Leser erhält unter `/accounts/admin` den Status `403`, ein verifizierter Administrator erhält Zugriff. Bei aktivierten Sitzungen prüfen die Tests, dass die Authentifizierung kein Sitzungscookie setzt und eine spätere Anfrage weiterhin keine Sitzung hat.
+Die Tests senden HTTP-Basic-Zugangsdaten und prüfen den ermittelten Principal und die Rollenentscheidung. Fehlende, abgelehnte oder doppelte Zugangsdaten führen zu `401`. Ein verifizierter Leser erhält unter `/accounts/admin` den Status `403`, ein verifizierter Administrator erhält Zugriff. Bei aktivierten Sitzungen prüfen die Tests, dass die Authentifizierung kein Sitzungs-Cookie setzt und eine spätere Anfrage weiterhin keine Sitzung hat.
 
 <Code code={test} lang="java" title="Pac4jAuthenticationExampleTest.java" />
 

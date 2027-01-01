@@ -1,6 +1,6 @@
 ---
 title: "An- und Abmeldung mit Sitzungs-Cookies umsetzen"
-description: "Nutze Sitzungscookies für die An- und Abmeldung. Prüfe die Zugangsdaten, erneuere die Sitzungs-ID, stelle ein neues CSRF-Token aus und mache die Sitzung beim Abmelden ungültig."
+description: "Nutze Sitzungs-Cookies für die An- und Abmeldung. Prüfe die Anmeldedaten, erneuere die Sitzungs-ID, stelle ein neues CSRF-Token aus und mache die Sitzung beim Abmelden ungültig."
 next:
   label: "Ursprungsübergreifende Anfragen mit CORS erlauben"
   link: ../cors/
@@ -16,7 +16,7 @@ Mit einem Sitzungs-Cookie bleibt der Benutzer im Browser über mehrere Anfragen 
 
 - Die native Sitzung speichert den Kontostatus und die Einstellungen über mehrere Anfragen hinweg. Siehe [Sitzungen](../sessions/).
 - Die `AuthenticationExtension` liest das Konto aus der Sitzung und setzt den Principal der Anfrage. Siehe [Authentifizierung](../authentication/).
-- Die Erweiterung `Csrf` prüft bei Schreibzugriffen ein an die Sitzung gebundenes Token und den Ursprung der Anfrage. Siehe [CSRF-Schutz](../csrf/).
+- Die Erweiterung `Csrf` prüft bei Schreibzugriffen ein an die Sitzung gebundenes Token und den Origin der Anfrage. Siehe [CSRF-Schutz](../csrf/).
 
 Das Beispiel aktiviert mit `withExtension(...)` die Authentifizierung und den CSRF-Schutz standardmäßig für die gesamte Anwendung. Beide `/login`-Routen schließen die Authentifizierung über ihre `Lifecycle`-Konfiguration aus, damit sich Benutzer mit einer anonymen Sitzung anmelden können. Die POST-Anfrage zur Anmeldung muss weiterhin die CSRF-Prüfung bestehen.
 

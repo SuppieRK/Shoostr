@@ -40,7 +40,7 @@ Die festen Zugangsdaten dienen lokalen Tests. Verwende im Betrieb eine echte Pr�
 
 - Gib die API-Zugangsdaten ausdrücklich über **Authorize** ein. Nach dem Neuladen der Seite musst du sie erneut eingeben.
 - Bei gleichem Ursprung kann die Anfrage nach der Spezifikation die Anmeldung für die Dokumentation nutzen. Bei API-Aufrufen werden weder Browser-Cookies noch zwischengespeicherte HTTP-Zugangsdaten mitgesendet.
-- Verwende für API-Operationen, die Sitzungscookies des Browsers erfordern, einen separaten Client.
+- Verwende für API-Operationen, die Sitzungs-Cookies des Browsers erfordern, einen separaten Client.
 
 Verwende feste Pfade desselben Ursprungs für die Oberfläche und die Spezifikation. Erbt die UI-Gruppe Dokumentationsvorgaben, rufe in ihrer `OpenApi`-Konfiguration `hidden()` auf. Damit schließt du die Seite und ihre Auffangroute aus dem Dokument aus. Siehe [HTTP-Operationen mit OpenAPI beschreiben](../documents/) für Schemata und Metadaten der Operationen.
 

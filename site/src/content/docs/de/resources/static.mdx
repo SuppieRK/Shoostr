@@ -26,7 +26,7 @@ Shoostr lehnt unsichere Pfadwechsel auch bei aktiviertem Fallback ab. Wird ein A
 - Binde nur öffentliche Ressourcen ein. Lass die Stammverzeichnisse für Projekte und gespeicherte Daten außerhalb des eingebundenen Bereichs.
 - Im Dateisystem eingebundene Verzeichnisse nutzen Jetty-Ressourcen und lehnen Alias-Pfade ab, auch symbolische Links innerhalb des eingebundenen Verzeichnisses. Für Ressourcen aus dem Klassenpfad werden Aliasse ebenfalls abgelehnt.
 - Sorge dafür, dass nur die Verantwortlichen für Anwendung oder Bereitstellung das eingebundene Verzeichnis und alle übergeordneten Verzeichnisse kontrollieren. Schließe unbefugte Schreibzugriffe über Betriebssystemberechtigungen aus. Sonst könnte jemand das Dateisystem zwischen der Pfadprüfung und dem Öffnen der Datei verändern.
-- Auch nach einer Umbenennung verwenden spätere Anfragen den ursprünglich eingebundenen Pfad. Wenn du das Verzeichnis ersetzt oder verschiebst, können sich die Antworten ändern oder den Status `404` erhalten.
+- Auch nach einer Umbenennung verwenden spätere Anfragen den ursprünglich eingebundenen Pfad. Wenn du das Verzeichnis ersetzt oder verschiebst, kann Shoostr bei späteren Anfragen andere Inhalte oder den Status `404` zurückgeben.
 - Liefere nicht vertrauenswürdige HTML- und JavaScript-Dateien mit ausführbarem Code von einem separaten Ursprung auf einem anderen Host aus. Beschränke die Cookies der Anwendung auf ihren Host. Siehe [Vertrauensregeln für Browser](../../security/csrf/#beschreibung).
 
 Für ein eingebundenes Dateisystemverzeichnis können bis zu 16 MiB Dateiinhalte im Arbeitsspeicher zwischengespeichert werden. Dateien über 1 MiB werden nicht zwischengespeichert. Shoostr prüft den Pfad nach der Zulassung zur Route erneut, auch bei zwischengespeicherten Dateien.

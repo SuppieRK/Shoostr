@@ -44,7 +44,7 @@ Shoostr ruft die Methoden der Erweiterung zu folgenden Zeitpunkten auf.
 | `beforeStop()` | Gib den eigenen Aufgaben vor dem geordneten Herunterfahren von Jetty umgehend das Signal zum Beenden. Das gilt auch beim Aufräumen nach einer unvollständigen Installation oder einem abgebrochenen Start. Gib die Ressourcen erst in `close()` endgültig frei. |
 | `close()` | Gib alle übernommenen Ressourcen frei, auch wenn Installation oder Start fehlgeschlagen sind. Schließe keine geliehenen Abhängigkeiten. |
 
-### Konfiguriere vererbte Einstellungen
+### Vererbte Einstellungen konfigurieren
 
 Beide Schnittstellen verlangen `configure(...)`. Registriere damit das Verhalten für den übergebenen Bereich und gib dessen Einstellungen zurück. Der Katalog liefert eine `Description`, sodass `lifecycle.withExtension(catalog).summary(...)` die Beschreibung für diesen Bereich festlegt.
 
@@ -90,7 +90,7 @@ Die [Referenz zum Lebenszyklus einer Anfrage](../../lifecycle/hooks/) erläutert
 
 Der Katalog lehnt einen zweiten Eigentümer in einem atomaren Schritt ab und speichert nur unabhängige Registrierungsdaten. Beim Schließen der zuständigen Anwendung löscht der Katalog seinen Zustand. Nach der Übernahme ist die Anwendung auch bei späteren Einrichtungsfehlern für die Bereinigung verantwortlich. Bis zur Übernahme oder bei deren Ablehnung bleibt der ursprüngliche Eigentümer für den Provider zuständig.
 
-Signalisiere länger laufenden Aufgaben einer Erweiterung über `beforeStop()` frühzeitig das Ende. Gib ihre Ressourcen in `close()` endgültig frei. Shoostr führt jede Phase in umgekehrter Reihenfolge der Übernahme aus. Für geliehene Registrys, SDKs und Clients bleiben deren Eigentümer verantwortlich.
+Signalisiere länger laufenden Aufgaben einer Erweiterung über `beforeStop()` umgehend das Ende. Gib ihre Ressourcen in `close()` endgültig frei. Shoostr führt jede Phase in umgekehrter Reihenfolge der Übernahme aus. Für geliehene Registrys, SDKs und Clients bleiben deren Eigentümer verantwortlich.
 
 <Code code={application} lang="java" title="RouteCatalogExample.java" />
 

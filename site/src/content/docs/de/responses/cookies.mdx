@@ -12,7 +12,7 @@ import test from '../../../../../../examples/06-responses/src/test/java/io/githu
 
 ## Beschreibung
 
-Setze ein Cookie mit `response.cookie(cookie)`. Shoostr erstellt aus Wert, Geltungsbereich und Attributen des `Cookie`-Objekts ein Feld vom Typ `Set-Cookie`. Kodiere die Anwendungsdaten vor dem Setzen des Werts gemäß der Cookie-Syntax. Shoostr sendet den Wert ohne URL-Kodierung. Bei späteren Anfragen lesen die [Zugriffsmethoden für Anfrage-Cookies](../../request/headers-cookies/) den Wert ohne URL-Dekodierung.
+Setze ein Cookie mit `response.cookie(cookie)`. Shoostr erstellt aus Wert, Geltungsbereich und Attributen des `Cookie`-Objekts ein Feld `Set-Cookie`. Kodiere die Anwendungsdaten vor dem Setzen des Werts gemäß der Cookie-Syntax. Shoostr sendet den Wert ohne URL-Kodierung. Bei späteren Anfragen lesen die [Zugriffsmethoden für Anfrage-Cookies](../../request/headers-cookies/) den Wert ohne URL-Dekodierung.
 
 Verwende zum Löschen des Cookies den ursprünglichen Namen, Pfad und die ursprüngliche Domain. Der eingehende Header `Cookie` enthält nur Namen und Werte, keine ursprünglichen Pfad- oder Domainangaben. Übergib das ursprüngliche `Cookie`-Objekt an `response.removeCookie(cookie)`. So bleiben Geltungsbereich und Sicherheitsattribute erhalten und Shoostr sendet einen leeren Wert, `Max-Age=0` und ein Ablaufdatum in der Vergangenheit.
 

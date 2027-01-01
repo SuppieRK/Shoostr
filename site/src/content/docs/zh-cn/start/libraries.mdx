@@ -9,19 +9,16 @@ export const { libraries, bom: bomVersion } = SHOOSTR_VERSIONS;
 export const coordinate = (module) => `io.github.suppierk:shoostr-${module}:${libraries[module]}`;
 export const bomCoordinate = `io.github.suppierk:shoostr-bom:${bomVersion}`;
 
-安装 `shoostr-core` 即可提供 HTTP 服务，安装 `shoostr-test` 则可以通过 HTTP 测试该服务。Shoostr 需要 Java 21 或更高版本。
-Shoostr 的依赖清单（BOM）[`shoostr-bom`](#bom) 统一管理各库的兼容版本。
-沿用项目的日志配置，并使用 JUnit Jupiter 等测试框架。
+安装 `shoostr-core` 即可提供 HTTP 服务，安装 `shoostr-test` 则可以通过 HTTP 测试该服务。Shoostr 需要 Java 21 或更高版本。Shoostr 的依赖清单（BOM）[`shoostr-bom`](#bom) 统一管理各库的兼容版本。沿用项目的日志配置，并使用 JUnit Jupiter 等测试框架。
 
 ## 库
 
-组 ID 为 `io.github.suppierk`。以下版本取自构建本文档时使用的 Gradle 文件。
-[Java API 参考文档](../api/)也基于同一次构建。
+组 ID 为 `io.github.suppierk`。以下版本取自构建本文档时使用的 Gradle 文件。[Java API 参考文档](../api/)也基于同一次构建。
 
 | 库 | 版本 | 何时添加 | 指南 |
 | --- | --- | --- | --- |
 | `shoostr-core` | <code>{libraries.core}</code> | 处理 HTTP 路由并返回响应。 | [第一个 HTTP 请求](../first-request/) |
-| `shoostr-http` | <code>{libraries.http}</code> | 单独使用 HTTP 协议中的常量。核心模块已包含此库。 | [HTTP 方法](../../routing/methods/) |
+| `shoostr-http` | <code>{libraries.http}</code> | 如果只需使用 HTTP 类型和常量，可以单独引入此库。如果已引入 <code>shoostr-core</code>，则无需再单独引入 <code>shoostr-http</code>。 | [HTTP 方法](../../routing/methods/) |
 | `shoostr-test` | <code>{libraries.test}</code> | 使用 HTTP 测试工具验证应用。仅在测试范围内引入此库。 | [测试第一个 HTTP 请求](../first-request/#测试) |
 | `shoostr-pac4j` | <code>{libraries.pac4j}</code> | 使用已配置的 pac4j 直接客户端进行身份验证。 | [pac4j 身份验证](../../security/pac4j/)、[保护 OpenAPI UI](../../openapi/ui/) |
 | `shoostr-micrometer` | <code>{libraries.micrometer}</code> | 将请求指标记录到你的 Micrometer 注册表中。 | [Micrometer 指标](../../observability/metrics/) |

@@ -31,7 +31,7 @@ Pasa la instancia deseada a los métodos reutilizables de registro de rutas. Sho
 - Para una `ApplicationExtension`, usa `app.withExtension(instance)` antes de registrar las rutas. Usa `app.withExtension(instance, settings -> ...)` para personalizar los valores predeterminados. Los endpoints registrados heredan la selección. Shoostr rechaza una segunda selección de la misma instancia en el ámbito de la aplicación.
 - Usa `lifecycle.withoutExtension(instance)` para excluir su comportamiento en ese ámbito. Los callbacks de la instalación y los recursos propios permanecen en la aplicación. Un `withExtension(instance)` en un nivel más profundo vuelve a incluir el mismo proveedor con los ajustes que conservaba.
 
-### Siga el ciclo de vida del proveedor
+### Seguir el ciclo de vida del proveedor
 
 Shoostr llama a los métodos de la extensión en estos momentos.
 
@@ -44,7 +44,7 @@ Shoostr llama a los métodos de la extensión en estos momentos.
 | `beforeStop()` | Indica sin demora al trabajo propio que debe terminar antes del cierre ordenado de Jetty, también durante la limpieza tras una instalación o un arranque incompletos. La liberación definitiva corresponde a `close()`. |
 | `close()` | Libera los recursos propios una vez aceptada la propiedad, incluso cuando falla la instalación o el arranque. No cierres las dependencias prestadas. |
 
-### Configurar la configuración heredada
+### Configurar los ajustes heredados
 
 Ambas interfaces exigen `configure(...)`. Úsalo para registrar el comportamiento en el ámbito recibido y devolver sus ajustes. El catálogo devuelve una `Description`, por lo que `lifecycle.withExtension(catalog).summary(...)` establece la descripción de ese ámbito.
 

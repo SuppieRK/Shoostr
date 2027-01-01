@@ -43,7 +43,7 @@ import test from '../../../../../../examples/06-responses/src/test/java/io/githu
 
 HTTP 测试使用 `ResponseBodyExample.application()` 创建应用。`TestServer` 在环回接口的可用端口上启动应用，并在自身关闭时停止应用。
 
-测试逐字节比对 UTF-8 文本、ISO-8859-1 文本和二进制输出，并检查 `Content-Type`。对于 `204`、`205` 和 `304`，未设置正文时不会发送内容；如果处理器准备了非空正文，则返回 `500`。`HEAD` 测试确认响应正文为空，同时 `Content-Length` 和 `Content-Type` 描述的是 `GET` 选定的表示。
+测试逐字节比对 UTF-8 文本、ISO-8859-1 文本和二进制输出，并检查 `Content-Type`。对于 `204`、`205` 和 `304`，未设置响应体时不会发送内容；如果处理器准备了非空响应体，则返回 `500`。`HEAD` 测试确认响应体为空，同时 `Content-Length` 和 `Content-Type` 描述的是 `GET` 选定的表示。
 
 大小限制测试接受 0 字节和 64 字节的响应体。65 字节的响应体被拒绝后，此前准备好的内容和 `Content-Type` 保持不变。另一个测试确认 `body(...)` 不会提交响应，并且修改原数组不会影响已准备好的字节。
 

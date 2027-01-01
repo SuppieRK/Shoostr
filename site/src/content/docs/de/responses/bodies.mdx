@@ -23,7 +23,7 @@ Die Textmethoden geben in `Content-Type` den zum Kodieren verwendeten Zeichensat
 
 [Registriere die `HEAD`-Route explizit](../../routing/methods/). Shoostr sendet die Metadaten der Darstellung und lässt die Bytes des Bodys weg.
 
-Setze bei `204`, `205` und `304` keinen Body. Außer bei `HEAD` lehnt Shoostr beim Abschluss einen noch vorhandenen nicht leeren Body ab und gibt bei standardmäßiger Fehlerbehandlung `500` zurück. Verwende [`304 Not Modified`](https://www.rfc-editor.org/rfc/rfc9110.html#section-15.4.5) für eine bedingte `GET`- oder `HEAD`-Anfrage, wenn der Client seine vorhandene Darstellung wiederverwenden kann.
+Setze bei `204`, `205` und `304` keinen Body. Außer bei `HEAD` lehnt Shoostr beim Abschluss einen vorbereiteten, nicht leeren Body ab und gibt bei standardmäßiger Fehlerbehandlung `500` zurück. Verwende [`304 Not Modified`](https://www.rfc-editor.org/rfc/rfc9110.html#section-15.4.5) für eine bedingte `GET`- oder `HEAD`-Anfrage, wenn der Client seine vorhandene Darstellung wiederverwenden kann.
 
 ## Beispiel
 

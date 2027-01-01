@@ -14,7 +14,7 @@ import test from '../../../../../../examples/12-lifecycle/src/test/java/io/githu
 
 Führe deinen Code an bestimmten Stellen der HTTP-Verarbeitung aus. Jeder Anfrage-Hook läuft in einer benannten Phase, etwa nach der Routenauswahl oder vor dem Handler. Die Phase legt fest, ob der Callback die aktuelle Anfrage oder Antwort lesen oder ändern darf.
 
-Registriere anwendungsweite Hooks vor dem Start über `Shoostr`. Lokale Hooks für eine Route oder Gruppe registrierst du direkt über das jeweilige `Lifecycle`-Objekt. Nach Abschluss der Anwendungs- und Transportverarbeitung erhält der abschließende Beobachter mit `RequestOutcome` eine unabhängige Zusammenfassung.
+Registriere anwendungsweite Hooks vor dem Start über `Shoostr`. Lokale Hooks für eine Route oder Gruppe registrierst du direkt über das jeweilige `Lifecycle`-Objekt. Nach Abschluss der Anwendungs- und Transportverarbeitung erhält ein Abschlussbeobachter mit `RequestOutcome` eine eigenständige Zusammenfassung.
 
 Das Beispiel verfolgt eine Anfrage vom Eingang der Header bis zum Abschluss.
 
@@ -29,7 +29,7 @@ Das Beispiel verfolgt eine Anfrage vom Eingang der Header bis zum Abschluss.
 | `afterRequest` | Nach Abschluss der Anwendungs- und Transportverarbeitung. Der Callback erhält ein eigenständiges `RequestOutcome` ohne Zugriff auf die aktive Anfrage oder Antwort. |
 
 - In jeder Phase einer passenden Route laufen lokale Hooks vor den anwendungsweiten Hooks. Jeder Bereich behält seine Registrierungsreihenfolge bei.
-- Anwendungsweite Abschlussbeobachter sehen auch Anfragen ohne passende Route. Lokale Beobachter gelten nur für ausgewählte Endpunkte.
+- Anwendungsweite Abschlussbeobachter erhalten auch Zusammenfassungen zu Anfragen ohne passende Route. Lokale Beobachter gelten nur für ausgewählte Endpunkte.
 - Eine Ausnahme unterbricht die normale Verarbeitung der Phase. Die [Ausnahmebehandlung](../../errors/exceptions/) bestimmt, wie ein Fehler vor dem Festschreiben der Antwort dargestellt wird.
 
 Wird die Antwort eines Handlers normal abgeschlossen, können beide Flush-Callbacks den Anfrage-Body lesen. Auch der erste Lesezugriff kann in `afterResponseFlush` stattfinden.
@@ -67,7 +67,7 @@ Die anwendungsweiten und die lokalen Hooks für `/jobs` melden die Phasen an ein
 
 `TestServer` startet die Anwendung aus `RequestHooksExample.application(...)` auf einem freien Loopback-Port und beendet sie beim Schließen der Testumgebung.
 
-Die Tests prüfen den vollständigen Ablauf im Erfolgsfall und das zusammengesetzte Routenmuster. Sie prüfen außerdem, dass bei einer Ausnahme die Hooks für eine erfolgreiche Rückkehr entfallen und nur der anwendungsweite Beobachter Anfragen ohne passende Route sieht.
+Die Tests prüfen den vollständigen Ablauf im Erfolgsfall und das zusammengesetzte Routenmuster. Sie prüfen außerdem, dass bei einer Ausnahme die Hooks für eine erfolgreiche Rückkehr entfallen und nur der anwendungsweite Beobachter die Zusammenfassung einer Anfrage ohne passende Route erhält.
 
 <Code code={test} lang="java" title="RequestHooksExampleTest.java" />
 

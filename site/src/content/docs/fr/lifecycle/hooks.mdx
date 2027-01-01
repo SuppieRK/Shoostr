@@ -29,7 +29,7 @@ L’exemple suit une requête depuis la réception des en-têtes jusqu’à la f
 | `afterRequest` | Une fois terminés le traitement par l’application et le transport. Reçoit un `RequestOutcome` indépendant, et non la requête ou la réponse en cours. |
 
 - Dans chaque phase d’une route correspondante, les hooks locaux s’exécutent avant ceux de l’application. Chaque portée conserve son ordre d’enregistrement.
-- Les observateurs de fin de l’application voient aussi les requêtes sans route correspondante. Les observateurs locaux ne s’appliquent qu’aux points de terminaison sélectionnés.
+- Les observateurs de fin de l’application reçoivent aussi le résumé des requêtes sans route correspondante. Les observateurs locaux ne s’appliquent qu’aux points de terminaison sélectionnés.
 - Une exception interrompt la phase normale. La [gestion des exceptions](../../errors/exceptions/) détermine comment représenter un échec avant l’engagement de la réponse.
 
 Lorsque la réponse d’un gestionnaire se termine normalement, les deux fonctions de rappel de vidage peuvent lire le corps de la requête. La première lecture peut avoir lieu dans `afterResponseFlush`.
@@ -67,7 +67,7 @@ Les hooks de l’application et les hooks locaux de `/jobs` signalent les phases
 
 `TestServer` démarre l’application créée par `RequestHooksExample.application(...)` sur un port disponible de l’interface de bouclage et l’arrête à la fermeture de l’environnement de test.
 
-Les tests vérifient la séquence complète en cas de succès et le modèle de route complet. Ils confirment aussi qu’une exception empêche l’exécution des hooks de réussite et que seul l’observateur de l’application voit une requête sans route correspondante.
+Les tests vérifient la séquence complète en cas de succès et le modèle de route complet. Ils confirment aussi qu’une exception empêche l’exécution des hooks de réussite et que seul l’observateur de l’application reçoit le résumé d’une requête sans route correspondante.
 
 <Code code={test} lang="java" title="RequestHooksExampleTest.java" />
 
