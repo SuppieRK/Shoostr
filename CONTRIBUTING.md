@@ -268,6 +268,11 @@ such as `application/problem+json` retain the same punctuation as the indexed co
 It rebuilds the index after Starlight while retaining the native search dialog and
 ranking defaults; indexing errors fail the build rather than keeping a stale index.
 
+When `SITE_URL` is set, the site build also writes `llms.txt`, `llms-full.txt` and an `index.md` copy of each guide for AI tools.
+[`agent-docs.mjs`](site/agent-docs.mjs) generates them from the sidebar, the page descriptions and the Gradle versions.
+It also holds the key facts at the top of `llms.txt`. Each fact restates a rule from the guide it links to, so update both together.
+Keep `llms.txt` short: some fetch tools cut off long files, which hides the guides listed last.
+
 Use this page sequence:
 
 1. Description: result, any additional library the task requires, essential limits, and ownership.

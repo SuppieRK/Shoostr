@@ -1,11 +1,21 @@
 ---
 import DefaultHead from '@astrojs/starlight/components/Head.astro';
+import { agentLinks } from '../agent-links.mjs';
 
 const { title, description } = Astro.locals.starlightRoute.entry.data;
 const searchTitle = title.replaceAll('-', ' ');
+const links = agentLinks(Astro);
 ---
 
 <DefaultHead />
+{
+  links && (
+    <>
+      <link rel="alternate" type="text/markdown" href={links.markdown} />
+      <link rel="describedby" href={links.index} />
+    </>
+  )
+}
 <meta name="pagefind:title" content={searchTitle} data-pagefind-meta="title[content]" />
 {
   description && (

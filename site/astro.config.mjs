@@ -101,6 +101,7 @@ export default defineConfig({
                 Sidebar: './src/components/Sidebar.astro',
                 SocialIcons: './src/components/SocialIcons.astro',
                 PageFrame: './src/components/PageFrame.astro',
+                PageTitle: './src/components/PageTitle.astro',
             },
             sidebar,
         }),

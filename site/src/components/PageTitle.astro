@@ -1,0 +1,37 @@
+---
+import DefaultPageTitle from '@astrojs/starlight/components/PageTitle.astro';
+import { agentLinks } from '../agent-links.mjs';
+
+const links = agentLinks(Astro);
+---
+
+<DefaultPageTitle />
+{
+  links && (
+    <p data-pagefind-ignore>
+      For AI tools: <a href={links.markdown}>Markdown</a>, <a href={links.index}>llms.txt</a>
+    </p>
+  )
+}
+
+<style>
+  p {
+    margin-top: 0.75rem;
+    color: var(--muted);
+    font-size: var(--sl-text-sm);
+  }
+
+  a {
+    color: inherit;
+  }
+
+  a:hover {
+    color: var(--ink);
+  }
+
+  @media print {
+    p {
+      display: none;
+    }
+  }
+</style>
