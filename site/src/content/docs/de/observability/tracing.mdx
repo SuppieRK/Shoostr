@@ -14,19 +14,19 @@ import test from '../../../../../../examples/15-observability/opentelemetry/src/
 
 Verfolge einen HTTP-Endpunkt und übertrage seinen Kontext auf einen Arbeitsthread. Ein Trace verbindet Vorgänge über Dienstgrenzen hinweg. Ein Server-Span bildet den Anteil dieser Anwendung an der Anfrage ab. Untergeordnete Spans erfassen die einzelnen Arbeitsschritte. Das Beispiel verwendet `OpenTelemetryTracing` mit einem SDK, das deine Anwendung verwaltet.
 
-Tracing konfigurieren und auswählen, wo es ausgeführt wird.
+Konfiguriere das Tracing und lege seinen Einsatzbereich fest.
 
 1. Konfiguriere Propagatoren, Sampler und Exporter deines OpenTelemetry-SDKs im Anwendungscode.
 2. Übergib das SDK an `new OpenTelemetryTracing(telemetry)` aus `shoostr-opentelemetry`.
 3. Wähle im Konfigurations-Callback für die Route oder Gruppe den Provider mit `lifecycle.withExtension(tracing)` am bereitgestellten `Lifecycle`-Objekt aus. Shoostr richtet die gemeinsame Erweiterung automatisch ein.
-4. Für anwendungsweite Standards rufst du vor der Routenregistrierung `app.withExtension(tracing)` auf. Nutze `lifecycle.withoutExtension(tracing)` für lokale Ausnahmen.
+4. Für anwendungsweite Vorgaben rufst du `app.withExtension(tracing)` vor dem Registrieren der Routen auf. Für lokale Ausnahmen verwendest du `lifecycle.withoutExtension(tracing)`.
 
 Die Erweiterung erstellt `SERVER`-Spans nur für ausgewählte Endpunkte. Für Anfragen ohne passende Route erzeugt sie keine Spans.
 
-Der Provider trägt den Trace-Kontext durch die Anforderungsbehandlung.
+Der Provider gibt den Trace-Kontext während der gesamten Anfrageverarbeitung weiter.
 
 - Er liest den eingehenden Kontext mit dem im SDK konfigurierten Propagator aus. Richte zum Lesen von `traceparent` und `tracestate` den W3C-Propagator ein. Siehe [W3C Trace Context](https://www.w3.org/TR/trace-context/).
-- Er macht den Server-Span während der Aufrufzeit aktuell, hängt ihn am ausgewählten Worker an und stellt den vorherigen Kontext des Workers wieder her, wenn der Aufruf endet. Siehe [Endpunkt-Ausführung](../../lifecycle/executors/).
+- Er macht den Server-Span während des Aufrufs zum aktuellen Span, verknüpft ihn mit dem ausgewählten Arbeitsthread und stellt nach dem Aufruf dessen vorherigen Kontext wieder her. Siehe [Ausführung von Endpunkten](../../lifecycle/executors/).
 - Wenn du selbst asynchrone Aufgaben startest, übertrage den Kontext mit dem SDK und übergib unabhängige Werte an die Aufgabe. Der Zugriff auf die aktive Anfrage und Antwort bleibt dem zuständigen Thread vorbehalten. Siehe [Kontextweitergabe mit OpenTelemetry](https://opentelemetry.io/docs/concepts/context-propagation/).
 
 Nutze Trace-Header, um Vorgänge miteinander zu verknüpfen. Authentifiziere den Aufrufer separat.
@@ -39,10 +39,10 @@ Beide Routen laufen auf dem bereitgestellten Executor.
 
 | Route | Verhalten |
 | --- | --- |
-| `GET /api/items/{id}` | Wählt das Tracing und erstellt einen `load-item`-Kind-Span unter dem aktuellen Server-Span. |
-| `GET /health` | Meldet, ob ein gültiger Span aktuell ist. Mit leerem Zulassungskontext gibt er `traced=false` zurück. |
+| `GET /api/items/{id}` | Wählt das Tracing aus und erstellt unter dem aktuellen Server-Span einen untergeordneten Span `load-item`. |
+| `GET /health` | Meldet, ob es einen gültigen aktuellen Span gibt. Ist der Kontext bei der Zulassung leer, wird `traced=false` zurückgegeben. |
 
-Die gemeinsame Einrichtung überträgt den bei der Zulassung der Anfrage erfassten SDK-Kontext auch auf den Arbeitsthread für `/health`. Die Route kann diesen Kontext für eigene Spans verwenden. Nur die Item-Route fordert vom Provider einen Server-Span an.
+Die gemeinsame Einrichtung überträgt den bei der Zulassung der Anfrage erfassten SDK-Kontext auch auf den Arbeitsthread für `/health`. Die Route kann diesen Kontext für eigene Spans verwenden. Nur die Elementroute fordert vom Provider einen Server-Span an.
 
 Der Provider beendet die Server-Spans beim Abschluss der Anfrage.
 
@@ -59,8 +59,8 @@ Die Tests starten `RequestTracingExample.application(telemetry, workers, options
 
 Die Tests verwenden `opentelemetry-sdk` und den In-Memory-Exporter aus der nur für Tests eingebundenen Bibliothek `opentelemetry-sdk-testing`. Sie prüfen die Ausführung mit Plattformthreads und mit virtuellen Threads.
 
-- Der Server-Span setzt den eingehenden W3C-Vorgänger fort. `load-item` ist ein Kind dieses Server-Spans. Der Worker hat nach der Anfrage keinen gültigen aktuellen Span.
-- `/health` exportiert keine Spans. Nach dem Schließen von Shoostr akzeptiert der Worker weiterhin Aufgaben und das SDK exportiert einen neuen Anwendungsspan.
+- Der Server-Span setzt den eingehenden übergeordneten W3C-Span fort. `load-item` ist diesem Server-Span untergeordnet. Nach der Anfrage hat der Arbeitsthread keinen gültigen aktuellen Span.
+- `/health` exportiert keine Spans. Nach dem Schließen von Shoostr nimmt der Arbeitsthread weiterhin Aufgaben an, und das SDK exportiert einen neuen Anwendungs-Span.
 - Beim Standard-Sampler des Test-SDKs werden für einen nicht zur Aufzeichnung ausgewählten übergeordneten Remote-Span keine Spans exportiert. Der Endpunkt liefert das angeforderte Element dennoch zurück.
 - Bei einer fehlgeschlagenen Anfrage wird ein Server-Span mit `ERROR` und Status `500` exportiert. Er enthält weder vertrauliche Attribute noch Ausnahmeereignisse.
 

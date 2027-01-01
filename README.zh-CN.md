@@ -60,7 +60,7 @@ public final class HelloExample {
 
 - **HTTP API** 支持[路由分组](https://suppierk.github.io/Shoostr/zh-cn/routing/groups/)和[请求参数](https://suppierk.github.io/Shoostr/zh-cn/request/parameters/)，
   可用自己选择的库处理 [JSON](https://suppierk.github.io/Shoostr/zh-cn/json/codec/)，还可为每个路由组单独设置[错误响应](https://suppierk.github.io/Shoostr/zh-cn/errors/exceptions/)。
-- **文件上传与分发** 支持[多部分表单](https://suppierk.github.io/Shoostr/zh-cn/bodies/multipart/)、[文件下载](https://suppierk.github.io/Shoostr/zh-cn/resources/downloads/)和[静态文件](https://suppierk.github.io/Shoostr/zh-cn/resources/static/)。
+- **文件上传与分发** 支持[multipart 表单](https://suppierk.github.io/Shoostr/zh-cn/bodies/multipart/)、[文件下载](https://suppierk.github.io/Shoostr/zh-cn/resources/downloads/)和[静态文件](https://suppierk.github.io/Shoostr/zh-cn/resources/static/)。
 - **实时数据传输** 支持[流式响应](https://suppierk.github.io/Shoostr/zh-cn/streaming/output/)、[服务器发送事件（SSE）](https://suppierk.github.io/Shoostr/zh-cn/streaming/sse/)和 [WebSocket](https://suppierk.github.io/Shoostr/zh-cn/websockets/managed/)。
 
 处理器默认在平台线程上运行，也可以[改用虚拟线程](https://suppierk.github.io/Shoostr/zh-cn/lifecycle/executors/)。

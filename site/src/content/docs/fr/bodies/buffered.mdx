@@ -41,16 +41,16 @@ Cet exemple fixe dans `Options` une limite de 64 octets par requête et une limi
 
 | Situation | Résultat |
 | --- | --- |
-| La longueur déclarée du corps dépasse 64 octets | Shoostr rejette la requête avec `413` avant l'exécution du gestionnaire. |
-| La longueur du corps est inconnue et une lecture tamponnée dépasse 64 octets | La lecture échoue et Shoostr renvoie `413`. |
-| Le client arrête l'envoi avant la fin du corps | La lecture échoue et Shoostr renvoie `400`. |
+| La longueur déclarée du corps dépasse 64 octets | Shoostr rejette la requête avec `413` avant l’exécution du gestionnaire. |
+| La longueur du corps est inconnue et une lecture en mémoire tampon dépasse 64 octets | La lecture échoue et Shoostr renvoie `413`. |
+| Le client arrête l’envoi avant la fin du corps | La lecture échoue et Shoostr renvoie `400`. |
 | La chaîne de requête ou le formulaire encodé en URL contient plus de quatre paires | Shoostr renvoie `400` lorsque le gestionnaire lit les paramètres. |
 
 <Code code={application} lang="java" title="BufferedBodyExample.java" />
 
 ## Test
 
-Les tests HTTP créent l’application avec `BufferedBodyExample.application()`. L’utilitaire `TestServer` la démarre sur un port libre de l’interface de bouclage et l’arrête à sa fermeture.
+Les tests HTTP créent l’application avec `BufferedBodyExample.application()`. `TestServer` la démarre sur un port disponible de l’interface de bouclage et l’arrête à la fermeture de l’environnement de test.
 
 Les tests vérifient que le contenu binaire est renvoyé à l’octet près, que le texte utilise UTF-8 par défaut ou ISO-8859-1 si ce jeu de caractères est indiqué explicitement, et que chaque tableau d’octets renvoyé est indépendant. Ils lisent le texte brut et les champs décodés du formulaire à partir du même corps. La lecture du texte remplace les séquences UTF-8 mal formées. La lecture du formulaire les rejette avec le code `400`.
 

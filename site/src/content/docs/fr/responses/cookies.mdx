@@ -12,38 +12,38 @@ import test from '../../../../../../examples/06-responses/src/test/java/io/githu
 
 ## Description
 
-Configurez un cookie avec `response.cookie(cookie)`. Shoostr utilise la valeur, le domaine et les attributs de l'objet `Cookie` pour envoyer un champ `Set-Cookie`. Encodiez les données de l'application pour qu'elles respectent la syntaxe des cookies avant de définir la valeur. Shoostr envoie la valeur sans encodage URL. Sur les requêtes ultérieures, les [accesseurs de cookie de requête](../../request/headers-cookies/) lisent la valeur sans décodage URL.
+Définissez un cookie avec `response.cookie(cookie)`. Shoostr utilise la valeur, la portée et les attributs de l’objet `Cookie` pour envoyer un champ `Set-Cookie`. Avant de définir la valeur, encodez les données de l’application conformément à la syntaxe des cookies. Shoostr envoie la valeur sans encodage URL. Lors des requêtes suivantes, les [accesseurs des cookies de requête](../../request/headers-cookies/) lisent la valeur sans décodage URL.
 
-Pour supprimer le cookie, réutilisez son nom, son chemin et son domaine d'origine. L'en-tête `Cookie` entrant transporte les noms et les valeurs sans le chemin ou le domaine d'origine. Passez l'objet `Cookie` original à `response.removeCookie(cookie)` pour conserver son domaine et ses attributs de sécurité tout en envoyant une valeur vide, `Max-Age=0` et une expiration dans le passé.
+Pour supprimer le cookie, reprenez son nom, son chemin et son domaine d’origine. L’en-tête `Cookie` entrant contient les noms et les valeurs, mais pas le chemin ni le domaine d’origine. Passez l’objet `Cookie` d’origine à `response.removeCookie(cookie)` pour conserver sa portée et ses attributs de sécurité tout en envoyant une valeur vide, `Max-Age=0` et une date d’expiration passée.
 
-Consultez la [spécification des cookies](https://www.rfc-editor.org/rfc/rfc6265.html#section-4.1.2) pour des détails sur le domaine et l'expiration.
+Consultez la [spécification des cookies](https://www.rfc-editor.org/rfc/rfc6265.html#section-4.1.2) pour en savoir plus sur la portée et l’expiration.
 
 ## Exemple
 
-Les gestionnaires `/preferences/theme` définissent, lisent et suppriment une préférence de thème. Le cookie est limité au hôte, s'applique sous `/preferences` et dure jusqu'à une heure. Traitez la valeur comme une préférence fournie par le client. Utilisez les [sessions côté serveur](../../security/sessions/) pour l'état de session et la [protection CSRF](../../security/csrf/) pour les écritures authentifiées par cookie.
+Les gestionnaires de `/preferences/theme` définissent, lisent et suppriment une préférence de thème. Le cookie est limité à l’hôte émetteur, s’applique aux chemins sous `/preferences` et dure au maximum une heure. Considérez sa valeur comme une préférence fournie par le client. Utilisez des [sessions côté serveur](../../security/sessions/) pour l’état de session et la [protection CSRF](../../security/csrf/) pour les écritures authentifiées par cookie.
 
-La définition d'un autre cookie avec le même nom, le même domaine et le même chemin dans la même réponse remplace le champ en attente pour ce domaine. Les autres domaines conservent leurs propres champs `Set-Cookie`.
+Si vous définissez, dans la même réponse, un autre cookie de même nom, de même domaine et de même chemin, il remplace le champ déjà préparé pour cette portée. Les autres portées conservent leurs propres champs `Set-Cookie`.
 
-Les gestionnaires `/secure-preference` montrent `Secure`, `HttpOnly` et `SameSite` pour une utilisation via HTTPS. Shoostr exige `Secure` et le chemin `/` pour un cookie `__Host-`. Laissez `Domain` non défini.
+Les gestionnaires de `/secure-preference` montrent l’utilisation de `Secure`, `HttpOnly` et `SameSite` via HTTPS. Shoostr exige `Secure` et le chemin `/` pour un cookie `__Host-`. Ne définissez pas `Domain`.
 
-Créez le cookie avec `Cookie.secure(...)` avant d'appeler `withSameSite(Cookie.SameSite.NONE)`. Shoostr valide chaque copie immuable immédiatement et rejette `SameSite.NONE` sauf si `Secure` est déjà défini.
+Créez le cookie avec `Cookie.secure(...)` avant d’appeler `withSameSite(Cookie.SameSite.NONE)`. Shoostr valide immédiatement chaque copie immuable et rejette `SameSite.NONE` si `Secure` n’est pas déjà défini.
 
-Lorsque `Max-Age` et `Expires` sont tous les deux définis, les clients qui prennent en charge `Max-Age` l'utilisent pour déterminer l'expiration. Définissez toute politique de cache de réponse séparément.
+Lorsque `Max-Age` et `Expires` sont tous deux définis, les clients qui prennent en charge `Max-Age` l’utilisent pour déterminer l’expiration. Définissez séparément la politique de cache de la réponse.
 
 <Code code={application} lang="java" title="ResponseCookiesExample.java" />
 
 ## Test
 
-Les tests HTTP créent l'application avec `ResponseCookiesExample.application()`. `TestServer` la démarre sur un port bouclant disponible et l'arrête lorsque le fixture se ferme.
+Les tests HTTP créent l’application avec `ResponseCookiesExample.application()`. `TestServer` la démarre sur un port disponible de l’interface de bouclage et l’arrête à la fermeture de l’environnement de test.
 
-Le magasin de cookies du client renvoie la préférence de thème sous `/preferences` jusqu'à ce que la réponse de suppression l'expire. Le test vérifie également que définir la préférence laisse `Cache-Control` non défini. Une route dédiée aux tests remplace et expire un cookie `theme` étendu tout en laissant le cookie `theme` racine intact. Le test secure-cookie vérifie que la réponse de suppression conserve le chemin original, `Secure`, `HttpOnly` et `SameSite`.
+Le client renvoie la préférence de thème pour les chemins sous `/preferences` jusqu’à ce que la réponse de suppression fasse expirer le cookie. Le test vérifie également que l’enregistrement de la préférence ne définit pas `Cache-Control`. Une route réservée aux tests remplace puis fait expirer un cookie `theme` limité à un chemin, sans toucher au cookie `theme` de la racine. Le test du cookie sécurisé vérifie que la réponse de suppression conserve le chemin d’origine, `Secure`, `HttpOnly` et `SameSite`.
 
-Le test d'expiration vérifie que l'en-tête transporte une date `Expires` explicite ainsi qu'un `Max-Age` positif. Le test de copie vérifie que l'original reste inchangé et que les combinaisons d'attributs invalides lancent `IllegalArgumentException` dès qu'une copie est effectuée.
+Le test d’expiration vérifie que l’en-tête contient une date `Expires` explicite et un `Max-Age` positif. Le test de copie vérifie que l’original reste inchangé et que les combinaisons d’attributs non valides lèvent une exception `IllegalArgumentException` dès la création de la copie.
 
-Les vérifications d'en-tête valident les attributs émis. L'application des règles `Secure`, `HttpOnly` et `SameSite` par les navigateurs nécessite des tests de navigateur.
+Les vérifications des en-têtes portent sur les attributs envoyés. Pour vérifier l’application de `Secure`, `HttpOnly` et `SameSite` par les navigateurs, il faut des tests dans un navigateur.
 
 <Code code={test} lang="java" title="ResponseCookiesExampleTest.java" />
 
 ## Étape suivante
 
-Ensuite, [maintenez l'état de session et renouvelez les identifiants de session](../../security/sessions/) pour gérer l'état sur le serveur.
+Ensuite, [conservez l’état de la session et renouvelez les identifiants de session](../../security/sessions/) pour gérer l’état sur le serveur.

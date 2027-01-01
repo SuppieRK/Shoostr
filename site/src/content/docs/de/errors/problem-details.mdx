@@ -14,16 +14,16 @@ import test from '../../../../../../examples/08-errors/src/test/java/io/github/s
 
 Gib API-Fehler als <a href="https://www.rfc-editor.org/rfc/rfc9457.html" target="_blank" rel="noopener noreferrer">Problem Details</a> gemäß RFC 9457 zurück. Das Shoostr-Modell `ProblemDetails` enthält die öffentlichen Felder der Antwort. Das Beispiel registriert mit `app.codec(codec)` einen JSON-Codec für die Kodierung.
 
-1. Ein `ProblemDetails`-Objekt mit den gewünschten Feldern erstellen.
-2. Den HTTP-Status mit `response.status(...)` setzen.
-3. `application/problem+json` und die von `toMap()` zurückgegebene Map an den typisierten `response.body(...)`-Helper übergeben. Der Codec kodiert die Map.
+1. Erstelle ein `ProblemDetails`-Objekt mit den gewünschten Feldern.
+2. Setze den HTTP-Status mit `response.status(...)`.
+3. Übergib `application/problem+json` und die von `toMap()` zurückgegebene Map an die typisierte Methode `response.body(...)`. Der Codec kodiert die Map.
 
 Wenn du das Feld `status` im Body angibst, verwende denselben Statuscode wie in der HTTP-Antwort.
 
-- Standardmitglieder sind optional. `toMap()` lässt alle unbesetzten Felder aus.
-- Erweiterungsmitglieder erscheinen auf der obersten Ebene. Der Builder lehnt Namen ab, die für Standardmitglieder reserviert sind.
+- Die Standardfelder sind optional. `toMap()` lässt nicht gesetzte Felder weg.
+- Erweiterungsfelder stehen auf der obersten Ebene. Der Builder lehnt Namen ab, die für Standardfelder reserviert sind.
 
-Erläuterungen für den Client verfassen und Ausnahmemeldungen sowie interne Diagnosen privat halten.
+Formuliere Erläuterungen für den Client und gib weder Ausnahmemeldungen noch interne Diagnosedaten preis.
 
 ## Beispiel
 
@@ -37,7 +37,7 @@ Die [Ausnahmebehandlung](../exceptions/) erläutert die Auswahl des Renderers. W
 
 ## Test
 
-`TestServer` startet die Anwendung von `ProblemDetailsExample.application()` auf einem freien Loopback-Port und beendet sie beim Schließen der Testumgebung.
+`TestServer` startet die Anwendung aus `ProblemDetailsExample.application()` auf einem freien Loopback-Port und beendet sie beim Schließen der Testumgebung.
 
 Der Test prüft den HTTP-Status `404`, den Medientyp `application/problem+json` und die eingelesenen Standard- und Erweiterungsfelder. Er stellt sicher, dass die Anführungszeichen um `42` beim Kodieren und Einlesen des JSON erhalten bleiben und der Body die interne Fehlermeldung nicht enthält.
 

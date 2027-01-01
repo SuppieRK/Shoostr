@@ -18,29 +18,29 @@ Installiere die Erweiterung und lege ihren Einsatzbereich fest.
 
 1. Übergib deine `MeterRegistry` an `new MicrometerMetrics(registry)` aus `shoostr-micrometer`.
 2. Rufe im Konfigurations-Callback für die Route oder Gruppe `lifecycle.withExtension(metrics)` am bereitgestellten `Lifecycle`-Objekt auf. Shoostr richtet die gemeinsame Erweiterung automatisch ein.
-3. Für anwendungsbreite Standards rufe `app.withExtension(metrics)` vor dem Registrieren von Routen auf. Verwende `lifecycle.withoutExtension(metrics)` für lokale Ausnahmen.
+3. Für anwendungsweite Vorgaben rufst du `app.withExtension(metrics)` vor dem Registrieren der Routen auf. Für lokale Ausnahmen verwendest du `lifecycle.withoutExtension(metrics)`.
 
-Die Erweiterung registriert eine Beobachtung an jedem ausgewählten Endpunkt. Eine Anforderung muss einem ausgewählten Endpunkt entsprechen, um gemessen zu werden.
+Die Erweiterung registriert an jedem ausgewählten Endpunkt eine Beobachtung. Gemessen werden nur Anfragen, die einem ausgewählten Endpunkt entsprechen.
 
 | Messinstrument | Typ | Messgröße |
 | --- | --- | --- |
-| `http.server.requests` | Timer | Die Anzahl und Dauer abgeschlossener Requests mit den Tags `method`, `route`, `status` und `error`. |
-| `http.server.requests.active` | Long-Task-Timer | Aktive Anfragen vom Beginn der Beobachtung bis zum Abschluss der Anwendungs- und Transportverarbeitung. |
+| `http.server.requests` | Timer | Anzahl und Dauer abgeschlossener Anfragen mit den Tags `method`, `route`, `status` und `error`. |
+| `http.server.requests.active` | Long-Task-Timer | Noch aktive Anfragen, vom Beginn der Beobachtung bis zum Abschluss der Aufräumarbeiten der Anwendung und der Übertragung. |
 
-Der abgeschlossene Timer verwendet diese Tag-Werte.
+Der Timer für abgeschlossene Anfragen verwendet diese Tag-Werte.
 
-- `method` verwendet den erkannten HTTP-Methoden-Namen oder `OTHER` für eine unbekannte Methode.
-- `route` verwendet das zusammengesetzte Routen-Muster, wie z. B. `/api/items/{id}`. Anfragen für verschiedene Item-IDs teilen sich einen Timer, wenn ihre anderen Tags übereinstimmen.
-- `status` verwendet den finalen, festgeschriebenen Statuscode. `0` bedeutet, dass Shoostr keine finale Antwort festgeschrieben hat.
-- `error` verwendet `transport` für einen Transportfehler, `application` für einen Anwendungsfehler, `server` für einen 5xx-Status ohne aufgezeichneten Fehler oder `none` sonst. Transportfehler haben Vorrang. Das Tag schließt den Ausnahmetext aus.
+- `method` enthält den Namen der erkannten HTTP-Methode oder `OTHER` bei einer unbekannten Methode.
+- `route` enthält die zusammengesetzte Routenvorlage, zum Beispiel `/api/items/{id}`. Anfragen mit unterschiedlichen Element-IDs teilen sich einen Timer, wenn ihre übrigen Tags übereinstimmen.
+- `status` enthält den endgültig festgeschriebenen Statuscode. `0` bedeutet, dass Shoostr keine endgültige Antwort festgeschrieben hat.
+- `error` ist `transport` bei einem Transportfehler, `application` bei einem Anwendungsfehler, `server` bei einem 5xx-Status ohne erfassten Fehler und sonst `none`. Transportfehler haben Vorrang. Der Text der Ausnahme ist nicht im Tag enthalten.
 
-Micrometer dokumentiert die Statistiken, die jeder Zähler je nach Backend berichten kann. [Timer-Referenz](https://docs.micrometer.io/micrometer/reference/concepts/timers.html) · [Long-Task-Timer-Referenz](https://docs.micrometer.io/micrometer/reference/concepts/long-task-timers.html)
+Micrometer dokumentiert, welche Statistiken die einzelnen Messinstrumente je nach Backend liefern können. [Timer-Referenz](https://docs.micrometer.io/micrometer/reference/concepts/timers.html) · [Long-Task-Timer-Referenz](https://docs.micrometer.io/micrometer/reference/concepts/long-task-timers.html)
 
 Die veröffentlichten Koordinaten der Integration findest du in der [Installationsanleitung für Maven und Gradle](../../start/libraries/).
 
 ## Beispiel
 
-Das Beispiel wählt Metriken für `/api` aus, sodass Anfragen an `/api/items/{id}` gemessen werden. `/health` liegt außerhalb dieser Gruppe und bleibt ungemessen.
+Das Beispiel aktiviert die Metriken für `/api`, sodass Anfragen an `/api/items/{id}` gemessen werden. `/health` liegt außerhalb dieser Gruppe und wird nicht gemessen.
 
 Deine Anwendung verwaltet die Registry.
 
@@ -54,9 +54,9 @@ Deine Anwendung verwaltet die Registry.
 
 Die Tests starten `RequestMetricsExample.application(registry)` mit `TestServer`. Dieser öffnet einen Loopback-Port und übernimmt das Herunterfahren der Anwendung. Die Tests erfassen über `afterRequest(...)` eigenständige Zusammenfassungen vom Typ `RequestOutcome`. Sie warten darauf, bevor sie die Metriken einer abgeschlossenen Anfrage prüfen.
 
-Die Tests untersuchen Micrometers `SimpleMeterRegistry` im Prozess.
+Die Tests prüfen die `SimpleMeterRegistry` von Micrometer im selben Prozess.
 
-- Anfragen für Artikel `41` und `42` erhöhen denselben Timer. Eine Anfrage an `/health` erzeugt keinen abgeschlossenen Timer.
+- Anfragen für die Elemente `41` und `42` erhöhen denselben Timer. Eine Anfrage an `/health` erzeugt keinen Timer für abgeschlossene Anfragen.
 - Eine pausierte Anfrage zählt als aktive Messung. Nach ihrem Abschluss sinkt die Zahl aktiver Messungen wieder auf null und der Timer für abgeschlossene Anfragen verzeichnet eine Anfrage.
 - Bei einer Ausnahme werden `status=500` und `error=application` erfasst. Der Ausnahmetext taucht in den Metrikkennungen nicht auf.
 - Die Registry erfasst bei laufendem Server eine Messung des anwendungseigenen Timers `application.work`.

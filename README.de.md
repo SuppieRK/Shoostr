@@ -65,7 +65,7 @@ Die [Anleitung zur ersten HTTP-Anfrage](https://suppierk.github.io/Shoostr/de/st
 - **Echtzeitanwendungen**. Nutze [Streaming-Antworten](https://suppierk.github.io/Shoostr/de/streaming/output/), [Server-Sent Events](https://suppierk.github.io/Shoostr/de/streaming/sse/)
   und [WebSockets](https://suppierk.github.io/Shoostr/de/websockets/managed/).
 
-Handler laufen standardmäßig auf Plattform-Threads. Du kannst auch [virtuelle Threads verwenden](https://suppierk.github.io/Shoostr/de/lifecycle/executors/).
+Handler laufen standardmäßig auf Plattformthreads. Du kannst auch [virtuelle Threads verwenden](https://suppierk.github.io/Shoostr/de/lifecycle/executors/).
 
 Über optionale Bibliotheken kannst du [Authentifizierung mit pac4j](https://suppierk.github.io/Shoostr/de/security/pac4j/), [Micrometer-Metriken](https://suppierk.github.io/Shoostr/de/observability/metrics/),
 [Tracing mit OpenTelemetry](https://suppierk.github.io/Shoostr/de/observability/tracing/), [OpenAPI-Dokumente](https://suppierk.github.io/Shoostr/de/openapi/documents/) und [MCP-Server](https://suppierk.github.io/Shoostr/de/mcp/server/) einbinden.

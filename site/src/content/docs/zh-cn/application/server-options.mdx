@@ -12,22 +12,22 @@ import test from '../../../../../../examples/02-application/src/test/java/io/git
 
 ## 说明
 
-使用 `Options` 配置监听器、超时时间、请求和响应限制、执行模式、HTTP/2 及响应压缩。使用 `MultipartOptions` 为多部分字段和文件设置单独的限制。
+使用 `Options` 配置监听器、超时、请求和响应限制、执行模式、HTTP/2 和响应压缩。multipart 字段和文件有单独的限制，请使用 `MultipartOptions` 设置。
 
-1. 使用 `new Options()` 创建设置，这是唯一的公共构造函数。
-2. 调用您想要修改的属性的 setter。每个新实例都从以下默认值开始。
-3. 将设置传递给 `new Shoostr(options)`，然后注册路由。
+1. 使用唯一的公共构造函数 `new Options()` 创建设置。
+2. 对要更改的属性调用 setter。每个新实例都以下列默认值为起点。
+3. 将设置传给 `new Shoostr(options)`，然后注册路由。
 
-Setter 在赋值前会验证输入。如果验证失败，则保留之前的值。传递 `null` 会将该属性重置为其默认值。
+setter 在赋值之前验证输入。如果验证失败，则保留之前的值。传入 `null` 会将该属性重置为默认值。
 
-Shoostr 在构造期间会创建私有副本。后续的修改仅影响您随后构造的应用程序。在另一个线程使用它们来构造应用程序之前，完成对选项的更新。
+Shoostr 在构造期间创建私有副本。之后的修改只影响随后构造的应用。请先完成对选项的更新，再让其他线程用它们构造应用。
 
 | 设置 | 默认值 | Setter |
-|-------------------------|---------------------------------------------------|----------------------------|
+|---|---|---|
 | `host` | `0.0.0.0`（所有 IPv4 接口） | `setHost` |
 | `port` | `8080` | `setPort` |
-| `maxRequestBytes` | 1,048,576 字节缓冲请求 | `setMaxRequestBytes` |
-| `maxResponseBytes` | 1,048,576 字节分阶段有限响应 | `setMaxResponseBytes` |
+| `maxRequestBytes` | 1,048,576 字节（缓冲的请求体） | `setMaxRequestBytes` |
+| `maxResponseBytes` | 1,048,576 字节（暂存的有限长度响应） | `setMaxResponseBytes` |
 | `maxRequestHeaderBytes` | 8,192 字节 | `setMaxRequestHeaderBytes` |
 | `idleTimeout` | 30 秒 | `setIdleTimeout` |
 | `shutdownTimeout` | 5 秒 | `setShutdownTimeout` |
@@ -35,51 +35,54 @@ Shoostr 在构造期间会创建私有副本。后续的修改仅影响您随后
 | `http2` | `false` | `setHttp2` |
 | `allowSchemeMismatch` | `false` | `setAllowSchemeMismatch` |
 | `compression` | `false` | `setCompression` |
-| `maxParameters` | 每个查询或 URL 编码表单 1,000 个解码对 | `setMaxParameters` |
+| `maxParameters` | 每个查询字符串或 URL 编码表单 1,000 个解码后的键值对 | `setMaxParameters` |
 | `multipart` | `new MultipartOptions()` | `setMultipart` |
 | `streamBufferBytes` | 每个流式响应缓冲区 8,192 字节 | `setStreamBufferBytes` |
 | `virtualThreads` | `false` | `setVirtualThreads` |
 
-在此限制内设置值。
+设置的值需符合以下限制。
 
-- **主机和端口**。使用非空主机。监听器在启动时解析主机名。端口范围从 `0` 到 `65535`。使用 `0` 让操作系统选择一个可用端口，然后在启动后通过 `app.port()` 读取该端口。
-- **超时**。使用可容纳在 Java `long` 中的正整数毫秒值。`idleTimeout` 衡量连接空闲时间。`shutdownTimeout` 控制 Jetty 的服务端资源排空。请求截止时间属于应用程序，总关闭时间还包括资源清理。Jetty 在停止其平台工作池时会应用单独的超时。
-- **提前响应**。`earlyReplyTimeout` 限制 HTTP/1 连接在响应（如 `413`）在客户端发送完整个正文之前完成时，丢弃输入的时间长度。它限制的是时间而非字节数。如果客户端完成或暂停约一秒，连接会提前关闭。非常短的超时可能导致在客户端读取响应之前关闭连接。
-- **字节限制**。使用正值。`maxRequestBytes` 也必须低于 `Integer.MAX_VALUE`。
-- **参数数量**。将 `maxParameters` 设置为正值。每个查询或 URL 编码表单都有各自的限制。重复的名称计为单独的对。参见 [请求参数](../../request/parameters/)。
-- **多部分限制**。通过 [`MultipartOptions`](../../bodies/multipart/) 设置聚合、部分和存储限制。
+- **主机和端口**。主机名不能为空白。监听器在启动时解析主机名。端口范围为 `0` 到 `65535`。使用 `0` 可让操作系统选择可用端口，启动后用 `app.port()` 读取。
+- **超时**。使用 Java `long` 能够容纳的正整数毫秒值。`idleTimeout` 衡量连接无活动的时间。`shutdownTimeout` 控制 Jetty 服务器关闭时等待进行中请求完成的时间。请求的截止时间由应用负责，总关闭时间还包括资源清理。Jetty 在停止其平台工作线程池时使用单独的超时。
+- **提前响应**。如果 `413` 等响应在客户端发送完整个请求体之前就已完成，`earlyReplyTimeout` 会限制 HTTP/1 连接继续丢弃输入的时长。它限制的是时间，而不是字节数。如果客户端发送完毕或暂停约一秒，连接会更早关闭。超时过短可能会导致连接在客户端读取响应之前关闭。
+- **字节限制**。使用正值。`maxRequestBytes` 还必须小于 `Integer.MAX_VALUE`。
+- **参数数量**。将 `maxParameters` 设为正值。每个查询字符串和每个 URL 编码表单分别适用各自的限制。重复的名称按单独的键值对计数。参见[请求参数](../../request/parameters/)。
+- **multipart 限制**。通过 [`MultipartOptions`](../../bodies/multipart/) 设置总量、单个部分和存储的限制。
 
-使用布尔设置来选择执行和传输行为。
+使用布尔设置选择执行和传输行为。
 
-- **执行**。平台线程是默认选项。调用 `options.setVirtualThreads(true)` 可为普通处理器和托管 WebSocket 回调使用虚拟线程。显式端点执行器和原生池配置具有优先权。参见 [执行器选择](../../lifecycle/executors/)。
-- **HTTP/2**。调用 `options.setHttp2(true)` 启用 HTTP/2，并保留 HTTP/1.1 回退支持。监听器使用 ALPN 配合 TLS，并在明文连接上使用 h2c。对于携带 HTTP/1.1 连接字段或无效路径的 HTTP/2 请求，Shoostr 返回 `400`。
-- **方案不匹配**。Shoostr 对于在明文连接上命名 `https` 或 `wss` URL 的请求返回 `421`。某些代理会终止 TLS 然后发送此类请求。如果您的应用程序需要客户端地址，或需要 `isEffectivelySecure()` 报告客户端的 HTTPS 连接，请使用 [`trustedProxies(...)`](../../security/proxies/) 接受代理的地址，并让代理发送转发头。[pac4j 适配器](../../security/pac4j/) 也需要此设置。否则，调用 `options.setAllowSchemeMismatch(true)` 接受来自每个对等节点的此类请求。- 仅在客户端仅能通过您的代理访问监听器时启用此选项。任何直接连接的用户都可以通过 `scheme()`、`url()` 和 `effectiveUrl()` 选择方案。CORS 和 CSRF 会使用该方案比较源。- 此设置不信任任何转发头。在没有 `trustedProxies(...)` 的情况下，`isSecure()` 和 `isEffectivelySecure()` 对于这些请求返回 `false`，即使客户端使用了 HTTPS。不要将 URL 方案作为 HTTPS 的证明。- 请使用 [`setSecureCookies(true)`](../../security/sessions/) 将会话 Cookie 标记为 `Secure`，而不是依赖方案。
-- **压缩**。调用 `options.setCompression(true)` 为符合条件的响应启用 gzip。使用 `response.disableCompression()` 为单个响应禁用压缩。文件的 `HEAD` 响应具有与匹配的 `GET` 相同的 `Content-Encoding` 和 `ETag`。传入的请求体不会接收自动解压缩。
+- **执行**。默认使用平台线程。调用 `options.setVirtualThreads(true)`，可在虚拟线程上运行普通处理器和托管 WebSocket 回调。显式指定的端点执行器和原生线程池配置优先。参见[选择执行器](../../lifecycle/executors/)。
+- **HTTP/2**。调用 `options.setHttp2(true)` 可启用 HTTP/2，并可回退到 HTTP/1.1。监听器在 TLS 连接上使用 ALPN，在明文连接上使用 h2c。对于带有 HTTP/1.1 连接字段或无效路径的 HTTP/2 请求，Shoostr 返回 `400`。
+- **URL 方案不匹配**。如果请求通过明文连接指定了 `https` 或 `wss` URL，Shoostr 返回 `421`。有些代理会先终止 TLS，再发送这样的请求。如果你的应用需要客户端地址，或需要 `isEffectivelySecure()` 反映客户端的 HTTPS 连接，请使用 [`trustedProxies(...)`](../../security/proxies/) 信任代理的地址，并让代理发送转发头。[pac4j 适配器](../../security/pac4j/)也有此要求。否则，可以调用 `options.setAllowSchemeMismatch(true)`，接受来自任何对端的此类请求。
+  - 仅当客户端只能通过你的代理访问监听器时，才启用此设置。任何直接连接的人都可以决定 `scheme()`、`url()` 和 `effectiveUrl()` 中的方案。CORS 和 CSRF 会用该方案比较来源。
+  - 此设置不会信任任何转发头。如果没有 `trustedProxies(...)`，即使客户端使用了 HTTPS，`isSecure()` 和 `isEffectivelySecure()` 对这些请求也会返回 `false`。不要把 URL 方案当作使用了 HTTPS 的证明。
+  - 请使用 [`setSecureCookies(true)`](../../security/sessions/) 将会话 Cookie 标记为 `Secure`，而不要依赖 URL 方案。
+- **压缩**。调用 `options.setCompression(true)` 可为符合条件的响应启用 gzip。使用 `response.disableCompression()` 可为单个响应关闭压缩。文件的 `HEAD` 响应与对应的 `GET` 响应具有相同的 `Content-Encoding` 和 `ETag`。传入的请求体不会自动解压。
 
-您可以从外部配置加载 `Options` 并在启动前自定义 Jetty。
+你可以从外部配置加载 `Options`，并在启动前自定义 Jetty。
 
-- [Jetty 回调](../native-configuration/) 可以覆盖初始传输设置。Shoostr 仍然应用其缓冲请求体和分阶段响应限制。
-- 选择您自己的外部配置解析器。如果它构建 `Options` 并仅为提供的属性调用 setter，则省略的设置将保持默认值。持续时间转换和嵌套 multipart 设置取决于解析器及其配置方式。
+- [Jetty 回调](../native-configuration/)可以覆盖初始传输设置。Shoostr 对缓冲请求体和暂存响应的限制仍然适用。
+- 外部配置解析器由你自行选择。如果解析器创建 `Options` 并且只为给出的属性调用 setter，则省略的设置保留默认值。时长转换和嵌套的 multipart 设置取决于解析器及其配置方式。
 
 ## 示例
 
-`ServerOptionsExample.application(String host, int port)` 配置监听器并注册 `POST /echo` 以回显文本体。它返回一个未启动的应用程序。调用者可以在启动前完成其配置并拥有其关闭逻辑。
+`ServerOptionsExample.application(String host, int port)` 配置监听器，并注册 `POST /echo` 来原样返回文本请求体。它返回一个尚未启动的应用。调用方可以在启动前完成其余配置，并负责关闭该应用。
 
-- `setMaxRequestHeaderBytes(1024)` 设置请求头限制。HTTP 解析器会在端点处理器运行之前以 `431` 拒绝过大的头部。
-- `setMaxRequestBytes(1024)` 设置缓冲请求体限制。过大的体将收到 `413`。
-- 工厂还设置了 2,048 字节的分阶段响应限制和 4,096 字节的流式缓冲。Multipart 设置使用其默认值。
+- `setMaxRequestHeaderBytes(1024)` 设置请求头限制。HTTP 解析器会在端点处理器运行之前以 `431` 拒绝过大的请求头。
+- `setMaxRequestBytes(1024)` 设置缓冲请求体的限制。过大的请求体会收到 `413`。
+- 该工厂方法还设置了 2,048 字节的暂存响应限制和 4,096 字节的流式缓冲区。multipart 设置使用默认值。
 
 <Code code={application} lang="java" title="ServerOptionsExample.java" />
 
 ## 测试
 
-所有测试均从 `ServerOptionsExample.application("127.0.0.1", 0)` 启动应用程序并向其发送 HTTP 请求。
+所有测试都启动由 `ServerOptionsExample.application("127.0.0.1", 0)` 创建的应用，并向其发送 HTTP 请求。
 
-- 直接启动测试调用 `app.start()`，读取分配的端口并发送回显请求。它还验证配置的 HTTP 解析器对过大头部返回 `431`。
-- 其他测试使用 `TestServer`，它通过可用的回环端口覆盖监听器绑定并拥有应用程序关闭。它们检查普通回显、1,024 字节的成功体以及收到 `413` 的 1,025 字节体。
+- 直接启动测试调用 `app.start()`，读取分配到的端口并发送回显请求。它还验证所配置的 HTTP 解析器会对过大的请求头返回 `431`。
+- 其他测试使用 `TestServer`，它会将监听器改为绑定到环回接口的可用端口，并负责关闭应用。这些测试检查普通回显、成功处理的 1,024 字节请求体，以及收到 `413` 的 1,025 字节请求体。
 
 <Code code={test} lang="java" title="ServerOptionsExampleTest.java" />
 
 ## 下一步
 
-接下来，[处理流式输入](../../bodies/streaming-input/) 以在不将其缓冲为一个值的情况下消费请求体。
+接下来，[处理流式输入](../../bodies/streaming-input/)，无需将整个请求体缓冲为一个值即可读取它。

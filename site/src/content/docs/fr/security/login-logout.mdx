@@ -29,7 +29,7 @@ Passez à `LoginLogoutExample.application(authenticate)` un vérificateur d’id
 | `ForbiddenException` | `403` | Le contrôle CSRF rejette la requête. |
 | `ConflictException` | `409` | Le gestionnaire de connexion détecte qu’un compte est déjà associé à la session. |
 
-Terminez chaque transition de la session avant de valider la réponse. Utilisez HTTPS directement ou via un [proxy HTTPS explicitement déclaré comme fiable](../proxies/). Servez le HTML exécutable et le JavaScript non fiables depuis une autre origine sur un hôte distinct, avec des cookies limités à cet hôte. Consultez les [recommandations sur les limites de confiance dans le navigateur](../csrf/#description).
+Terminez chaque transition de la session avant l’engagement de la réponse. Utilisez HTTPS directement ou via un [proxy HTTPS explicitement déclaré comme fiable](../proxies/). Servez le HTML exécutable et le JavaScript non fiables depuis une autre origine sur un hôte distinct, avec des cookies limités à cet hôte. Consultez les [recommandations sur les limites de confiance dans le navigateur](../csrf/#description).
 
 ## Exemple
 

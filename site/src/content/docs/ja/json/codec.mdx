@@ -15,48 +15,48 @@ import test from '../../../../../../examples/07-json/src/test/java/io/github/sup
 
 ## 説明
 
-独自のシリアライズライブラリを使用します。`Codec.read(...)` を実装してバイトを Java 値に変換し、`Codec.write(...)` を実装して HTTP ボディ、WebSocket メッセージ、または SSE イベント用に値をエンコードします。アプリケーションはデータ形式と検証ルールを選択します。この例では JSON を使用しています。
+シリアライズには任意のライブラリを使えます。バイト列を Java の値に変換する `Codec.read(...)` と、値を HTTP ボディ、WebSocket メッセージ、SSE イベント用にエンコードする `Codec.write(...)` を実装してください。データ形式と検証ルールはアプリケーションが決めます。この例では JSON を使います。
 
-`app.codec(codec)` を呼び出し、返された型付きビューで `.routes(...)` を使用してルートを登録します。Java は HTTP エンドポイントラムダとスコープ付き `exception(...)` ラムダに対して `Request.Typed` と `Response.Typed` を推論します。同じビューは型付き WebSocket コールバックと SSE イベントライターも提供します。通常の `app.routes(...)` 登録は `Request` と `Response` を使用します。
+`app.codec(codec)` を呼び出し、返された型付きビューの `.routes(...)` でルートを登録します。HTTP エンドポイントのラムダと、スコープ内の `exception(...)` のラムダでは、Java が `Request.Typed` と `Response.Typed` を推論します。同じビューから、型付きの WebSocket コールバックと SSE イベントライターも利用できます。通常の `app.routes(...)` による登録では、`Request` と `Response` を使います。
 
-| ヘルパー | コーデック操作 | 結果 |
+| ヘルパー | コーデックの処理 | 結果 |
 |--------------------------------------|---------------------|------------------------------------------------------------------------------|
-| `request.body(Class<T>)` | `read(bytes, type)` | バッファされたリクエストボディを要求されたクラスにデコードします。 |
-| `response.body(MediaType, Object)` | `write(value)` | オブジェクトをエンコードし、明示的なメディアメタデータとともにバイトをステージします。 |
-| `response.body(String, Object)` | `write(value)` | オブジェクトをエンコードし、文字列として提供されたメディアタイプとともにバイトをステージします。 |
-| `socket.onObject(Class<T>, handler)` | `read(bytes, type)` | 完全な [バイナリ WebSocket メッセージ](../../websockets/objects/) をデコードします。 |
-| `connection.sendObject(Object)` | `write(value)` | [バイナリ WebSocket メッセージ](../../websockets/objects/) をエンコードして送信します。 |
-| `events.sendObject(Object)` | `write(value)` | UTF-8 テキストを [SSE イベントデータ](../../streaming/sse-objects/) としてエンコードします。 |
+| `request.body(Class<T>)` | `read(bytes, type)` | バッファー済みのリクエストボディを、指定したクラスにデコードします。 |
+| `response.body(MediaType, Object)` | `write(value)` | オブジェクトをエンコードし、明示的なメディア情報とともにレスポンスに設定します。 |
+| `response.body(String, Object)` | `write(value)` | オブジェクトをエンコードし、文字列で指定したメディアタイプとともにレスポンスに設定します。 |
+| `socket.onObject(Class<T>, handler)` | `read(bytes, type)` | 完全な [WebSocket バイナリメッセージ](../../websockets/objects/)をデコードします。 |
+| `connection.sendObject(Object)` | `write(value)` | [WebSocket バイナリメッセージ](../../websockets/objects/)をエンコードして送信します。 |
+| `events.sendObject(Object)` | `write(value)` | UTF-8 テキストにエンコードし、[SSE イベントのデータ](../../streaming/sse-objects/)とします。 |
 
-`response.body(MediaType.APPLICATION_JSON, user)` はレスポンスのメディアタイプを `application/json` に設定し、コーデックを呼び出して `user` をエンコードします。型付きハンドラはそれでも `text(...)` と `body(..., byte[])` を使用でき、コーデックを呼び出す必要はありません。
+`response.body(MediaType.APPLICATION_JSON, user)` は、レスポンスのメディアタイプを `application/json` に設定し、コーデックを呼び出して `user` をエンコードします。型付きハンドラーでも、コーデックを呼び出さない `text(...)` と `body(..., byte[])` を使えます。
 
-読み込みヘルパーは `Class<T>` を受け取るため、`List<User>` のようなパラメータ化された型を表現することはできません。コーデックが `User[]` をサポートしている場合、`request.body(User[].class)` を使用して JSON アレイを読み込むことができます。
+読み取り用のヘルパーは `Class<T>` を受け取るため、`List<User>` のようなパラメーター化された型は表現できません。コーデックが `User[]` に対応していれば、`request.body(User[].class)` で JSON 配列を読み取れます。
 
-- 登録前にコーデックを設定し、並列 HTTP ハンドラおよび WebSocket コールバックの安全な使用を保証してください。アプリケーションがコーデックのクリーンアップを管理します。
-- 各型付き HTTP ボディの読み込みはバイトを再度デコードします。[バッファされたリクエストボディの制限](../../bodies/buffered/) も引き続き適用されます。
-- Shoostr はエンコード後に有限の HTTP レスポンスバイト制限を確認します。WebSocket および SSE オブジェクトの送信はこの制限の範囲外です。
-- トランスポートのバッファリングは、コーデック内の割り当てや実行時間を制限できません。
+- コーデックは登録前に設定し、並行して動く HTTP ハンドラーや WebSocket コールバックから安全に使えるようにしてください。コーデックに後処理が必要な場合は、アプリケーションが行います。
+- 型を指定して HTTP ボディを読み取るたびに、バイト列が改めてデコードされます。[バッファーに読み取るリクエストボディの上限](../../bodies/buffered/)も適用されます。
+- Shoostr は、有限長の HTTP レスポンスに対するバイト数の上限をエンコード後に確認します。WebSocket や SSE でのオブジェクト送信は、この上限の対象外です。
+- トランスポート層のバッファリングでは、コーデック内部のメモリ割り当てや実行時間を制限できません。
 
 ## 実装例
 
-`POST /users` は検証済みのユーザーを JSON で返し、ステータスは `201` です。`/help` は通常のテキスト出力を使用します。
+`POST /users` は、検証済みのユーザーを JSON として、ステータス `201` で返します。`/help` は通常のテキストで応答します。
 
-コーデックは Jackson 2 の `jackson-databind` を使用します。要求されたクラスに対して `readValue(...)` を呼び出し、出力オブジェクトに対して `writeValueAsBytes(...)` を呼び出します。Jackson はアノテーションなしで `User` レコードをマッピングし、レコードコンストラクタは空白でない名前を必要とします。
+このコーデックは、Jackson 2 の `jackson-databind` を使います。要求されたクラスの読み取りには `readValue(...)`、出力するオブジェクトには `writeValueAsBytes(...)` を呼び出します。Jackson はアノテーションなしで `User` レコードをマッピングし、レコードのコンストラクターは空白でない名前を要求します。
 
-コーデックは不正な JSON および無効な入力を `BadRequestException` として報告します。スコープされた例外ハンドラは同じコーデックを使用してエラーマップを JSON `400` レスポンスとして書き込みます。共有エラー処理には [例外レンダラー](../../errors/exceptions/) を使用するか、クライアントが標準のエラー形式を必要とする場合は [Problem Details](../../errors/problem-details/) を返してください。
+コーデックは、不正な形式の JSON や無効な入力を `BadRequestException` として報告します。スコープ内の例外ハンドラーは、同じコーデックでエラー情報のマップを JSON に変換し、`400` レスポンスとして返します。エラー処理を共通化するには[例外レンダラー](../../errors/exceptions/)を使います。クライアントが標準のエラー形式を必要とする場合は、[Problem Details](../../errors/problem-details/) を返してください。
 
-ハンドラは JSON 出力を明示的に選択します。この例では、リクエストの `Content-Type` に依存せず有効なユーザー JSON を受け入れ、`Accept` に依存せず JSON を送信します。入力メディアポリシーを独自に設定し、レスポンスがクライアントの好みに一致する必要がある場合は [コンテンツネゴシエーション](../negotiation/) を使用してください。
+ハンドラーは、JSON での出力を明示的に選択しています。この例は、リクエストの `Content-Type` に関係なく有効なユーザーの JSON を受け入れ、`Accept` に関係なく JSON を送信します。入力として受け入れるメディアタイプの方針は、アプリケーション側で決めてください。クライアントの希望に合わせてレスポンスを返すには、[コンテンツネゴシエーション](../negotiation/)を使います。
 
 <Code code={application} lang="java" title="JsonCodecExample.java" />
 
 ## テスト
 
-HTTP テストは `JsonCodecExample.application()` でアプリケーションを作成します。`TestServer` は利用可能なループバックポートで起動し、フィクスチャが閉じられたときにシャットダウンします。
+HTTP テストでは、`JsonCodecExample.application()` でアプリケーションを作成します。`TestServer` はループバックインターフェースの空きポートでアプリケーションを起動し、フィクスチャを閉じるとアプリケーションも停止します。
 
-テストは、返される JSON の Unicode およびエスケープ処理を確認し、不正または無効な入力に対して JSON `400` を返し、`/help` からのプレーンテキストレスポンスを確認します。また、`Content-Type: text/plain` および `Accept: application/xml` を設定した有効な JSON を送信し、例が依然としてステータス `201` で JSON を返すことを確認します。
+テストでは、返された JSON の Unicode とエスケープ、不正な形式または無効な入力に対する JSON の `400` レスポンス、`/help` のプレーンテキストのレスポンスを確認します。さらに、`Content-Type: text/plain` と `Accept: application/xml` を付けて有効な JSON を送信しても、ステータス `201` で JSON が返ることを確認します。
 
 <Code code={test} lang="java" title="JsonCodecExampleTest.java" />
 
 ## 次のステップ
 
-次に、[アプリケーションの失敗を処理する](../../errors/exceptions/)ことで、共有されたエラーレスポンスポリシーを選択します。
+次に、[アプリケーションの失敗を処理](../../errors/exceptions/)し、共通のエラーレスポンスの方針を決めます。

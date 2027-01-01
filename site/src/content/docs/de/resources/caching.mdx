@@ -18,7 +18,7 @@ Beim folgenden `GET`-Endpunkt prüft Shoostr zuerst die Vorbedingungen und erst 
 
 | Anfragebedingung | Antwort |
 |--------------------------------------------------------------------|---------------------------------------------------|
-| Übereinstimmendes `If-None-Match` oder ein zulässiges unverändertes Datum | `304` ohne Body und ohne `Content-Type` |
+| `If-None-Match` stimmt überein oder eine anwendbare Datumsbedingung zeigt keine Änderung | `304` ohne Body und ohne `Content-Type` |
 | Die anwendbare Vorbedingung `If-Match` oder `If-Unmodified-Since` ist nicht erfüllt | `412` ohne Body |
 | Ein lieferbarer Bytebereich | `206` mit `Content-Range` und den ausgewählten Bytes |
 | Gültiger, aber nicht lieferbarer Bereich | `416` mit `Content-Range: bytes */length` |
@@ -42,7 +42,7 @@ Sowohl Dateiantworten als auch [eingebundene statische Ressourcen](../static/) u
 
 ## Test
 
-`TestServer` startet die Anwendung von `FileCachingExample.application(file)` auf einem freien Loopback-Port und beendet sie beim Schließen der Testumgebung.
+`TestServer` startet die Anwendung aus `FileCachingExample.application(file)` auf einem freien Loopback-Port und beendet sie beim Schließen der Testumgebung.
 
 Die Tests prüfen anhand einer Datei mit zehn Byte die genauen Bytes eines ausgewählten Bereichs und einer vollständigen Antwort. Sie bestätigen den Vorrang von ETag-Bedingungen vor Datumsbedingungen und prüfen, dass eine nicht erfüllte Vorbedingung schon vor der Bereichsauswahl zu `412` führt.
 

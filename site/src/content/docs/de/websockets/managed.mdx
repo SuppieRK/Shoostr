@@ -34,16 +34,16 @@ Verwende [Objektnachrichten](../objects/), um Nachrichten mit einem Codec zu kon
 `/rooms/{room}` speichert in einer threadsicheren Map für jede Verbindung einen Zähler für Textnachrichten.
 
 - Jede nicht leere Textnachricht erhöht den Zähler. Die Antwort enthält den Raum, den neuen Zählerstand und die Nachricht.
-- Binäre Nachrichten werden gespiegelt. Der Zähler bleibt gleich.
+- Binärnachrichten werden unverändert zurückgesendet. Der Zähler bleibt gleich.
 - Leere Texte erhalten `error: message required`. Die Verbindung bleibt offen und der Zähler bleibt gleich.
 
 Verwende die HTTP-Anfrage und die HTTP-Antwort nur während des Handshakes. Eine `WebSocketConnection` kann darüber hinaus bestehen und behält Pfad, Pfadparameter und die ursprüngliche Referenz auf den `Principal`.
 
-`send(...)` kopiert ausgehende binäre Arrays und wartet, bis der Transport den Schreibvorgang abgeschlossen hat. Das Gegenende kann die Nachricht später empfangen. Eine Verbindung kann zwischen einer `isOpen()`-Prüfung und einem Sendevorgang geschlossen werden.
+`send(...)` kopiert ausgehende Byte-Arrays und wartet, bis die Transportschicht den Schreibvorgang abgeschlossen hat. Die Gegenseite kann die Nachricht auch erst später erhalten. Zwischen einer Prüfung mit `isOpen()` und dem Senden kann sich die Verbindung schließen.
 
 - Fange behebbare Fehler bei der Nachrichtenverarbeitung im Callback ab, damit die Verbindung offen bleiben kann.
 - Bei unerwarteten Ausnahmen im Callback zum Öffnen der Verbindung oder zur Nachrichtenverarbeitung wird die Verbindung mit `1011` und einem allgemeinen Fehlergrund geschlossen. Bei einer `InterruptedException` gilt `1001`. Mit `onError(...)` kannst du abschließende Fehler beobachten.
-- Schließungs- und Fehlerbeobachter entfernen Zähler während des normalen Betriebs. `afterClose(...)` löscht die verbleibenden Einträge, falls das Herunterfahren verhindert, dass diese Beobachter ausgeführt werden.
+- Im normalen Betrieb entfernen die Beobachter für Schließen und Fehler die Zähler. Verhindert das Herunterfahren, dass diese Beobachter laufen, löscht `afterClose(...)` die verbleibenden Einträge.
 
 Beim Herunterfahren bricht die Anwendung wartende verwaltete Aufgaben ab und unterbricht aktive Callbacks. Für einen geliehenen nativen Executor bleibt der ursprüngliche Eigentümer verantwortlich. Callbacks, die Unterbrechungen ignorieren, können über das Anwendungsende hinaus weiterlaufen. Gib wartenden Aufgaben deshalb vor der Freigabe ihrer Ressourcen ein Signal zum Beenden. Siehe [Anwendung herunterfahren](../../lifecycle/shutdown/).
 

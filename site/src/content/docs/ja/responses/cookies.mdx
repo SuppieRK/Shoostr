@@ -12,38 +12,38 @@ import test from '../../../../../../examples/06-responses/src/test/java/io/githu
 
 ## 説明
 
-`response.cookie(cookie)` でクッキーを設定する。Shoostr は `Cookie` オブジェクトの値、スコープ、および属性を使用して `Set-Cookie` ヘッダーを送信する。設定する前に、クッキー構文に適合するようにアプリケーションデータをエンコードする。Shoostr は値を URL エンコードせずに送信する。後のリクエストでは、[リクエストクッキーアクセッサ](../../request/headers-cookies/) が URL デコードなしで値を読み取る。
+Cookie は `response.cookie(cookie)` で設定します。Shoostr は `Cookie` オブジェクトの値、適用範囲、属性を使って `Set-Cookie` フィールドを送信します。値を設定する前に、アプリケーションのデータを Cookie の構文に合わせてエンコードしてください。Shoostr は値を URL エンコードせずに送信します。以降のリクエストでは、[リクエストの Cookie を読み取るメソッド](../../request/headers-cookies/)が、値を URL デコードせずに読み取ります。
 
-クッキーを削除するには、元の名前、パス、ドメインを再利用する。入ってくる `Cookie` ヘッダーには、元のパスやドメインなしで名前と値が含まれている。元の `Cookie` オブジェクトを `response.removeCookie(cookie)` に渡して、スコープとセキュリティ属性を維持しつつ、空の値、`Max-Age=0`、および過去の日付の有効期限を送信する。
+Cookie を削除するには、元と同じ名前、パス、ドメインを使います。受信した `Cookie` ヘッダーには名前と値だけが含まれ、元のパスやドメインは含まれません。元の `Cookie` オブジェクトを `response.removeCookie(cookie)` に渡すと、適用範囲とセキュリティ属性を保ったまま、空の値、`Max-Age=0`、過去の有効期限が送信されます。
 
-スコープと有効期限の詳細については、[クッキー仕様](https://www.rfc-editor.org/rfc/rfc6265.html#section-4.1.2) を参照する。
+適用範囲と有効期限の詳細については、[Cookie の仕様](https://www.rfc-editor.org/rfc/rfc6265.html#section-4.1.2)を参照してください。
 
 ## 実装例
 
 `/preferences/theme` のハンドラーはテーマ設定の保存、読み取り、削除を行います。Cookie は発行元ホストの `/preferences` 以下だけで有効で、最長 1 時間保持されます。値はクライアントが指定した設定として扱います。セッション状態には[サーバー側セッション](../../security/sessions/)を、Cookie 認証を使う書き込みには[CSRF 対策](../../security/csrf/)を使ってください。
 
-同じレスポンス内で、同じ名前、ドメイン、パスを持つ別のクッキーを設定すると、そのスコープのステージングされたフィールドが置換される。他のスコープは独自の `Set-Cookie` フィールドを維持する。
+同じレスポンスで、名前、ドメイン、パスが同じ Cookie をもう一度設定すると、その適用範囲について準備済みのフィールドが置き換わります。ほかの適用範囲の `Set-Cookie` フィールドはそのまま残ります。
 
-`/secure-preference` ハンドラは、HTTPS 使用時に `Secure`、`HttpOnly`、`SameSite` を示す。Shoostr は `__Host-` クッキーには `Secure` とパス `/` を必要とする。`Domain` は設定しない。
+`/secure-preference` のハンドラーは、HTTPS で使う `Secure`、`HttpOnly`、`SameSite` の例を示します。`__Host-` Cookie には、`Secure` とパス `/` が必要です。`Domain` は設定しないでください。
 
-`Cookie.secure(...)` を呼び出して Cookie を作成し、`withSameSite(Cookie.SameSite.NONE)` を呼び出す前に実行してください。Shoostr は各不変コピーを即座に検証し、`Secure` が既に設定されていない限り `SameSite.NONE` を拒否します。
+先に `Cookie.secure(...)` で Cookie を作成し、その後で `withSameSite(Cookie.SameSite.NONE)` を呼び出してください。Shoostr は不変のコピーを作成するたびにその場で検証し、`Secure` がまだ設定されていなければ `SameSite.NONE` を拒否します。
 
-`Max-Age` と `Expires` の両方が設定されている場合、`Max-Age` をサポートするクライアントは有効期限の判定にこれを適用します。レスポンスのキャッシュポリシーは別途設定してください。
+`Max-Age` と `Expires` の両方が設定されている場合、`Max-Age` に対応するクライアントはそちらで有効期限を判断します。レスポンスのキャッシュポリシーは別途設定してください。
 
 <Code code={application} lang="java" title="ResponseCookiesExample.java" />
 
 ## テスト
 
-HTTP テストでは、`ResponseCookiesExample.application()` を使用してアプリを作成します。`TestServer` は利用可能なループバックポートでアプリを起動し、フィクスチャが閉じられたときにシャットダウンします。
+HTTP テストでは、`ResponseCookiesExample.application()` でアプリケーションを作成します。`TestServer` はループバックインターフェースの空きポートでアプリケーションを起動し、フィクスチャを閉じるとアプリケーションも停止します。
 
 クライアントは削除レスポンスで Cookie が無効になるまで、`/preferences` 以下のリクエストでテーマ設定を送信します。テストでは、設定を保存しても `Cache-Control` が設定されないことも確認します。テスト専用のルートは、対象パスの `theme` Cookie を置き換えて無効にします。ルートパスの `theme` Cookie はそのまま残ります。セキュア Cookie のテストでは、削除レスポンスでも元のパス、`Secure`、`HttpOnly`、`SameSite` が維持されることを確認します。
 
-有効期限テストでは、ヘッダーが明示的な `Expires` 日付と正の `Max-Age` を含んでいることを確認します。コピーテストでは、元のものが変更されないことを検証し、属性の組み合わせが無効な場合、コピーを作成した時点で `IllegalArgumentException` がスローされることを確認します。
+有効期限のテストでは、ヘッダーに明示的な `Expires` の日付と正の値の `Max-Age` が含まれることを確認します。コピーのテストでは、元のオブジェクトが変わらないことと、属性の組み合わせが無効な場合はコピーの作成時点で `IllegalArgumentException` がスローされることを確認します。
 
-ヘッダーチェックでは、発行された属性を検証します。`Secure`、`HttpOnly`、および `SameSite` のブラウザ強制は、ブラウザテストが必要です。
+ヘッダーの確認では、送信された属性を検証します。ブラウザーが `Secure`、`HttpOnly`、`SameSite` を実際に適用することを確かめるには、ブラウザーでのテストが必要です。
 
 <Code code={test} lang="java" title="ResponseCookiesExampleTest.java" />
 
 ## 次のステップ
 
-次に、[セッション状態を保持しセッション識別子を更新する](../../security/sessions/)ことで、サーバー上の状態を管理します。
+次に、[セッションの状態を保持し、セッション ID を更新](../../security/sessions/)して、サーバー側で状態を管理します。

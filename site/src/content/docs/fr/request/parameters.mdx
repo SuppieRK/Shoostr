@@ -19,9 +19,9 @@ Shoostr distingue les valeurs capturées dans le chemin, les paramètres de la c
 
 Dans cet exemple, le gestionnaire lit chaque source à partir de l’objet `Request` qu’il reçoit. Choisissez un accesseur selon la provenance des données et le nombre de valeurs souhaité.
 
-| Source | Prendre la première valeur par nom | Toutes les valeurs pour un nom donné, dans l'ordre d'arrivée | Toutes les entrées |
+| Source | Première valeur pour un nom | Toutes les valeurs pour un nom, dans l’ordre d’arrivée | Toutes les entrées |
 |--------|---------------------|-------------------------------------------|-------------------|
-| Chemin | `pathParam(...)` | Une capture par nom | `pathParamMap()` |
+| Chemin | `pathParam(...)` | Une seule valeur par nom | `pathParamMap()` |
 | Chaîne de requête | `queryParam(...)` | `queryParams(...)` | `queryParamMap()` |
 | Formulaire | `formParam(...)` | `formParams(...)` | `formParamMap()` |
 
@@ -35,20 +35,20 @@ Consultez le guide sur la [correspondance des chemins](../../routing/patterns/) 
 
 Le gestionnaire `GET` lit la catégorie et les étiquettes de recherche. Le gestionnaire `POST` lit les étiquettes dans le corps encodé en URL et indique séparément celles qui figurent dans la chaîne de requête. Envoyez les données du formulaire au format `application/x-www-form-urlencoded` sans paramètre de jeu de caractères ou avec une déclaration UTF-8 prise en charge.
 
-La première accés à une valeur de requête ou à un champ de formulaire encodé en URL valide l'ensemble de la requête ou du formulaire. Une valeur malformée rejette toute la collection, même si vous avez demandé un nom différent. Shoostr retourne `400` pour un encodage malformé ou trop de paires et `413` lorsque le corps du formulaire dépasse la limite de taille. Un type de contenu manquant ou non pris en charge ou un jeu de caractères non pris en charge entraîne un `415`. Le transport peut rejeter les requêtes invalides avant que ces accesseurs ne s'exécutent.
+Le premier accès à un paramètre de la chaîne de requête ou à un champ de formulaire encodé en URL valide l’ensemble de la chaîne ou du formulaire. Une seule valeur mal formée entraîne le rejet de l’ensemble, même si vous avez demandé un autre nom. Shoostr renvoie `400` si l’encodage est incorrect ou si les paires sont trop nombreuses, et `413` si le corps du formulaire dépasse la taille maximale. Un type de contenu absent ou non pris en charge, ou un jeu de caractères non pris en charge, entraîne une réponse `415`. La couche de transport peut rejeter les requêtes non valides avant l’exécution de ces accesseurs.
 
 <Code code={application} lang="java" title="ParametersExample.java" />
 
 ## Test
 
-Les tests HTTP créent l'application avec `ParametersExample.application()`. `TestServer` la démarre sur un port de boucle locale disponible et l'arrête lorsque le fixture se ferme.
+Les tests HTTP créent l’application avec `ParametersExample.application()`. `TestServer` la démarre sur un port disponible de l’interface de bouclage et l’arrête à la fermeture de l’environnement de test.
 
-Les tests vérifient qu'un chemin tel que `/search/caf%C3%A9+books` produit `café+books` et que les valeurs répétées conservent leur ordre. Ils couvrent les noms décodés, les recherches sensibles à la casse, les valeurs vides par rapport aux valeurs absentes, et la séparation entre les valeurs de formulaire et de requête. Le test de décodage unique vérifie `%2520` dans une requête et son rejet dans un chemin par le transport par défaut.
+Les tests vérifient qu’un chemin tel que `/search/caf%C3%A9+books` donne `café+books` et que les valeurs répétées conservent leur ordre. Ils couvrent le décodage des noms, les recherches sensibles à la casse, la différence entre valeur vide et valeur absente, et la séparation entre les valeurs du formulaire et celles de la chaîne de requête. Le test de décodage unique vérifie `%2520` dans une chaîne de requête et son rejet dans un chemin par la couche de transport par défaut.
 
-Les tests d'entrée invalide vérifient qu'une valeur malformée rejette toute la requête ou le formulaire. Ils vérifient également les réponses `415` pour un type de contenu manquant, un type de média non pris en charge ou un jeu de caractères non pris en charge. Un autre test vérifie que les cartes de paramètres et les listes de valeurs de requête et de formulaire sont des instantanés immuables. Voir [état local de la requête](../state/) pour la durée de vie des instantanés et la différence entre les instantanés d'attributs.
+Les tests d’entrées non valides vérifient qu’une valeur mal formée entraîne le rejet de toute la chaîne de requête ou de tout le formulaire. Ils vérifient aussi les réponses `415` lorsque le type de contenu est absent, ou que le type de média ou le jeu de caractères n’est pas pris en charge. Un autre test vérifie que les maps de paramètres et les listes de valeurs de la chaîne de requête et du formulaire sont des instantanés immuables. Consultez [état propre à la requête](../state/) pour connaître la durée de vie des instantanés et les particularités de ceux des attributs.
 
 <Code code={test} lang="java" title="ParametersExampleTest.java" />
 
 ## Étape suivante
 
-Ensuite, apprenez à [envoyer du texte, des octets ou une réponse HEAD](../../responses/bodies/) depuis un gestionnaire.
+Découvrez ensuite comment [envoyer du texte, des octets ou une réponse à HEAD](../../responses/bodies/) depuis un gestionnaire.

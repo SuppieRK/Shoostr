@@ -32,12 +32,12 @@ Utilisez un codec qui produit du texte, par exemple du JSON. Encodez les valeurs
 
 ## Exemple
 
-Le point de terminaison `/progress` envoie quatre trames dans l'ordre.
+Le point de terminaison `/progress` envoie quatre trames dans l’ordre suivant.
 
 1. Le commentaire `ready`.
-2. `Progress(10)` en tant que données JSON.
+2. `Progress(10)` sous forme de données JSON.
 3. Un signal de maintien de connexion.
-4. `Progress(100)` en tant que données JSON.
+4. `Progress(100)` sous forme de données JSON.
 
 `ProgressCodec` encode uniquement des valeurs `Progress`, car ce point de terminaison n’envoie qu’un type de mise à jour. Le record Java accepte des pourcentages compris entre `0` et `100` inclus.
 

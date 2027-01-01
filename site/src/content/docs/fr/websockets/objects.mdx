@@ -12,44 +12,44 @@ import test from '../../../../../../examples/11-websockets/src/test/java/io/gith
 
 ## Description
 
-Décoder les messages binaires complets WebSocket en valeurs Java et encoder les valeurs Java en réponses. Un `Codec` fournit les deux conversions. Votre application définit le format de charge utile et décide quelles valeurs accepter. Cet exemple utilise un codec pour échanger des valeurs de compteur via un [WebSocket géré](../managed/).
+Décodez les messages binaires WebSocket complets en valeurs Java et encodez des valeurs Java pour répondre. Un `Codec` assure les deux conversions. Votre application définit le format des données et décide quelles valeurs accepter. Cet exemple utilise un codec pour échanger les valeurs d’un compteur sur un [WebSocket géré](../managed/).
 
-1. Appeler `app.codec(codec)` avant le démarrage. Il retourne une vue `Shoostr.Typed` pour enregistrer des routes sur la même application. Voir [configurer un codec](../../json/codec/).
-2. Enregistrer `routes.websocket(...)` via cette vue. Sa configuration `WebSocket.Typed` fournit `onObject(Class<T>, handler)` pour recevoir des valeurs décodées.
-3. Répondre avec `sendObject(value)` sur le `WebSocketConnection.Typed` passé au callback.
+1. Appelez `app.codec(codec)` avant le démarrage. Cette méthode renvoie une vue `Shoostr.Typed` pour enregistrer des routes dans la même application. Consultez le guide [Configurer un codec](../../json/codec/).
+2. Enregistrez `routes.websocket(...)` au moyen de cette vue. Sa configuration `WebSocket.Typed` fournit `onObject(Class<T>, handler)` pour recevoir les valeurs décodées.
+3. Répondez avec `sendObject(value)` sur l’objet `WebSocketConnection.Typed` transmis à la fonction de rappel.
 
-Les deux directions utilisent le même codec. Les envois de texte et de tableau de bytes ordinaires le contournent.
+Les deux sens utilisent le même codec. Les envois ordinaires de texte et de tableaux d’octets n’y font pas appel.
 
-:::note[Les messages d'objet sont binaires]
-- Les opérations d'objet utilisent des messages binaires complets, même lorsque le codec produit du JSON.
-- S'accorder sur le format de charge utile avec le client avant d'échanger des objets.
-- `onObject(...)` et `onBinary(...)` partagent une seule emprise de callback. L'enregistrement ultérieur remplace le précédent. `onText(...)` possède sa propre emprise pour les messages de texte ordinaires.
+:::note[Les messages contenant des objets sont binaires]
+- Les opérations sur les objets utilisent des messages binaires complets, même lorsque le codec produit du JSON.
+- Convenez du format des données avec le client avant d’échanger des objets.
+- `onObject(...)` et `onBinary(...)` partagent le même emplacement de fonction de rappel. Le dernier enregistrement remplace le précédent. `onText(...)` possède son propre emplacement pour les messages texte ordinaires.
 :::
 
-- Les callbacks typés suivent les règles d'admission gérée, de cycle de vie et de livraison séquentielle.
-- Une attente d'envoi attend que le transport termine l'écriture. Le pair peut recevoir le message plus tard.
-- Shoostr décode le message avant d'appeler le gestionnaire d'objet. Pour capturer les erreurs de décodage pour des messages individuels, enregistrez `onBinary(...)` et effectuez le décodage à l'intérieur de ce callback.
-- Les exceptions de conversion non capturées suivent la gestion des échecs gérés. Par exemple, si le codec rejette une charge utile invalide avec `IllegalArgumentException`, Shoostr se ferme avec `1011` et signale l'échec à `onError(...)`.
+- Les fonctions de rappel typées suivent les règles d’admission, de cycle de vie et de livraison séquentielle des WebSockets gérés.
+- Un envoi attend que le transport termine l’écriture. Le correspondant peut recevoir le message plus tard.
+- Shoostr décode le message avant d’appeler le gestionnaire d’objets. Pour intercepter les erreurs de décodage de chaque message, enregistrez `onBinary(...)` et décodez dans cette fonction de rappel.
+- Les exceptions de conversion non interceptées suivent la gestion des échecs des WebSockets gérés. Par exemple, si le codec rejette des données non valides avec `IllegalArgumentException`, Shoostr ferme la connexion avec `1011` et signale l’échec à `onError(...)`.
 
 ## Exemple
 
-L'endpoint `/counter` utilise des entiers signés sur quatre octets avec l'octet le plus significatif en premier. Dans cet échange, il incrémente la valeur de la requête et répond dans le même format.
+Le point de terminaison `/counter` utilise des entiers signés de quatre octets, l’octet de poids fort en premier. Dans cet échange, il incrémente la valeur reçue et répond dans le même format.
 
 | Message | Octets | Valeur |
 |---------|---------------|-------|
-| Demande | `00 00 00 29` | `41` |
+| Requête | `00 00 00 29` | `41` |
 | Réponse | `00 00 00 2a` | `42` |
 
-Le callback texte répond à `hello` avec `text: hello` et contourne le codec.
+La fonction de rappel pour le texte répond à `hello` par `text: hello`, sans passer par le codec.
 
 <Code code={application} lang="java" title="TypedWebSocketExample.java" />
 
 ## Test
 
-`TestServer` démarre l'application depuis `TypedWebSocketExample.application()` sur un port de boucle locale disponible. Le test se connecte avec `openWebSocket(...)`, envoie le compteur en deux fragments et lit la réponse complète de quatre octets avec `receiveBinary(...)`. Il échange ensuite un message texte indépendant.
+`TestServer` démarre l’application créée par `TypedWebSocketExample.application()` sur un port disponible de l’interface de bouclage. Le test se connecte avec `openWebSocket(...)`, envoie le compteur en deux fragments et lit la réponse complète de quatre octets avec `receiveBinary(...)`. Il échange ensuite un message texte indépendant.
 
 <Code code={test} lang="java" title="TypedWebSocketExampleTest.java" />
 
 ## Étape suivante
 
-Ensuite, [configurez la demande WebSocket native](../native/) pour prendre le contrôle de la livraison de l'écouteur Jetty lorsque nécessaire.
+Ensuite, [configurez la demande WebSocket native](../native/) pour contrôler, si nécessaire, la livraison des événements à l’écouteur Jetty.

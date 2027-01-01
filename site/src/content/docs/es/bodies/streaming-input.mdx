@@ -14,25 +14,25 @@ import test from '../../../../../../examples/05-bodies/src/test/java/io/github/s
 
 Procesa el cuerpo de la solicitud a medida que llega, sin mantenerlo entero en memoria. Este ejemplo actualiza una suma de comprobación con cada bloque que lee.
 
-Utilizar entrada transmitida cuando el manejador pueda procesar datos en fragmentos. Utilice un [cuerpo con búfer](../buffered/) cuando necesite el texto o el array de bytes completo.
+Usa la lectura en streaming cuando el manejador pueda procesar los datos por bloques. Usa un [cuerpo almacenado en búfer](../buffered/) cuando necesite el texto o el array de bytes completo.
 
 Abre el flujo con `input()` y procesa los bytes a medida que los lees. Si vuelves a llamar a `input()`, obtendrás el mismo flujo en su posición actual.
 
-Una vez iniciada la lectura por flujo, intentar leer el cuerpo en memoria o analizarlo como multiparte provoca una `IllegalStateException`.
+Una vez elegida la lectura en streaming, intentar leer el cuerpo en búfer o analizarlo como multipart lanza `IllegalStateException`.
 
 Lee el flujo en el hilo del manejador durante el procesamiento de la solicitud. Shoostr lo cierra al finalizar la solicitud.
 
 Tanto los bytes leídos como los que omitas cuentan para el límite de bytes de la solicitud. Si la longitud del cuerpo es desconocida y solo abres el flujo o dejas de leer antes del final, el límite no se comprueba en la parte que queda por leer.
 
-Para leer un prefijo de tamaño fijo, llame a `input().readNBytes(n)`. Devuelve tan pronto como lee `n` bytes o alcanza el final del cuerpo. Una llamada válida de longitud cero `read(...)` devuelve `0` inmediatamente, incluso al final del flujo.
+Para leer un prefijo de tamaño fijo, llama a `input().readNBytes(n)`. La llamada termina en cuanto lee `n` bytes o llega al final del cuerpo. Una llamada válida a `read(...)` con longitud cero devuelve `0` de inmediato, incluso al final del flujo.
 
 ## Ejemplo
 
 El endpoint calcula SHA-256 con una instancia del algoritmo por solicitud y un búfer de transferencia de tamaño limitado. Devuelve la suma de comprobación tras leer correctamente todo el cuerpo.
 
-El ejemplo utiliza el límite de entrada predeterminado de 1 MiB. Shoostr devuelve `413` antes de que el manejador se ejecute si la longitud declarada excede ese límite. Para un cuerpo de longitud desconocida, leer más allá del límite falla y produce `413`.
+El ejemplo usa el límite de entrada predeterminado de 1 MiB. Si la longitud declarada supera ese límite, Shoostr devuelve `413` antes de que se ejecute el manejador. Si se desconoce la longitud del cuerpo, leer más allá del límite falla y produce `413`.
 
-Consulta [la lectura del cuerpo en memoria](../buffered/) para comparar los modos de lectura y [las opciones del servidor](../../application/server-options/) para configurar los límites generales.
+Consulta [la lectura del cuerpo en búfer](../buffered/) para comparar los modos de lectura y [las opciones del servidor](../../application/server-options/) para configurar los límites generales.
 
 <Code code={application} lang="java" title="StreamingInputExample.java" />
 
@@ -40,9 +40,9 @@ Consulta [la lectura del cuerpo en memoria](../buffered/) para comparar los modo
 
 Las pruebas HTTP crean la aplicación con `StreamingInputExample.application()`. `TestServer` la inicia en un puerto libre de la interfaz de bucle local y la detiene al cerrar el entorno de prueba.
 
-Las pruebas verifican sumas de comprobación conocidas para entrada vacía, `abc`, y un cuerpo mayor que el buffer de transferencia. Tanto las solicitudes de longitud fija como las fragmentadas tienen éxito exactamente a 1 MiB y devuelven `413` con un byte adicional.
+Las pruebas comprueban sumas de comprobación conocidas para una entrada vacía, `abc` y un cuerpo mayor que el búfer de transferencia. Tanto las solicitudes de longitud fija como las enviadas por bloques se aceptan con exactamente 1 MiB y devuelven `413` con un byte más.
 
-Los manejadores de prueba comprueban que una segunda llamada a `input()` devuelve el mismo flujo y que la lectura se reanuda en la posición anterior. También verifican que, una vez iniciada la lectura por flujo, leer texto o bytes en memoria, acceder a formularios codificados en URL o analizar datos multiparte provoca una `IllegalStateException`.
+Los manejadores exclusivos de las pruebas comprueban que una segunda llamada a `input()` devuelve el mismo flujo y que la lectura continúa donde se detuvo la anterior. También comprueban que, una vez iniciada la lectura en streaming, leer texto, bytes o formularios codificados en URL desde el búfer, o analizar datos multipart, lanza `IllegalStateException`.
 
 <Code code={test} lang="java" title="StreamingInputExampleTest.java" />
 

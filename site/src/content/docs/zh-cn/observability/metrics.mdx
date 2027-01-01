@@ -12,59 +12,59 @@ import test from '../../../../../../examples/15-observability/micrometer/src/tes
 
 ## 说明
 
-在您拥有并配置的 `MeterRegistry` 中测量 HTTP 请求。Shoostr 的 `MicrometerMetrics` 扩展会观察每个选定的请求直至终端完成。本示例测量一个 API 组，并将其健康端点排除在选择之外。
+在应用自行拥有和配置的 `MeterRegistry` 中测量 HTTP 请求。Shoostr 的 `MicrometerMetrics` 扩展会观察每个选定的请求，直至其最终完成。本示例测量一个 API 路由组，不包括健康检查端点。
 
-安装扩展并选择其运行位置。
+安装扩展并选择其适用范围。
 
-1. 从 `shoostr-micrometer` 将您的 `MeterRegistry` 传递给 `new MicrometerMetrics(registry)`。
-2. 在路由或组配置回调中，在提供的 `Lifecycle` 上调用 `lifecycle.withExtension(metrics)`。Shoostr 会自动设置共享扩展。
-3. 对于应用程序范围的默认设置，在注册路由之前调用 `app.withExtension(metrics)`。使用 `lifecycle.withoutExtension(metrics)` 进行局部排除。
+1. 将你的 `MeterRegistry` 传给 `shoostr-micrometer` 中的 `new MicrometerMetrics(registry)`。
+2. 在路由或路由组的配置函数中，对传入的 `Lifecycle` 调用 `lifecycle.withExtension(metrics)`。Shoostr 会自动初始化共享的扩展。
+3. 如需设为应用级默认配置，请在注册路由之前调用 `app.withExtension(metrics)`。使用 `lifecycle.withoutExtension(metrics)` 进行局部排除。
 
-扩展会在每个选定端点上注册一个观察项。请求必须匹配选定的端点才能被测量。
+扩展会在每个选定的端点上注册一个观察器。只有匹配选定端点的请求才会被测量。
 
 | 指标 | 类型 | 测量内容 |
 | --- | --- | --- |
-| `http.server.requests` | 计时器 | 已完成请求的计数和持续时间，带有 `method`、`route`、`status` 和 `error` 标签。 |
-| `http.server.requests.active` | 长任务计时器 | 从观察开始到应用程序清理和传输完成期间仍然活动的请求。 |
+| `http.server.requests` | 计时器 | 已完成请求的次数和耗时，带有 `method`、`route`、`status` 和 `error` 标签。 |
+| `http.server.requests.active` | 长任务计时器 | 仍处于活动状态的请求，从开始观察起，直到应用清理和传输均已完成。 |
 
-已完成计时器使用这些标签值。
+已完成请求的计时器使用以下标签值。
 
-- `method` 使用识别的 HTTP 方法名称，或对于未知方法使用 `OTHER`。
-- `route` 使用组合的路由模板，例如 `/api/items/{id}`。当其他标签匹配时，不同项目 ID 的请求共享同一个计时器。
-- `status` 使用最终提交的状态码。`0` 表示 Shoostr 未提交任何最终响应。
-- `error` 在传输失败时使用 `transport`，在应用失败时使用 `application`，在记录无失败的 5xx 状态时使用 `server`，否则使用 `none`。传输失败具有优先权。该标签排除异常文本。
+- `method` 使用可识别的 HTTP 方法名称，未知方法则使用 `OTHER`。
+- `route` 使用组合后的路由模板，例如 `/api/items/{id}`。如果其他标签相同，不同条目 ID 的请求会共用一个计时器。
+- `status` 使用最终提交的状态码。`0` 表示 Shoostr 没有提交最终响应。
+- `error` 在传输失败时为 `transport`，在应用失败时为 `application`，在状态码为 5xx 但没有记录到失败时为 `server`，其他情况下为 `none`。传输失败优先。该标签不包含异常文本。
 
-Micrometer 根据后端记录每个仪表可报告的统计信息。[Timer 参考](https://docs.micrometer.io/micrometer/reference/concepts/timers.html) · [长任务 Timer 参考](https://docs.micrometer.io/micrometer/reference/concepts/long-task-timers.html)
+Micrometer 文档说明了每种指标可报告的统计数据，具体取决于后端。[计时器参考](https://docs.micrometer.io/micrometer/reference/concepts/timers.html) · [长任务计时器参考](https://docs.micrometer.io/micrometer/reference/concepts/long-task-timers.html)
 
-使用 [Maven 和 Gradle 安装指南](../../start/libraries/) 获取发布的集成坐标。
+已发布的集成构件坐标，请参阅 [Maven 和 Gradle 安装指南](../../start/libraries/)。
 
 ## 示例
 
-示例选择 `/api` 上的指标，因此对 `/api/items/{id}` 的请求会被测量。`/health` 位于该组之外，保持未测量状态。
+本示例为 `/api` 选用指标扩展，因此会测量对 `/api/items/{id}` 的请求。`/health` 不在该路由组中，因此不会被测量。
 
-您的应用程序管理注册表。
+指标注册表由你的应用管理。
 
-- 配置其过滤器、导出器和导出目的地。
-- 在 Shoostr 以及任何使用该注册表的调用者拥有任务完成之前，保持借用的注册表处于打开状态。自行关闭注册表。
-- 将用户标识符和凭据排除在指标标签之外。
+- 配置其过滤器、导出器和导出目标。
+- 在 Shoostr 以及调用方管理的、使用该注册表的任务全部结束之前，请保持注册表打开。之后由你自行关闭注册表。
+- 不要在指标标签中包含用户标识符和凭据。
 
 <Code code={application} lang="java" title="RequestMetricsExample.java" />
 
 ## 测试
 
-测试通过 `TestServer` 启动 `RequestMetricsExample.application(registry)`，该服务器打开回环端口并拥有应用程序关闭权。它们通过 `afterRequest(...)` 收集分离的 `RequestOutcome` 摘要，并在检查仪表以确认请求完成之前等待这些摘要。
+测试通过 `TestServer` 启动 `RequestMetricsExample.application(registry)`。测试服务器在环回接口上打开端口，并负责关闭应用。测试通过 `afterRequest(...)` 收集独立于请求对象的 `RequestOutcome` 摘要，等到这些摘要后，再检查已完成请求的指标。
 
-测试在进程内检查 Micrometer 的 `SimpleMeterRegistry`。
+测试在同一进程内检查 Micrometer 的 `SimpleMeterRegistry`。
 
-- 对项 `41` 和 `42` 的请求增加相同的计时器。对 `/health` 的请求不创建完成的计时器。
-- 暂停的请求持有一个活动样本。在完成时，活动计数返回零，完成的计时器记录一个请求。
-- 抛出的失败会记录 `status=500` 和 `error=application`，并将异常消息排除在度量 ID 之外。
-- 注册表会在服务器运行时记录应用程序 `application.work` 定时器的测量值。
+- 对条目 `41` 和 `42` 的请求会使同一个计时器递增。对 `/health` 的请求不会创建已完成请求的计时器。
+- 暂停中的请求会占用一个活动样本。请求完成后，活动计数归零，已完成请求的计时器记录一个请求。
+- 抛出异常时，会记录 `status=500` 和 `error=application`，指标 ID 中不包含异常消息。
+- 服务器运行期间，注册表会在应用的 `application.work` 计时器上记录一次测量值。
 
-后端摄入不受这些检查约束。
+这些测试不涵盖后端对数据的接收。
 
 <Code code={test} lang="java" title="RequestMetricsExampleTest.java" />
 
 ## 下一步
 
-接下来，[追踪请求操作](../tracing/) 以跨服务边界跟踪相关工作。
+接下来，[追踪请求操作](../tracing/)，跨服务边界跟踪相关工作。

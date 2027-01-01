@@ -16,7 +16,7 @@ Bei Headernamen spielt die Groß- und Kleinschreibung keine Rolle, bei Cookie-Na
 
 Das Beispiel für Benutzereinstellungen liest Header und Cookies aus dem `Request`-Objekt des Handlers und zeigt die Rückgabewerte der einzelnen Zugriffsmethoden.
 
-| Quelle | Erster Wert nach Name | Alle Werte für einen Namen in Ankunftsreihenfolge | Alle Einträge |
+| Quelle | Erster Wert zu einem Namen | Alle Werte zu einem Namen in Ankunftsreihenfolge | Alle Einträge |
 |--------|---------------------|-------------------------------------------|---------------|
 | Header | `header(...)` | `headers(...)` | `headerMap()` |
 | Cookie | `cookie(...)` | `cookies(...)` | `cookieMap()` |
@@ -31,7 +31,7 @@ Lehne mehrdeutige Duplikate ab, wenn der Cookie-Wert eine Sicherheitsentscheidun
 
 Der Endpunkt `/preferences` zeigt alle drei Zugriffsarten für `X-Label` und die nicht sicherheitsrelevante Einstellung `theme`. Er findet `X-Label` in der Header-Map über den Schlüssel `x-LaBeL`. Über die [API für Antwort-Cookies](../../responses/cookies/) kannst du Cookies setzen oder löschen.
 
-Die Header-Sammlungen erfassen die Felder bei der Erstellung nach der nativen Anpassung. Für das Einlesen der Cookies gilt die konfigurierte Transportrichtlinie.
+Die Header-Sammlungen enthalten die Felder, die beim Erstellen des Anfrageobjekts nach der nativen Anpassung vorliegen. Für das Parsen der Cookies gilt die konfigurierte Transportrichtlinie.
 
 Die Standardrichtlinie für Cookies kann fehlerhafte Fragmente verwerfen oder Anführungszeichen um Werte entfernen. Verlasse dich deshalb nicht darauf, dass jedes fehlerhafte Cookie abgelehnt wird. Bewahre eine [Momentaufnahme](../state/) auf, falls du die Werte nach Abschluss der Anfrage noch brauchst.
 
@@ -43,7 +43,7 @@ Die HTTP-Tests erstellen die Anwendung mit `HeadersCookiesExample.application()`
 
 Die Tests unterscheiden leere Header- und Cookie-Werte von fehlenden Werten. Sie prüfen, dass die Headersuche auch beim Map-Zugriff Groß- und Kleinschreibung ignoriert, wiederholte Feldzeilen ihre Reihenfolge behalten und durch Kommas getrennter Text ein einzelner Wert bleibt. Die Cookie-Tests prüfen exakte Namen, doppelte Namen und prozentkodierten Text.
 
-Sowohl Maps als auch ihre Wert-Listen sind unveränderlich. Die Tests überprüfen auch die von `headers(...)` und `cookies(...)` zurückgegebenen Listen.
+Beide Maps und ihre Wertelisten sind unveränderlich. Die Tests prüfen auch die Listen, die `headers(...)` und `cookies(...)` zurückgeben.
 
 <Code code={test} lang="java" title="HeadersCookiesExampleTest.java" />
 

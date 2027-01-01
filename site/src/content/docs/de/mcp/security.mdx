@@ -15,18 +15,18 @@ import test from '../../../../../../examples/17-mcp/src/test/java/io/github/supp
 Prüfe den Aufrufer bei jeder Anfrage an einen geschützten MCP-Endpunkt. Die Sitzungs-ID identifiziert den Protokollzustand. Die Authentifizierung prüft die Zugangsdaten, die Autorisierung die für diese Identität zulässigen Aktionen.
 
 :::note[Benötigte Bibliotheken]
-- `io.github.suppierk:shoostr-mcp` stellt Shoostrs MCP-Server und die Streamable-HTTP-Integration bereit.
+- `io.github.suppierk:shoostr-mcp` stellt den MCP-Server und die Streamable-HTTP-Integration von Shoostr bereit.
 
-Siehe [Maven- und Gradle-Installation](../../start/libraries/) für veröffentlichte Shoostr-Koordinaten.
+Die veröffentlichten Koordinaten von Shoostr findest du unter [Installation mit Maven und Gradle](../../start/libraries/).
 :::
 
-Dieses Beispiel fügt Identität und Sitzungsrichtlinie zum [MCP-Transport](../server/) hinzu.
+Dieses Beispiel ergänzt den [MCP-Transport](../server/) um Regeln für Identität und Sitzungen.
 
-| Rolle | Bereitgestellt von |
+| Aufgabe | Bereitgestellt durch |
 | --- | --- |
-| HTTP-Anfragen authentifizieren | Eine `AuthenticationExtension`, die auf der MCP-Route-Gruppe ausgewählt ist. |
-| SDK-Server über HTTP bereitstellen | Der `Mcp`-Provider. |
-| Origins zulassen, Identität extrahieren und Nachrichten autorisieren | `McpHttpSecurity` übergibt eine vom Anfrageobjekt unabhängige `McpIdentity` an die Nachrichtenverarbeitung. |
+| HTTP-Anfragen authentifizieren | Eine für die MCP-Routengruppe ausgewählte `AuthenticationExtension`. |
+| SDK-Server über HTTP bereitstellen | Der Provider `Mcp`. |
+| Ursprünge zulassen, Identität extrahieren und Nachrichten autorisieren | `McpHttpSecurity` übergibt eine vom Anfrageobjekt unabhängige `McpIdentity` an die Nachrichtenverarbeitung. |
 | Zahl der Sitzungen und Leerlaufdauer begrenzen | `McpSessionLimits`. |
 
 Prüfe die Zugangsdaten bei jedem POST, GET und DELETE und binde die Sitzung an den verifizierten Eigentümer.
@@ -41,14 +41,14 @@ Prüfe vor dem Einsatz mit privaten Daten für jedes Token den Aussteller, die v
 
 ## Beispiel
 
-Das Credential-Register legt die Ablaufzeit jedes Tokens einmal fest, wenn die Anwendung erstellt wird.
+Das Verzeichnis der Zugangsdaten legt die Ablaufzeit jedes Tokens einmalig beim Erstellen der Anwendung fest.
 
-- Der Authenticator platziert unveränderliche Claims in den Principal. Der Identitäts-Extraktor überträgt diese Claims im getrennten Transport-Kontext, sodass der SDK-Rückruf sie während eines Tool-Aufrufs lesen kann.
+- Der Authentifikator legt unveränderliche Claims im Principal ab. Der Identitätsextraktor übergibt sie in einem von der Anfrage unabhängigen Transportkontext. So kann der SDK-Callback sie während eines Tool-Aufrufs lesen.
 - Der Schlüssel für den Sitzungseigentümer kodiert Subjekt und Client getrennt. Bei Änderungen der Scopes oder der Ablaufzeit bleibt er unverändert. Dadurch kann derselbe Eigentümer die Sitzung mit erneuerten Zugangsdaten weiterverwenden. Wenn du mehrere Aussteller akzeptierst, nimm den verifizierten Aussteller in den Schlüssel auf.
 
 Die Prüfung von Ursprung und Scopes erfolgt, bevor das SDK eine Nachricht verarbeitet.
 
-- Shoostr prüft `Origin` vor der Authentifizierung. Anfragen ohne diesen Header bestehen die Origin-Zulassung. Ein vorhandener Wert muss in diesem Beispiel `https://client.example` entsprechen.
+- Shoostr prüft `Origin` vor der Authentifizierung. Anfragen ohne diesen Header bestehen die Prüfung des Ursprungs. Ist er vorhanden, muss sein Wert in diesem Beispiel `https://client.example` entsprechen.
 - Jede eingebundene Transportmethode setzt `mcp:access` voraus. Für die Ermittlung und den Aufruf von Tools prüft die Nachrichtenrichtlinie zusätzlich den Scope `tools:read` des aktuellen Tokens.
 - Reicht der Scope nicht aus, antwortet der Server mit HTTP `403` und nennt in der Challenge im Header `WWW-Authenticate` den erforderlichen Scope und die Metadaten-URL. Native Tool-Fehler entstehen erst in den Callbacks nach der Weitergabe an das SDK.
 
@@ -56,7 +56,7 @@ Das Beispiel erlaubt insgesamt vier Sitzungen, höchstens zwei pro Eigentümer u
 
 - Auch während der Initialisierung und der nativen Bereinigung belegt eine Sitzung Kapazität. Eine abgelaufene Sitzung kann bereits unzugänglich sein, bevor die Bereinigung ihren Platz freigibt.
 - Ein offener Stream endet zum festgelegten Ablaufzeitpunkt seiner Zugangsdaten. Mit neuen Zugangsdaten desselben Eigentümers bleibt die Sitzung nutzbar.
-- Inaktivitätsablauf und explizites Löschen beenden die Sitzung. Die Kapazität wird verfügbar, wenn die native Bereinigung abgeschlossen ist.
+- Eine Sitzung endet durch Überschreiten der Leerlaufzeit oder durch explizites Löschen. Ihre Kapazität wird frei, sobald die native Bereinigung abgeschlossen ist.
 
 Die Sitzungsgrenzen regeln die Vergabe nativer Sitzungen. Begrenze die Arbeit der Callbacks in deiner Anwendung separat.
 
@@ -66,7 +66,7 @@ Die Sitzungsgrenzen regeln die Vergabe nativer Sitzungen. Begrenze die Arbeit de
 
 Die Tests starten `McpSecurityExample.application()` mit `TestServer` auf einem freien Loopback-Port. Die Testumgebung übernimmt das Herunterfahren der Anwendung.
 
-- Der native SDK-Client ruft das `identity`-Tool auf und empfängt das Subjekt und den Client aus den getrennten Claims.
+- Der native SDK-Client ruft das Tool `identity` auf und erhält Subjekt und Client aus den von der Anfrage unabhängigen Claims.
 - Die HTTP-Tests prüfen ungültige und doppelte Zugangsdaten, die exakte Prüfung des Ursprungs, aktuelle Berechtigungen und die Erneuerung von Zugangsdaten. Ein anderes Subjekt oder ein anderer Client kann die Sitzung weder verwenden noch löschen.
 - Der Test schöpft die Höchstzahl der Sitzungen pro Eigentümer und insgesamt aus. Anschließend prüft er, ob das Löschen einer Sitzung Platz für eine weitere schafft.
 - Der Test zum Ablauf der Zugangsdaten hält die Sitzung mit gültigen Zugangsdaten aktiv und wartet, bis der ursprüngliche Stream seine eigene Frist erreicht. Mit den gültigen Zugangsdaten bleibt die Sitzung nutzbar.

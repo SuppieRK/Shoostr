@@ -12,48 +12,48 @@ import test from '../../../../../../examples/16-openapi/src/test/java/io/github/
 
 ## 설명
 
-독자가 브라우저에서 OpenAPI 문서를 탐색할 수 있도록 로컬에서 Swagger UI를 제공합니다. 페이지, 자산 및 생성된 JSON 사양을 별도의 라우트에 등록합니다. API 설명이 비공개인 경우 세 등록 모두를 보호합니다.
+Swagger UI를 로컬에서 제공하면 독자가 브라우저에서 OpenAPI 문서를 살펴볼 수 있습니다. 페이지, 리소스, 생성된 JSON 명세를 각각 별도의 라우트에 등록하세요. API 설명이 비공개라면 세 라우트를 모두 보호해야 합니다.
 
 :::note[필요한 라이브러리]
-- `io.github.suppierk:shoostr-openapi`는 OpenAPI 문서 및 로컬 UI 핸들러를 제공합니다.
-- `io.github.suppierk:shoostr-pac4j`는 라우트 인증을 위한 pac4j 어댑터를 제공합니다.
-- `org.pac4j:pac4j-http`는 이 예제에서 기본 인증에 사용되는 `DirectBasicAuthClient`를 제공합니다.
+- `io.github.suppierk:shoostr-openapi`는 OpenAPI 문서와 로컬 UI 핸들러를 제공합니다.
+- `io.github.suppierk:shoostr-pac4j`는 라우트 인증에 사용하는 pac4j 어댑터를 제공합니다.
+- `org.pac4j:pac4j-http`는 이 예제에서 Basic 인증에 사용하는 `DirectBasicAuthClient`를 제공합니다.
 
-출시된 Shoostr 좌표를 위한 [Maven과 Gradle 설치](../../start/libraries/)를 참조하세요.
+게시된 Shoostr 아티팩트 좌표는 [Maven 및 Gradle 설치 안내](../../start/libraries/)를 참고하세요.
 :::
 
-`OpenApi` 인스턴스를 생성하고 설명하려는 작업에 대해 `withExtension(docs)`를 선택합니다. 첫 번째 선택은 문서 생성을 설정합니다. `docs.uiHandler("/docs/", "/openapi.json")`로 UI 핸들러를 생성한 후 다음 GET 라우트를 추가합니다.
+`OpenApi` 인스턴스를 만들고 기술하려는 작업에서 `withExtension(docs)`로 선택합니다. 처음 선택할 때 문서 생성이 설정됩니다. `docs.uiHandler("/docs/", "/openapi.json")`로 UI 핸들러를 만든 뒤 다음 GET 라우트를 추가하세요.
 
 1. `/openapi.json`에서 `docs.handler()`를 제공합니다.
-2. 마침표 슬래시를 포함하여 `/docs/`에서 UI 핸들러를 제공합니다.
-3. 자산 캐치올 `/docs/{*asset}`에서 UI 핸들러를 재사용합니다.
+2. 끝에 슬래시를 붙인 `/docs/`에서 UI 핸들러를 제공합니다.
+3. 리소스용 포괄 라우트 `/docs/{*asset}`에도 같은 UI 핸들러를 사용합니다.
 
-UI 핸들러는 네 가지 준비된 리소스를 제공합니다. 이는 `/docs/`의 HTML 페이지, `swagger-ui.css`, `swagger-ui-bundle.js`, 및 `swagger-initializer.js`입니다. 기타 자산 경로는 `404`를 반환합니다. Shoostr는 스타일시트 및 자바스크립트를 로컬로 번들링하고 외부 사양 유효성 검사기를 비활성화합니다.
+UI 핸들러는 미리 준비된 네 가지 리소스를 제공합니다. `/docs/`의 HTML 페이지, `swagger-ui.css`, `swagger-ui-bundle.js`, `swagger-initializer.js`입니다. 다른 리소스 경로는 `404`를 반환합니다. Shoostr는 스타일시트와 JavaScript를 로컬에 포함하고 외부 명세 검증기를 비활성화합니다.
 
-이 예제는 사양 라우트와 UI 그룹의 `Lifecycle` 콜백에서 동일한 `Pac4j` 인스턴스를 선택합니다. Shoostr는 첫 번째 선택 시 어댑터를 설정합니다. 그룹의 인증은 페이지와 자산 라우트 모두에 적용되며, 구성된 Basic 클라이언트는 Shoostr가 해당 리소스를 제공하기 전에 자격 증명을 확인합니다.
+이 예제는 명세 라우트와 UI 그룹의 `Lifecycle` 콜백에서 같은 `Pac4j` 인스턴스를 선택합니다. Shoostr는 처음 선택할 때 어댑터를 설정합니다. 그룹의 인증은 페이지와 리소스 라우트에 모두 적용됩니다. 설정된 Basic 클라이언트는 Shoostr가 이 리소스를 제공하기 전에 자격 증명을 검증합니다.
 
-고정된 자격 증명은 로컬 테스트를 위한 것입니다. 배포 시에는 실제 자격 증명 검증기와 HTTPS를 사용하세요. [pac4j 레시피](../../security/pac4j/)를 참조하세요.
+고정 자격 증명은 로컬 테스트용입니다. 배포할 때는 실제 자격 증명 검증기와 HTTPS를 사용하세요. [pac4j 예제](../../security/pac4j/)를 참고하세요.
 
 ## 예제
 
-`GET /me`는 자체 라우트 인증을 가집니다. OpenAPI 보안 선언은 UI가 해당 작업이 기대하는 자격 증명을 알 수 있도록 합니다.
+`GET /me`에는 자체 라우트 인증이 있습니다. OpenAPI 보안 선언은 해당 작업에 필요한 자격 증명을 UI에 알려 줍니다.
 
-- **Authorize** 를 사용하여 API 자격 증명을 명시적으로 공급하세요. 페이지를 다시 로드한 후 다시 입력하세요.
-- 동일 출처의 사양 요청은 문서화 로그인 을 사용할 수 있습니다. API 호출은 브라우저 쿠키와 캐싱된 HTTP 자격 증명을 제외합니다.
+- **Authorize**를 사용해 API 자격 증명을 명시적으로 입력하세요. 페이지를 새로고침한 뒤에는 다시 입력해야 합니다.
+- 동일 출처의 명세 요청에는 문서용 로그인 정보를 사용할 수 있습니다. API 호출에는 브라우저 쿠키와 캐시된 HTTP 자격 증명이 포함되지 않습니다.
 - 브라우저 세션 쿠키가 필요한 API 작업에는 별도의 클라이언트를 사용하세요.
 
-UI와 사양에 대해 리터럴, 동일 출처 경로를 사용하세요. UI 그룹이 문서화 기본값을 상속받는 경우, 페이지와 그 캐치-올을 문서에서 제외하려면 `OpenApi` 설정에서 `hidden()`을 호출하세요. 스키마 및 작업 메타데이터에 대해서는 [OpenAPI를 사용하여 HTTP 작업 설명하기](../documents/)를 참조하세요.
+UI와 명세에는 동일 출처의 고정 경로를 사용하세요. UI 그룹이 문서화 기본값을 상속한다면, 그룹의 `OpenApi` 설정에서 `hidden()`을 호출해 페이지와 포괄 라우트를 문서에서 제외하세요. 스키마와 작업 메타데이터는 [OpenAPI로 HTTP 작업 기술하기](../documents/)를 참고하세요.
 
 <Code code={application} lang="java" title="OpenApiUiExample.java" />
 
 ## 테스트
 
-테스트는 `TestServer`를 사용하여 사용 가능한 루프백 포트에서 `OpenApiUiExample.application()`을 시작합니다. 해당 테스트 픽스처는 애플리케이션 종료를 담당합니다. 테스트는 페이지, 모든 자산 및 사양에서의 Basic 챌린지를 확인하고 `/me`에서 자격 증명 거부 및 수락을 확인합니다. 로컬 자산을 가져오고 알려지지 않은 자산에 대해 `404`를 확인하며, 초기화자와 생성된 보안 선언을 검사합니다.
+테스트는 `TestServer`로 `OpenApiUiExample.application()`을 루프백 인터페이스의 사용 가능한 포트에서 시작합니다. 애플리케이션 종료는 픽스처가 담당합니다. 테스트는 페이지, 모든 리소스, 명세에 대한 Basic 인증 챌린지를 확인하고, `/me`에서 자격 증명이 거부되고 허용되는지 확인합니다. 또한 로컬 리소스를 가져오고, 알 수 없는 리소스에 `404`가 반환되는지 확인하며, 초기화 스크립트와 생성된 보안 선언을 검사합니다.
 
-`Options` 설정의 기본 유한 응답 제한을 초과하는 JavaScript 번들이 있습니다. UI 핸들러가 자산을 스트리밍하기 때문에 기본 설정으로 이 테스트를 성공적으로 가져올 수 있습니다. 이 확인 항목은 HTTP 응답과 초기화 설정을 다룹니다. Swagger UI의 브라우저 실행은 이 범위에 포함되지 않습니다.
+JavaScript 번들은 `Options`에 설정된 길이가 정해진 응답의 기본 제한을 초과합니다. UI 핸들러가 이 리소스를 스트리밍하므로 테스트는 기본 설정으로도 성공적으로 가져옵니다. 이 검사는 HTTP 응답과 초기화 스크립트 설정을 다룹니다. 브라우저에서의 Swagger UI 실행은 범위에 포함되지 않습니다.
 
 <Code code={test} lang="java" title="OpenApiUiExampleTest.java" />
 
 ## 다음 단계
 
-다음으로 [인증 정책을 검토](../../security/authentication/)하여 비공개 사양과 자산을 보호하세요.
+다음으로 [인증 정책을 살펴보고](../../security/authentication/) 비공개 명세와 리소스를 보호하세요.

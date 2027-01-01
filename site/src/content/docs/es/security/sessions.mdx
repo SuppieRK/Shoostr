@@ -12,7 +12,7 @@ import test from '../../../../../../examples/14-security/src/test/java/io/github
 
 ## Descripción
 
-Usa una sesión HTTP para conservar el estado de la aplicación entre solicitudes y asociarlo a un identificador de sesión. Un atributo de solicitud solo dura un intercambio. El principal identifica a quien hace la llamada. Si guardas datos de la cuenta en la sesión, verifica la identidad de quien llama mediante [autenticación](../authentication/).
+Usa una sesión HTTP para conservar el estado de la aplicación entre solicitudes y asociarlo a un identificador de sesión. Un atributo de solicitud solo dura un intercambio. El sujeto (principal) identifica a quien hace la llamada. Si guardas datos de la cuenta en la sesión, verifica la identidad de quien llama mediante [autenticación](../authentication/).
 
 Este ejemplo guarda la preferencia de tema en una sesión de Jetty. Crea la sesión cuando hace falta, renueva su identificador y finalmente invalida la sesión y borra el estado guardado.
 

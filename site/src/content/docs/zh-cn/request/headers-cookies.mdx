@@ -12,41 +12,41 @@ import test from '../../../../../../examples/04-request/src/test/java/io/github/
 
 ## 说明
 
-Header 名称不区分大小写。Cookie 名称区分大小写，且 Shoostr 读取 Cookie 值时不进行 URL 解码。客户端在 `Cookie` 头中发送 Cookie。在信任请求身份之前，请使用 [认证](../../security/authentication/) 从 Header 或 Cookie 验证凭据。
+请求头名称不区分大小写，Cookie 名称则区分大小写。Shoostr 读取 Cookie 值时不会进行 URL 解码。客户端通过 `Cookie` 请求头发送 Cookie。在信任请求所声明的身份之前，请通过[身份验证](../../security/authentication/)核实请求头或 Cookie 中的凭据。
 
-偏好设置示例从处理器的 `Request` 读取 Header 和 Cookie，并展示每个访问器返回的内容。
+这个偏好设置示例从处理器的 `Request` 中读取请求头和 Cookie，并展示每种读取方法的返回结果。
 
-| 源码 | 按名称获取第一个值 | 按名称获取所有值，保持到达顺序 | 所有条目 |
+| 来源 | 指定名称的第一个值 | 指定名称的所有值（按到达顺序） | 所有条目 |
 |--------|---------------------|-------------------------------------------|---------------|
-| Header | `header(...)` | `headers(...)` | `headerMap()` |
+| 请求头 | `header(...)` | `headers(...)` | `headerMap()` |
 | Cookie | `cookie(...)` | `cookies(...)` | `cookieMap()` |
 
-不区分大小写的 Header 查找也适用于 `headerMap()`。重复的 Header 字段行保持其顺序，且字段内的逗号保留在值中。例如，`first,second` 保持为单个值。
+`headerMap()` 查找请求头时同样不区分大小写。重复的请求头字段行保持原有顺序，字段内的逗号仍是值的一部分。例如，`first,second` 始终是一个值。
 
-Cookie 访问器将 `theme` 和 `Theme` 视为不同的名称。像 `a+b%2F` 这样的值保持该拼写。使用 `cookies(...)` 或 `cookieMap()` 查看某个名称的重复值。HTTP/2 客户端可以将其 Cookie 拆分到多个 `Cookie` 字段中。Shoostr 将它们合并为一个字段，因此 `header("Cookie")` 返回所有 Cookie。
+读取 Cookie 的方法将 `theme` 和 `Theme` 视为不同的名称。`a+b%2F` 这样的值会原样保留。要查看同一名称的多个值，请使用 `cookies(...)` 或 `cookieMap()`。HTTP/2 客户端可以将 Cookie 拆分到多个 `Cookie` 字段中。Shoostr 会把它们合并为一个字段，因此 `header("Cookie")` 会返回所有 Cookie。
 
-当 Cookie 值影响安全决策时，拒绝歧义重复项。
+如果某个 Cookie 值会影响安全决策，请拒绝存在歧义的重复值。
 
 ## 示例
 
-`/preferences` 端点展示了 `X-Label` 和不受安全影响的 `theme` 偏好的三种访问器形式。它使用 `x-LaBeL` 在 Header 映射中查找 `X-Label`。使用 [响应 Cookie API](../../responses/cookies/) 设置或删除 Cookie。
+`/preferences` 端点用三种读取方法分别读取 `X-Label` 和与安全无关的偏好设置 `theme`。它使用 `x-LaBeL` 在请求头 Map 中查找 `X-Label`。要设置或删除 Cookie，请使用[响应 Cookie API](../../responses/cookies/)。
 
-Header 集合在原生自定义之后捕获构建时的字段，Cookie 解析遵循配置的传输策略。
+请求头集合保存构造请求对象时的字段，此时原生自定义已经完成。Cookie 的解析遵循所配置的传输策略。
 
-默认 Cookie 策略可能会丢弃格式错误的片段或未转义的值，因此不要依赖所有格式错误的 Cookie 都会被拒绝。如果需要获取请求处理结束后的值，请保留 [快照](../state/)。
+默认的 Cookie 策略可能会丢弃格式错误的片段，或去掉值两侧的引号，因此不要指望每个格式错误的 Cookie 都会被拒绝。如果请求处理结束后还需要这些值，请保留一份[快照](../state/)。
 
 <Code code={application} lang="java" title="HeadersCookiesExample.java" />
 
 ## 测试
 
-HTTP 测试使用 `HeadersCookiesExample.application()` 创建应用。`TestServer` 会在可用的回环端口上启动它，并在夹具关闭时将其关闭。
+HTTP 测试使用 `HeadersCookiesExample.application()` 创建应用。`TestServer` 在环回接口的可用端口上启动应用，并在自身关闭时停止应用。
 
-测试区分空头的 Header 和 Cookie 值与缺失的情况。它们验证不区分大小写的 Header 查找，包括 Map 访问，并检查重复的字段行保持其顺序且逗号分隔的文本保留在一个值中。Cookie 检查涵盖精确名称匹配、重复名称和百分号编码文本。
+测试区分请求头和 Cookie 的空值与缺失值。它们验证请求头查找（包括通过 Map 访问）不区分大小写，并检查重复的字段行是否保持顺序、逗号分隔的文本是否仍是一个值。Cookie 测试涵盖名称的精确匹配、重复名称和百分号编码的文本。
 
-两个 Map 及其值列表都是不可变的。测试还检查 `headers(...)` 和 `cookies(...)` 返回的列表。
+两个 Map 及其中的值列表都不可变。测试还会检查 `headers(...)` 和 `cookies(...)` 返回的列表。
 
 <Code code={test} lang="java" title="HeadersCookiesExampleTest.java" />
 
 ## 下一步
 
-接下来，学习如何 [设置或删除响应 Cookie](../../responses/cookies/) 以管理客户端稍后可能返回的状态。
+接下来，学习如何[设置或删除响应 Cookie](../../responses/cookies/)，以管理客户端之后会传回的状态。

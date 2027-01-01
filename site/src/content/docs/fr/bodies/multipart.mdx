@@ -41,7 +41,7 @@ Pour les champs de texte, vous pouvez omettre l’en-tête `Content-Type` ou lui
 | Problème | Code d’état de la réponse |
 | --- | --- |
 | Type de média ou jeu de caractères de champ de texte non pris en charge | `415` |
-| Entrée multipart malformée | `400` |
+| Entrée multipart mal formée | `400` |
 | Dépassement de la limite configurée pour la taille ou le nombre de parties | `413` |
 
 Le fichier envoyé et ses flux ne sont accessibles que pendant l’exécution du gestionnaire. Lisez-les à ce moment-là ou [enregistrez le fichier](../persist-upload/) avant d’en confier le traitement à une autre tâche. Shoostr supprime les fichiers temporaires non conservés à la fin de l’échange, parfois après réception de la réponse par le client. Tant que le gestionnaire s’exécute, une demande de lecture valide de longueur nulle renvoie `0`, même en fin de flux.
@@ -52,7 +52,7 @@ Le point de terminaison lit un titre et résume les fichiers envoyés sous le no
 
 Traitez les noms de fichiers reçus comme des métadonnées. Lors de l’enregistrement d’un fichier, choisissez son chemin dans le code de l’application.
 
-L'exemple définit les limites d'analyse suivantes.
+L’exemple définit les limites d’analyse suivantes.
 
 | Limite | Valeur |
 | --- | --- |
@@ -69,7 +69,7 @@ L’application crée le répertoire temporaire avant le démarrage. Toute parti
 
 ## Test
 
-Les tests HTTP créent l’application avec `MultipartExample.application(directory)`. L’utilitaire `TestServer` la démarre sur un port libre de l’interface de bouclage et l’arrête à sa fermeture.
+Les tests HTTP créent l’application avec `MultipartExample.application(directory)`. `TestServer` la démarre sur un port disponible de l’interface de bouclage et l’arrête à la fermeture de l’environnement de test.
 
 Les tests envoient de véritables corps multipart avec des champs de texte, plusieurs fichiers sous le même nom, du contenu binaire et un nom de fichier vide. Ils vérifient les quatre limites d’analyse, le code `400` en cas de métadonnées de partie mal formées et le code `415` si la représentation d’un champ de texte n’est pas prise en charge. Ils confirment aussi que l’analyse multipart empêche la lecture en mémoire tampon et la lecture en continu.
 

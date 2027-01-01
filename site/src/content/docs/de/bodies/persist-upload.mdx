@@ -24,10 +24,10 @@ Der Handler für `/documents` speichert einen Upload in dieser Reihenfolge.
 
 1. Lies den Dateiteil `document`. Wirf eine `BadRequestException`, wenn er fehlt.
 2. Reserviere mit `Files.createTempFile()` einen eindeutigen Zielpfad.
-3. Rufe `persistTo(...)` mit diesem Pfad auf. Tritt dabei eine `IOException` oder ein Laufzeitfehler auf, versuche, nur die reservierte Zieldatei zu löschen, und wirf die Ausnahme erneut.
+3. Rufe `persistTo(...)` mit diesem Pfad auf. Tritt dabei eine `IOException` oder eine Laufzeitausnahme auf, versuche, nur die reservierte Zieldatei zu löschen, und wirf die Ausnahme erneut.
 4. Gib den erzeugten Dateinamen mit dem Status `201` zurück.
 
-Sobald die Persistierung erfolgreich ist, bleibt der gespeicherte Inhalt verfügbar, selbst wenn das Senden der Antwort fehlschlägt.
+Nach erfolgreichem Speichern bleibt der Inhalt verfügbar, selbst wenn das Senden der Antwort fehlschlägt.
 
 Das Beispiel erstellt das Speicherverzeichnis vor dem Start und verwendet es für temporäre Uploads und gespeicherte Dateien. Es behält die Multipart-Standardgrenzen bei, einschließlich der Schwelle von 16.384 Byte für Dateiteile im Arbeitsspeicher. Das [Multipart-Beispiel](../multipart/) senkt diese Schwelle auf 128 Byte, um die Auslagerung an kleinen Dateien zu zeigen.
 
@@ -39,9 +39,9 @@ Das Beispiel erstellt das Speicherverzeichnis vor dem Start und verwendet es fü
 
 Die HTTP-Tests erstellen die Anwendung mit `PersistUploadExample.application(directory)`. `TestServer` startet sie auf einem freien Loopback-Port und beendet sie beim Schließen der Testumgebung.
 
-Die Tests lesen nach dem Schließen der Anwendung einen 4-Byte-Upload und einen 20.000-Byte-Upload zurück. Zwei Uploads mit dem gleichen übermittelten Dateinamen, der Pfadtraversierungstext enthält, erhalten unterschiedliche generierte Namen, und eine existierende Datei behält ihren Inhalt. Die Tests verwenden Awaitility, eine zusätzliche Testbibliothek, um zu warten, bis die Bereinigung nur die erwarteten Dateien hinterlässt.
+Nach dem Schließen der Anwendung lesen die Tests einen Upload mit 4 Byte und einen mit 20.000 Byte wieder ein. Zwei Uploads mit demselben übermittelten Dateinamen, der Pfadbestandteile zum Verlassen des Verzeichnisses enthält, erhalten unterschiedliche generierte Namen. Eine bereits vorhandene Datei behält ihren Inhalt. Mit der zusätzlichen Testbibliothek Awaitility warten die Tests, bis nach dem Aufräumen nur noch die erwarteten Dateien übrig sind.
 
-Ein fehlender Upload gibt `400` zurück und erstellt kein Ziel. Vor dem Start erstellt das Beispiel einen fehlenden Speicherordner und lehnt eine reguläre Datei oder `null` als Zielordner ab.
+Fehlt der Upload, antwortet der Server mit `400` und legt keine Zieldatei an. Vor dem Start erstellt das Beispiel ein fehlendes Speicherverzeichnis und lehnt eine reguläre Datei oder `null` als Zielverzeichnis ab.
 
 <Code code={test} lang="java" title="PersistUploadExampleTest.java" />
 

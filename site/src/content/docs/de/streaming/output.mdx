@@ -17,7 +17,7 @@ Sende Daten, während der Handler noch läuft. Schreibe einzelne Blöcke über `
 Die Pufferkapazität begrenzt die Zahl der gleichzeitig ausstehenden Bytes. Bei großen Übertragungen lässt sich der Puffer wiederholt leeren und erneut verwenden, solange Handler und Transportschicht den Stream offen halten.
 
 - Der Puffer wächst bei Bedarf bis zu seiner Standardkapazität von 8 KiB (8.192 Byte). Ist er voll, wird er automatisch geleert.
-- Rufe `flush()` auf, um ausstehende Bytes zu senden, bevor der Puffer voll ist. Jeder Aufruf wartet, bis die Transportschicht den Puffer vollständig verarbeitet hat. Diese Wartezeit bremst den Handler bei langsamer Übertragung. Die Bytes können den Client erst später erreichen.
+- Rufe `flush()` auf, um ausstehende Bytes zu senden, bevor der Puffer voll ist. Ob automatisch oder explizit, jeder Flush wartet, bis die Transportschicht den Puffer nicht mehr benötigt. Diese Wartezeit erzeugt Gegendruck auf den Handler. Die Bytes können den Client auch erst später erreichen.
 - Shoostr sendet die verbleibenden Bytes, wenn der Handler zurückkehrt.
 - Ändere die Pufferkapazität von Shoostr mit `options.setStreamBufferBytes(16_384)` vor dem Aufruf von `new Shoostr(options)`. Die nativen Einstellungen für Jettys Ausgabepuffer gelten auf der Transportebene. Siehe [Anwendungseinstellungen](../../application/server-options/).
 
@@ -34,9 +34,9 @@ Der Handler für `/chunks` sendet zuerst die CSV-Kopfzeile und schreibt dann zwe
 - Verwende die Antwort und den Stream nur im Thread des Handlers, solange dieser aktiv ist. Shoostr übernimmt den Abschluss der Antwort.
 - Schließe alle anderen von dir geöffneten Eingabequellen, sobald du sie nicht mehr brauchst.
 - Behalte jede für den HTTP-Austausch vergebene Freigabe bis zum endgültigen Abschluss der Anfrage. Dazu gehört auch der letzte Schreibvorgang der Transportschicht nach der Rückkehr des Handlers. Siehe [Gleichzeitige Streams begrenzen](../../lifecycle/stream-admission/).
-- Ein Client-Abbruch kann den Austausch abbrechen, während noch Ausgabe ausstehend ist.
+- Trennt der Client die Verbindung, kann der Austausch abbrechen, obwohl noch Daten ausstehen.
 
-Für Ereignisframes und die erneute Übertragung an den Client verwende [Server-Sent Events](../sse/).
+Für die Aufteilung in einzelne Ereignisse und die erneute Übertragung an den Client verwende [Server-Sent Events](../sse/).
 
 <Code code={application} lang="java" title="FiniteStreamingExample.java" />
 

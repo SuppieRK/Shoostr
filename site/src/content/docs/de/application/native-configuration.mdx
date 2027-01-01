@@ -19,17 +19,17 @@ Registriere einen Callback für das Objekt, das du konfigurieren möchtest. Shoo
 | Einstellung | Nativer Hook und Referenz |
 |---------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | Bindungsadresse, Port und Zeitlimit für inaktive Verbindungen | Standard-`ServerConnector` in `modifyServer`. Siehe [Connectors](https://jetty.org/docs/jetty/12.1/programming-guide/server/http.html#connector) und die [Connector-Referenz](https://javadoc.jetty.org/jetty-12.1/org/eclipse/jetty/server/ServerConnector.html). |
-| Request-Header, HTTP-Parsing und native Puffer | `HttpConfiguration` in `modifyHttpConfiguration`. Siehe [Jetty HTTP-Einstellungen](https://javadoc.jetty.org/jetty-12.1/org/eclipse/jetty/server/HttpConfiguration.html). |
+| Anfrage-Header, HTTP-Parsing und native Puffer | `HttpConfiguration` in `modifyHttpConfiguration`. Siehe [HTTP-Einstellungen von Jetty](https://javadoc.jetty.org/jetty-12.1/org/eclipse/jetty/server/HttpConfiguration.html). |
 | Native Einstellungen für den Pool der Plattformthreads | Vorhandener `QueuedThreadPool` in `modifyServer`. Siehe [Leitfaden zu Threads](https://jetty.org/docs/jetty/12.1/programming-guide/arch/threads.html). |
-| Native Shutdown-Timeouts | `Server` und bestehender `QueuedThreadPool` in `modifyServer`. Siehe die [Server-](https://javadoc.jetty.org/jetty-12.1/org/eclipse/jetty/server/Server.html) und [Pool-Referenz](https://javadoc.jetty.org/jetty-12.1/org/eclipse/jetty/util/thread/QueuedThreadPool.html). |
+| Native Zeitlimits für das Herunterfahren | `Server` und vorhandener `QueuedThreadPool` in `modifyServer`. Siehe die [Server-](https://javadoc.jetty.org/jetty-12.1/org/eclipse/jetty/server/Server.html) und [Pool-Referenz](https://javadoc.jetty.org/jetty-12.1/org/eclipse/jetty/util/thread/QueuedThreadPool.html). |
 
 Wähle für deine Anwendung [Plattformthreads oder virtuelle Threads](../../lifecycle/executors/). Die native Pool-Konfiguration hat Vorrang.
 
 Registriere die Callbacks vor dem Aufruf von `app.start()`. Shoostr hält sie bis zum Start vor und führt sie dann in dieser Reihenfolge aus.
 
-1. Rufe die `modifyHttpConfiguration(...)`-Callbacks in der Reihenfolge ihrer Registrierung auf.
-2. Installiere den Standard-Connector und den Anwendungs-Handler.
-3. Rufe die `modifyServer(...)`-Callbacks in der Reihenfolge ihrer Registrierung auf.
+1. Shoostr ruft die `modifyHttpConfiguration(...)`-Callbacks in der Reihenfolge ihrer Registrierung auf.
+2. Shoostr installiert den Standard-Connector und den Anwendungs-Handler.
+3. Shoostr ruft die `modifyServer(...)`-Callbacks in der Reihenfolge ihrer Registrierung auf.
 
 Native Einstellungen können die anfänglichen Transportwerte aus `Options` überschreiben. Die Grenzen für gepufferte Anfragen und vorbereitete Antworten gelten weiterhin. Sobald der Start beginnt oder die Anwendung geschlossen ist, lehnt Shoostr weitere Registrierungen ab.
 
@@ -47,7 +47,7 @@ Standardmäßig lauscht Shoostr auf `0.0.0.0:8080`. Das Zeitlimit für inaktive 
 
 Das Leerlaufzeitlimit bezieht sich auf die Inaktivität einer Verbindung. Das Zeitlimit beim Herunterfahren legt fest, wie lange Jetty auf laufende Vorgänge wartet. Für das Beenden des Pools der Plattformthreads gilt ein eigenes Zeitlimit. Verwalte Fristen für einzelne Anfragen separat. Passe den Pool an deine Arbeitslast an. Siehe [Jettys Leitfaden zu Threads](https://jetty.org/docs/jetty/12.1/programming-guide/arch/threads.html).
 
-Shoostr ist für die native Initialisierung und das Herunterfahren zuständig. Behalte diese Zuständigkeit bei der Serverkonfiguration bei.
+Shoostr ist für Start und Herunterfahren von Jetty zuständig. Behalte diese Zuständigkeit bei der Serverkonfiguration bei.
 
 - Behalte den Anwendungs-Handler von Shoostr und den Standard-Connector bei. Du kannst den Handler um einen Wrapper ergänzen und weitere Connectors hinzufügen. `app.port()` meldet weiterhin den Port des Standard-Connectors.
 - Starte Jetty nicht im Callback und lass den separaten Shutdown-Hook von Jetty für die JVM deaktiviert. Shoostr übernimmt das Stoppen des Servers.
@@ -60,9 +60,9 @@ Shoostr ist für die native Initialisierung und das Herunterfahren zuständig. B
 
 Der Test ruft `NativeConfigurationExample.application(0)` auf, startet die Anwendung direkt und nutzt den `HttpClient` von Java mit dem zugewiesenen Port. So prüft er den konfigurierten Listener. `TestServer` würde dessen Bindung überschreiben.
 
-- Der Test überprüft die Callback-Zeitpunkte und Reihenfolge, die Listener- und Pool-Einstellungen sowie die Server-Stop-Timeout-Dauer.
+- Der Test prüft Zeitpunkt und Reihenfolge der Callbacks, die Einstellungen von Listener und Pool sowie das Zeitlimit für das Herunterfahren des Servers.
 - Er prüft eine erfolgreiche HTTP/1.1-Antwort von `/health` und eine `431`-Antwort für zu große Header.
-- Er überprüft, dass beide Callbacks nach dem Start und nach der Schließung weitere Registrierungen ablehnen.
+- Er prüft, dass beide Callbacks nach dem Start und nach dem Schließen keine weitere Registrierung zulassen.
 
 <Code code={test} lang="java" title="NativeConfigurationExampleTest.java" />
 

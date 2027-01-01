@@ -22,7 +22,7 @@ Wähle den Pfad im Anwendungscode. Prüfe alle Eingaben aus der Anfrage, die den
 
 ## Beispiel
 
-Der `/file`-Endpunkt sendet einen CSV-Bericht inline. Der `/download`-Endpunkt präsentiert dieselben Bytes als `résumé.csv`. Beide Endpunkte registrieren `HEAD` explizit, sodass Clients die Repräsentations-Header allein inspizieren können.
+Der Endpunkt `/file` sendet einen CSV-Bericht zur direkten Anzeige. Der Endpunkt `/download` bietet dieselben Bytes als `résumé.csv` an. Beide Endpunkte registrieren `HEAD` explizit, damit Clients nur die Header der Darstellung abrufen können.
 
 Halte die Datei bis zum Ende der Übertragung lesbar und ihren Inhalt unverändert. Shoostr bereitet die Übertragung während der Ausführung des Handlers vor und sendet die Datei erst nach dessen Rückkehr. Der `finally`-Block des Handlers läuft vor der Übertragung. Lösche temporäre Dateien daher erst nach Abschluss der Übertragung.
 
@@ -32,7 +32,7 @@ Auch eine vorbereitete Übertragung kann fehlschlagen. Nur vor dem Festschreiben
 
 ## Test
 
-`TestServer` startet die Anwendung von `DownloadExample.application(report)` auf einem freien Loopback-Port und beendet sie beim Schließen der Testumgebung.
+`TestServer` startet die Anwendung aus `DownloadExample.application(report)` auf einem freien Loopback-Port und beendet sie beim Schließen der Testumgebung.
 
 Der Download-Test speichert die HTTP-Antwort mit `BodyHandlers.ofFile(...)` aus Java in einer separaten Datei und prüft beide Formen des Dateinamens. Nach dem Schließen des Servers prüft er die gespeicherte Kopie. Weitere Tests unterscheiden die direkte Anzeige vom Download als Anhang und rufen beide expliziten `HEAD`-Routen auf. Sie lesen nach dem Herunterfahren den ursprünglichen Bericht erneut und bestätigen damit, dass der Aufrufer für dessen Speicherung verantwortlich bleibt.
 

@@ -12,55 +12,55 @@ import test from '../../../../../../examples/11-websockets/src/test/java/io/gith
 
 ## Description
 
-Une connexion WebSocket commence par une poignée de main HTTP, puis transporte des messages dans les deux sens sur une seule connexion. Shoostr gère la demande native de trames et livre les messages complets à vos callbacks. Utilisez `WebSocketConnection` pour envoyer des messages ou fermer une connexion acceptée. Cet exemple répond aux messages texte et binaires et maintient un compteur séparé pour chaque connexion.
+Une connexion WebSocket commence par une négociation initiale HTTP, puis transporte des messages dans les deux sens. Shoostr gère la demande de trames natives et transmet des messages complets à vos fonctions de rappel. Utilisez `WebSocketConnection` pour envoyer des messages ou fermer une connexion acceptée. Cet exemple répond aux messages texte et binaires et tient un compteur distinct pour chaque connexion.
 
-- Inscrivez `routes.websocket(...)`. Les callbacks texte reçoivent des valeurs `String`, et les callbacks binaires reçoivent des valeurs `byte[]` propriétaires.
-- Le callback de configuration s'exécute une seule fois au moment de l'inscription, avant le démarrage. Rendez l'état partagé sûr pour l'accès concurrent.
-- Les callbacks pour une connexion s'exécutent séquentiellement dans le mode d'exécution configuré de l'application. Différentes connexions peuvent s'exécuter en parallèle. Voir [mode d'exécution de l'application](../../lifecycle/executors/).
-- Les connexions inactives libèrent des threads pour d'autres tâches, et les callbacks ultérieurs peuvent utiliser un thread différent. Gardez l'état des messages avec la connexion.
+- Enregistrez la route avec `routes.websocket(...)`. Les fonctions de rappel pour le texte reçoivent des valeurs `String`, et celles pour les données binaires reçoivent des tableaux `byte[]` qui leur appartiennent.
+- La fonction de configuration s’exécute une seule fois lors de l’enregistrement, avant le démarrage. Veillez à ce que l’état partagé supporte les accès concurrents.
+- Les fonctions de rappel d’une connexion s’exécutent l’une après l’autre, dans le mode d’exécution configuré pour l’application. Des connexions différentes peuvent s’exécuter simultanément. Consultez le [mode d’exécution de l’application](../../lifecycle/executors/).
+- Les connexions inactives laissent les threads disponibles pour d’autres tâches, et les appels suivants peuvent utiliser un autre thread. Conservez l’état des messages avec la connexion.
 
-Pour convertir des messages via un codec, utilisez [messages objets](../objects/).
+Pour convertir les messages à l’aide d’un codec, utilisez les [messages contenant des objets](../objects/).
 
-Utilisez `beforeUpgrade(...)` pour rejeter une poignée de main via la gestion d'exceptions HTTP ordinaire. Cet exemple accepte exactement une valeur `Origin` correspondant à `https://app.example`. Pour tout autre résultat, il lance `ForbiddenException` et Shoostr envoie `403` avant l'ouverture de la connexion.
+Utilisez `beforeUpgrade(...)` pour rejeter une négociation initiale par la gestion habituelle des exceptions HTTP. Cet exemple accepte exactement une valeur `Origin`, qui doit correspondre à `https://app.example`. Dans tous les autres cas, il lève `ForbiddenException` et Shoostr envoie `403` avant l’ouverture de la connexion.
 
-:::note[Les vérifications d'origine ne sont pas CORS]
-- CORS régit les réponses HTTP cross-origin que les scripts du navigateur peuvent lire. Les requêtes préliminaires et les en-têtes `Access-Control-Allow-*` font partie de ce flux. Pour une poignée de main WebSocket, validez `Origin` sur le serveur. Voir [CORS](../../security/cors/) et la [poignée de main WebSocket](https://websockets.spec.whatwg.org/#opening-handshake).
-- Shoostr ignore la CORS HTTP et la CSRF HTTP pour les poignées de main WebSocket reconnues, y compris le CONNECT étendu HTTP/2. Vérifiez `Origin` explicitement dans `beforeUpgrade(...)`. L'authentification configurée et la gestion native des sessions s'appliquent toujours avant l'ouverture de la connexion.
-- Les vérifications d'origine aident à bloquer les connexions depuis des pages de navigateur non fiables. Un client en dehors du navigateur peut fournir sa propre valeur d'en-tête, donc exigez une identité vérifiée pour les données privées. Voir [authentification](../../security/authentication/) et le [modèle de sécurité d'origine WebSocket](https://www.rfc-editor.org/rfc/rfc6455.html#section-10.2).
+:::note[La vérification d’Origin n’est pas du CORS]
+- CORS détermine quelles réponses HTTP d’une autre origine les scripts du navigateur peuvent lire. Les requêtes préliminaires et les en-têtes `Access-Control-Allow-*` relèvent de ce mécanisme. Pour une négociation initiale WebSocket, validez `Origin` sur le serveur. Consultez [CORS](../../security/cors/) et la [négociation initiale WebSocket](https://websockets.spec.whatwg.org/#opening-handshake).
+- Shoostr n’applique pas les contrôles HTTP CORS et CSRF aux négociations initiales WebSocket reconnues, y compris avec le CONNECT étendu de HTTP/2. Vérifiez explicitement `Origin` dans `beforeUpgrade(...)`. L’authentification configurée et la gestion native des sessions s’appliquent toujours avant l’ouverture de la connexion.
+- La vérification de l’origine aide à bloquer les connexions provenant de pages web non fiables. Un client autre qu’un navigateur peut fournir sa propre valeur d’en-tête : exigez donc une identité vérifiée pour les données privées. Consultez [l’authentification](../../security/authentication/) et le [modèle de sécurité des origines WebSocket](https://www.rfc-editor.org/rfc/rfc6455.html#section-10.2).
 :::
 
 ## Exemple
 
-`/rooms/{room}` stocke un compteur de messages texte par connexion dans une carte concurrente.
+`/rooms/{room}` stocke un compteur de messages texte par connexion dans une map concurrente.
 
-- Le texte non vide incrémente le compteur. La réponse inclut la salle, le nouveau compteur et le message.
-- Les messages binaires sont échos. Le compteur reste inchangé.
-- Le texte vide reçoit `error: message required`. La connexion reste ouverte et le compteur reste inchangé.
+- Un texte non vide incrémente le compteur. La réponse contient le salon, la nouvelle valeur du compteur et le message.
+- Les messages binaires sont renvoyés tels quels. Le compteur ne change pas.
+- Un texte vide reçoit `error: message required`. La connexion reste ouverte et le compteur ne change pas.
 
-Gardez la requête HTTP et la réponse dans la durée de vie de la poignée de main. `WebSocketConnection` peut survivre à la poignée de main. Elle conserve le chemin, les paramètres de chemin et la référence initiale `Principal`.
+N’utilisez la requête et la réponse HTTP que pendant la négociation initiale. `WebSocketConnection` peut exister au-delà. Elle conserve le chemin, les paramètres de chemin et la référence initiale au `Principal`.
 
-`send(...)` copie les tableaux binaires sortants et attend que le transport termine l'écriture. Le pair peut recevoir le message plus tard. Une connexion peut se fermer entre une vérification `isOpen()` et un envoi.
+`send(...)` copie les tableaux binaires sortants et attend que le transport termine l’écriture. Le correspondant peut recevoir le message plus tard. Une connexion peut se fermer entre une vérification avec `isOpen()` et un envoi.
 
-- Attrapez les erreurs de message récupérables à l'intérieur du callback afin que la connexion puisse continuer.
-- Une exception inattendue dans un appel de retour d'ouverture ou de message ferme la connexion avec `1011` et une raison générique. Une `InterruptedException` utilise `1001`. Utilisez `onError(...)` pour observer les échecs terminaux.
-- Les observateurs de fermeture et d'erreur suppriment les compteurs pendant le fonctionnement normal. `afterClose(...)` vide les entrées restantes si l'arrêt empêche ces observateurs de s'exécuter.
+- Interceptez les erreurs de message récupérables dans la fonction de rappel afin que la connexion puisse continuer.
+- Une exception inattendue dans une fonction de rappel d’ouverture ou de message ferme la connexion avec `1011` et un motif générique. Pour `InterruptedException`, le code est `1001`. Utilisez `onError(...)` pour observer les échecs qui mettent fin à la connexion.
+- En fonctionnement normal, les observateurs de fermeture et d’erreur suppriment les compteurs. Si l’arrêt empêche ces observateurs de s’exécuter, `afterClose(...)` efface les entrées restantes.
 
-L'arrêt de l'application annule le travail géré en file d'attente et interrompt les appels de retour actifs. Un exécuteur natif emprunté conserve son propriétaire d'origine. Les appels de retour qui ignorent l'interruption peuvent survivre à la fermeture de l'application, donc signalez le travail en attente avant de disposer de ses ressources. Voir [arrêt de l'application](../../lifecycle/shutdown/).
+L’arrêt de l’application annule les tâches gérées en file d’attente et interrompt les fonctions de rappel actives. Un exécuteur natif emprunté reste sous la responsabilité de son propriétaire. Les fonctions de rappel qui ignorent l’interruption peuvent survivre à la fermeture de l’application : prévenez donc les tâches en attente avant de libérer leurs ressources. Consultez [l’arrêt de l’application](../../lifecycle/shutdown/).
 
-Shoostr soumet chaque appel de retour de message géré à l'exécuteur de l'application. Utilisez des appels de retour gérés lorsque votre gestionnaire peut bloquer ou doit attendre la fin d'une écriture. Pour des réponses courtes et non bloquantes, un [écouteur WebSocket natif](../native/) peut envoyer de manière asynchrone et éviter cette soumission supplémentaire.
+Shoostr soumet chaque fonction de rappel de message géré à l’exécuteur de l’application. Utilisez le mode géré lorsque votre gestionnaire peut bloquer ou doit attendre la fin d’une écriture. Pour des réponses courtes et non bloquantes, un [écouteur WebSocket natif](../native/) peut envoyer de manière asynchrone et éviter cette soumission supplémentaire.
 
 <Code code={application} lang="java" title="ManagedWebSocketExample.java" />
 
 ## Test
 
-`TestServer` démarre l'application sur un port de boucle locale disponible. Avec `shoostr-test`, vous pouvez utiliser `openWebSocket(...)` pour vous connecter via le client du dispositif de test. Le test remplit le segment `room` dans l'appel de retour de chemin et définit `Origin` dans l'appel de retour de poignée de main. Les réceptions temporisées lisent les messages complets dans l'ordre, et le dispositif de test ferme toutes les prises de test en cours.
+`TestServer` démarre l’application sur un port disponible de l’interface de bouclage. Avec `shoostr-test`, vous pouvez utiliser `openWebSocket(...)` pour vous connecter au moyen du client de l’environnement de test. Le test renseigne le segment `room` dans la fonction de rappel du chemin et définit `Origin` dans celle de la négociation initiale. Les réceptions avec délai lisent des messages complets dans l’ordre, et l’environnement de test ferme les sockets de test encore ouverts.
 
-Les tests envoient des messages texte et binaires fragmentés, vérifient des compteurs indépendants et la récupération après du texte vide, et valident le refus de poignée de main `403` et la fermeture normale `1000`. Une route supplémentaire lève une exception pendant le traitement du message. L'événement suivant doit être une fermeture `1011` avec la raison générique `Processing failed`.
+Les tests envoient des messages texte et binaires fragmentés, vérifient l’indépendance des compteurs et la reprise après un texte vide, et contrôlent le refus `403` de la négociation initiale ainsi que la fermeture normale `1000`. Une route supplémentaire lève une exception pendant le traitement d’un message. L’événement suivant doit être une fermeture `1011` avec le motif générique `Processing failed`.
 
-Le fixture utilise le client JDK pour tester les vérifications de poignée de main du serveur. La livraison des cookies du navigateur et la gestion du `Origin` par le navigateur nécessitent des tests de navigateur.
+L’environnement de test utilise le client du JDK pour éprouver les contrôles de la négociation initiale côté serveur. L’envoi des cookies et le traitement d’`Origin` par le navigateur nécessitent des tests dans un navigateur.
 
 <Code code={test} lang="java" title="ManagedWebSocketExampleTest.java" />
 
 ## Étape suivante
 
-Ensuite, [gérer les objets WebSocket typés](../objects/) pour décoder les charges utiles des messages via un codec.
+Ensuite, [traitez des objets WebSocket typés](../objects/) pour décoder le contenu des messages à l’aide d’un codec.

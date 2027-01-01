@@ -21,18 +21,18 @@ Sende einen Java-Wert als SSE-Daten. Dein `Codec` kodiert den Wert als Bytes. De
 
 Derselbe Writer akzeptiert Strings, Werte vom Typ `SseEvent`, Kommentare und Heartbeats. Diese Aufrufe umgehen den Codec. Deine Anwendung verwaltet weiterhin den Ereignisverlauf und die erneute Übertragung. Die [SSE-Anleitung](../sse/) erläutert Namen, IDs und die Wiederaufnahme der Übertragung.
 
-:::note[Objekt-Ereignisse erfordern UTF-8-Text]
-Verwende einen Codec, der Text wie JSON erzeugt. Kodiere Binärwerte vor dem Versand als Ereignisse als UTF-8-Text. Der Client liest diese Darstellung aus den Ereignisdaten.
+:::note[Objektereignisse erfordern UTF-8-Text]
+Verwende einen Codec, der Text erzeugt, zum Beispiel JSON. Kodiere Binärwerte als UTF-8-Text, bevor du sie als Ereignisse sendest. Der Client liest diese Darstellung aus den Ereignisdaten.
 :::
 
 - `sendObject(...)` schreibt das Ereignis erst, wenn der Codec den Wert erfolgreich kodiert hat und die UTF-8-Prüfung bestanden ist.
-- `startEventStream()` hat bereits die HTTP-Header festgelegt. Jegliche Ereignisse, die vor einem Kodierungsfehler gesendet werden, bleiben gesendet.
+- `startEventStream()` hat die HTTP-Header bereits festgeschrieben. Ereignisse, die vor einem Kodierungsfehler gesendet wurden, bleiben gesendet.
 
 Nutze den Writer nur auf dem Thread des Handlers, solange dieser aktiv ist. Siehe [Lebensdauer von Streams und Rückstau](../output/).
 
 ## Beispiel
 
-Der Endpunkt `/progress` sendet vier Frames in der folgenden Reihenfolge.
+Der Endpunkt `/progress` sendet vier Frames in dieser Reihenfolge.
 
 1. Der Kommentar `ready`.
 2. `Progress(10)` als JSON-Daten.
@@ -45,7 +45,7 @@ Der Endpunkt `/progress` sendet vier Frames in der folgenden Reihenfolge.
 
 ## Test
 
-`TestServer` startet die von `TypedSseExample.application()` erstellte Anwendung auf einem freien Loopback-Port und übernimmt das Herunterfahren. Der Test prüft den Status `200`, den Inhaltstyp `text/event-stream; charset=utf-8` und die exakte Übertragung des Kommentars, beider JSON-Ereignisse und des Heartbeats.
+`TestServer` startet die Anwendung aus `TypedSseExample.application()` auf einem freien Loopback-Port und übernimmt das Herunterfahren. Der Test prüft den Status `200`, den Content-Type `text/event-stream; charset=utf-8` und die exakt übertragenen Daten für den Kommentar, beide JSON-Ereignisse und den Heartbeat.
 
 <Code code={test} lang="java" title="TypedSseExampleTest.java" />
 

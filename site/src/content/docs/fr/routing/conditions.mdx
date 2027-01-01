@@ -14,7 +14,7 @@ import test from '../../../../../../examples/03-routing/src/test/java/io/github/
 
 Activez ou désactivez une route pendant l’exécution de l’application. Enregistrez-la une seule fois, puis contrôlez sa disponibilité à l’aide d’un indicateur modifiable à chaud ou d’une condition portant sur la requête. Pour vérifier les identifiants et les autorisations, découvrez comment [exiger une authentification pour les routes et les groupes](../../security/authentication/).
 
-Utilisez `when(...)` pour enregistrer des routes sous une condition. Un `BooleanSupplier` lit un indicateur d'application. Un `Predicate<Request>` vérifie la requête actuelle.
+Utilisez `when(...)` pour enregistrer des routes conditionnelles. Un `BooleanSupplier` lit un indicateur de l’application. Un `Predicate<Request>` examine la requête en cours.
 
 Shoostr sélectionne une route en fonction de la méthode et du chemin. Une fois les contrôles d’admission effectués, y compris l’éventuelle authentification, Shoostr évalue les conditions de la route sélectionnée, du niveau le plus externe au plus interne. Dès qu’une condition renvoie `false`, Shoostr répond `404` avec `Cache-Control: no-store` sans essayer d’autre route correspondante.
 
@@ -22,13 +22,13 @@ Shoostr détermine les méthodes disponibles à partir des routes enregistrées.
 
 ## Exemple
 
-Passez un indicateur de mode live à `application(...)` ; `/preview/latest` est disponible uniquement tant que cet indicateur renvoie true et que la requête contient `preview=true`. Le gestionnaire générique prend en charge les autres chemins de prévisualisation, mais n'est pas réessayé lorsque la condition de l'endpoint sélectionné échoue.
+Passez un indicateur dynamique à `application(...)`. La route `/preview/latest` n’est disponible que tant que cet indicateur renvoie true et que la chaîne de requête contient `preview=true`. La route générique prend en charge les autres chemins d’aperçu, mais Shoostr n’y a pas recours lorsque la condition du point de terminaison sélectionné échoue.
 
 <Code code={application} lang="java" title="ConditionalRoutesExample.java" />
 
 ## Test
 
-Les tests HTTP créent l’application avec `ConditionalRoutesExample.application(...)`. L’utilitaire `TestServer` la démarre sur un port libre de l’interface de bouclage et l’arrête à sa fermeture.
+Les tests HTTP créent l’application avec `ConditionalRoutesExample.application(...)`. `TestServer` la démarre sur un port disponible de l’interface de bouclage et l’arrête à la fermeture de l’environnement de test.
 
 Le test active puis désactive l’indicateur sans redémarrer l’application et obtient successivement `404`, `200` et `404`. Même si l’indicateur est activé, la route exige toujours `preview=true`. Le test du motif générique vérifie que `/preview/latest` renvoie `404` tandis que `/preview/other` atteint toujours la route de secours. La requête `PUT /preview/latest` reçoit `405` avec `GET` et `POST` dans `Allow`, même si les routes conditionnelles sont indisponibles. Un test distinct vérifie que la méthode de création de l’application refuse un indicateur nul.
 

@@ -16,20 +16,20 @@ Stelle öffentliche Dateien unter einem gemeinsamen URL-Präfix bereit. Dazu ver
 
 Binde ein öffentliches Verzeichnis mit `staticFiles(...)` oder mitgelieferte Ressourcen mit `classpathResources(...)` ein. Beide Varianten unterstützen `GET` und `HEAD`. Fehlt eine Ressource und gibt es keine Ersatzdatei, liefert Shoostr `404`. Shoostr bestimmt den Medientyp anhand des Dateinamens, auch bei JavaScript-Modulen (`.mjs`) und Webfonts. Bei unbekannten Erweiterungen verwendet es `application/octet-stream`. Explizite Routen haben Vorrang, auch wenn du sie erst später registrierst.
 
-Verzeichnisauflistungen bleiben deaktiviert. Willkommensdateien und der Single-Page-Application (SPA)-Fallback sind standardmäßig ausgeschaltet. `StaticOptions` aktiviert ein Verhalten oder das andere.
+Verzeichnisauflistungen bleiben deaktiviert. Startdateien und die Ersatzdatei für Single-Page-Anwendungen (SPA) sind standardmäßig ausgeschaltet. Mit `StaticOptions` kannst du beides einzeln aktivieren.
 
-- Eine Willkommensdatei stammt aus dem angeforderten Verzeichnis.
+- Eine Startdatei stammt aus dem angefragten Verzeichnis.
 - Die Ersatzdatei für eine SPA liegt im Stammverzeichnis der eingebundenen Ressourcen. Shoostr prüft sie, wenn es weder eine passende Datei noch eine Startdatei findet.
 
 Shoostr lehnt unsichere Pfadwechsel auch bei aktiviertem Fallback ab. Wird ein Alias auf ein externes Verzeichnis abgelehnt, kann Shoostr trotzdem die SPA-Ersatzdatei aus dem eingebundenen Stammverzeichnis ausliefern.
 
 - Binde nur öffentliche Ressourcen ein. Lass die Stammverzeichnisse für Projekte und gespeicherte Daten außerhalb des eingebundenen Bereichs.
-- Filesystem-Mounts verwenden Jetty-Ressourcen und lehnen aliasierte Pfade ab, einschließlich symbolischer Links unterhalb des Mounts. Klassenpfad-Mounts lehnen ebenfalls aliasierte Ressourcen ab.
+- Im Dateisystem eingebundene Verzeichnisse nutzen Jetty-Ressourcen und lehnen Alias-Pfade ab, auch symbolische Links innerhalb des eingebundenen Verzeichnisses. Für Ressourcen aus dem Klassenpfad werden Aliasse ebenfalls abgelehnt.
 - Sorge dafür, dass nur die Verantwortlichen für Anwendung oder Bereitstellung das eingebundene Verzeichnis und alle übergeordneten Verzeichnisse kontrollieren. Schließe unbefugte Schreibzugriffe über Betriebssystemberechtigungen aus. Sonst könnte jemand das Dateisystem zwischen der Pfadprüfung und dem Öffnen der Datei verändern.
 - Auch nach einer Umbenennung verwenden spätere Anfragen den ursprünglich eingebundenen Pfad. Wenn du das Verzeichnis ersetzt oder verschiebst, können sich die Antworten ändern oder den Status `404` erhalten.
 - Liefere nicht vertrauenswürdige HTML- und JavaScript-Dateien mit ausführbarem Code von einem separaten Ursprung auf einem anderen Host aus. Beschränke die Cookies der Anwendung auf ihren Host. Siehe [Vertrauensregeln für Browser](../../security/csrf/#beschreibung).
 
-Ein Dateisystem-Mount kann bis zu 16 MiB Dateiinhalte im Arbeitsspeicher zwischenspeichern. Dateien größer als 1 MiB umgehen die Zwischenspeicherung. Shoostr prüft den Pfad nach der Routenzulassung erneut, selbst für zwischengespeicherte Dateien.
+Für ein eingebundenes Dateisystemverzeichnis können bis zu 16 MiB Dateiinhalte im Arbeitsspeicher zwischengespeichert werden. Dateien über 1 MiB werden nicht zwischengespeichert. Shoostr prüft den Pfad nach der Zulassung zur Route erneut, auch bei zwischengespeicherten Dateien.
 
 Verwende beim Ersetzen einer Datei einen neuen Namen oder aktualisiere den Änderungszeitpunkt. Bleiben Pfad, Größe und Änderungszeitpunkt gleich, kann Shoostr den bisherigen Inhalt ausliefern, bis der Cache den Eintrag entfernt oder die Anwendung endet. Das gilt auch beim Ersetzen des eingebundenen Verzeichnisses.
 
@@ -37,9 +37,9 @@ Verwende beim Ersetzen einer Datei einen neuen Namen oder aktualisiere den Ände
 
 | Präfix | Quelle | Verhalten |
 | ---------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `/files` | Dateisystem-Verzeichnis | Liefert reguläre Dateien aus. |
-| `/app` | Dasselbe Dateisystem-Verzeichnis | Verwendet `index.html` als Startdatei und als Fallback für die SPA. Die explizite Route `/app/version` hat Vorrang vor einer gleichnamigen Datei. |
-| `/bundled` | Classpath-Verzeichnis `/recipe-public` | Liefert die im Paket enthaltenen Ressourcen aus. |
+| `/files` | Verzeichnis im Dateisystem | Liefert normale Dateien aus. |
+| `/app` | Dasselbe Verzeichnis im Dateisystem | Verwendet `index.html` als Startdatei und als Ersatzdatei für die SPA. Die explizite Route `/app/version` hat Vorrang vor einer gleichnamigen Datei. |
+| `/bundled` | Verzeichnis `/recipe-public` im Klassenpfad | Liefert die im Paket enthaltenen Ressourcen aus. |
 
 Eingebundene Ressourcen verwenden HTTP-Validatoren und `Cache-Control: no-cache`. HTTP-Caches dürfen die Antwort speichern, müssen sie aber vor der Wiederverwendung erneut validieren. Siehe [Dateibereiche und bedingte Anfragen](../caching/) für die Prüfung der Validatoren und [Downloads](../downloads/) für die direkte Dateiauswahl.
 

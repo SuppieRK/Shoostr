@@ -12,11 +12,11 @@ import test from '../../../../../../examples/03-routing/src/test/java/io/github/
 
 ## Beschreibung
 
-Schalte eine Route im laufenden Betrieb ein oder aus. Registriere sie einmal und steuere ihre Verfügbarkeit dann über ein dynamisches Flag oder eine Bedingung für die Anfrage. Zur Prüfung von Berechtigungen und Zugangsdaten siehe [Authentifizierung für Routen und Gruppen](../../security/authentication/).
+Schalte eine Route im laufenden Betrieb ein oder aus. Registriere sie einmal und steuere ihre Verfügbarkeit dann über ein dynamisches Flag oder eine Bedingung für die Anfrage. Wie du Zugangsdaten und Berechtigungen prüfst, erfährst du unter [Authentifizierung für Routen und Gruppen](../../security/authentication/).
 
 Registriere bedingte Routen mit `when(...)`. Ein `BooleanSupplier` liest ein Flag der Anwendung. Ein `Predicate<Request>` prüft die aktuelle Anfrage.
 
-Shoostr wählt eine Route basierend auf Methode und Pfad aus. Nach dem Bestehen der Zulassungsprüfungen, einschließlich erforderlicher Authentifizierung, bewertet Shoostr die Bedingungen der ausgewählten Route vom äußeren Bereich nach innen. Bei erstem `false` gibt es `404` mit `Cache-Control: no-store` zurück und überspringt jede andere passende Route.
+Shoostr wählt eine Route anhand von Methode und Pfad aus. Sobald die Anfrage die Zulassungsprüfungen einschließlich einer erforderlichen Authentifizierung bestanden hat, wertet Shoostr die Bedingungen der ausgewählten Route vom äußeren zum inneren Bereich aus. Beim ersten `false` antwortet es mit `404` und `Cache-Control: no-store`. Andere passende Routen werden nicht mehr versucht.
 
 Shoostr ermittelt die unterstützten Methoden anhand der registrierten Routen. Auch die Methode einer nicht verfügbaren Route kann daher im Header `Allow` einer automatisch erzeugten `405`-Antwort stehen.
 
@@ -30,7 +30,7 @@ Shoostr ermittelt die unterstützten Methoden anhand der registrierten Routen. A
 
 Die HTTP-Tests erstellen die Anwendung mit `ConditionalRoutesExample.application(...)`. `TestServer` startet sie auf einem freien Loopback-Port und beendet sie beim Schließen der Testumgebung.
 
-Beim Umschalten des Flags erhält der Test von derselben laufenden Anwendung nacheinander `404`, `200` und `404`. Auch bei aktiviertem Flag setzt die Route `preview=true` voraus. Der Catch-all-Test prüft, dass `/preview/latest` mit `404` antwortet, während `/preview/other` die Auffangroute erreicht. Selbst bei nicht verfügbaren bedingten Routen liefert `PUT /preview/latest` den Status `405` mit `GET` und `POST` in `Allow`. Ein weiterer Test prüft, ob die Factory des Beispiels eine Nullreferenz für das Flag ablehnt.
+Beim Umschalten des Flags erhält der Test von derselben laufenden Anwendung nacheinander `404`, `200` und `404`. Auch bei aktiviertem Flag setzt die Route `preview=true` voraus. Der Test der Auffangroute prüft, dass `/preview/latest` mit `404` antwortet, während `/preview/other` weiterhin die Auffangroute erreicht. Selbst bei nicht verfügbaren bedingten Routen liefert `PUT /preview/latest` den Status `405` mit `GET` und `POST` in `Allow`. Ein weiterer Test prüft, dass die Factory-Methode des Beispiels null als Flag ablehnt.
 
 Der Test zur Auswertungsreihenfolge sendet `preview=%FF`. Bei deaktiviertem Flag erhält die Anfrage `404`, bevor die innere Bedingung den Abfrageparameter liest. Bei aktiviertem Flag versucht die innere Bedingung, den Wert zu dekodieren. Das führt zu `400`.
 
@@ -38,4 +38,4 @@ Der Test zur Auswertungsreihenfolge sendet `preview=%FF`. Bei deaktiviertem Flag
 
 ## Nächster Schritt
 
-[Führe als Nächstes Anfrage-Hooks aus und beobachte den Abschluss](../../lifecycle/hooks/), um zu sehen, worauf jeder Hook zugreifen kann.
+[Führe als Nächstes Lebenszyklus-Hooks aus und erfasse den Abschluss der Anfrage](../../lifecycle/hooks/), um zu sehen, worauf jeder Hook zugreifen kann.

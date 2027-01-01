@@ -12,38 +12,38 @@ import test from '../../../../../../examples/12-lifecycle/src/test/java/io/githu
 
 ## 说明
 
-选择您的处理器运行位置。使用 Jetty 的平台线程、为应用程序启用虚拟线程，或为端点提供专用执行器。
+选择处理器在哪里运行。可以使用 Jetty 的平台线程，为整个应用启用虚拟线程，或为某个端点指定专用的执行器。
 
-| 选择 | 如何选择 | 何处运行 |
+| 选项 | 如何选择 | 在其中运行的内容 |
 | --- | --- | --- |
 | 平台线程 | 使用默认选项。 | 普通处理器和托管 WebSocket 回调在 Jetty 的平台线程池中运行。 |
-| 虚拟线程 | 在将选项传递给 `Shoostr` 构造函数之前，调用 `options.setVirtualThreads(true)`。 | 普通处理器和托管 WebSocket 回调在虚拟线程上运行。 |
-| 端点执行器 | 将 `ExecutorService` 传递给路由重载方法。 | 在应用程序模式下，该端点匹配的工作将在提供的执行器上运行。 |
+| 虚拟线程 | 先调用 `options.setVirtualThreads(true)`，再将选项传给 `Shoostr` 构造函数。 | 普通处理器和托管 WebSocket 回调在虚拟线程上运行。 |
+| 端点执行器 | 将 `ExecutorService` 传给路由方法的相应重载。 | 无论应用采用哪种模式，匹配该端点的工作都在所提供的执行器上运行。 |
 
-Jetty 在两种应用程序模式下都保留其平台线程池用于传输工作。原生回调可以通过 [Jetty 池配置](../../application/native-configuration/) 覆盖初始选择。
+在两种应用模式下，Jetty 都保留平台线程池来处理传输工作。原生回调可以通过 [Jetty 线程池配置](../../application/native-configuration/)覆盖初始选择。
 
-在更改执行模式之前，请测量您的工作负载。当任务花费时间在等待具有剩余容量的资源时，虚拟线程可以提供帮助。CPU、数据库连接和下游服务仍有其自身的限制。请参阅 [Webtide 的工作负载分析](https://webtide.com/if-virtual-threads-are-the-solution-what-is-the-problem/) 和 [Jetty 的线程指南](https://jetty.org/docs/jetty/12.1/programming-guide/arch/threads.html)。
+更改执行模式之前，请先测量你的工作负载。如果任务的时间主要花在等待仍有余量的资源上，虚拟线程会有所帮助。CPU、数据库连接和下游服务仍有各自的限制。请参阅 [Webtide 的工作负载分析](https://webtide.com/if-virtual-threads-are-the-solution-what-is-the-problem/)和 [Jetty 的线程指南](https://jetty.org/docs/jetty/12.1/programming-guide/arch/threads.html)。
 
-使用端点执行器时，Shoostr 会运行请求头钩子并在提交工作前查找路由。匹配的钩子、准入控制和处理器将在选定的工作线程上运行。请使用异步分发的执行器，或显式拒绝提交。Shoostr 会拒绝在提交线程上执行。请保持执行器可用，直到应用程序关闭且其运行的处理器完成。
+使用端点执行器时，Shoostr 先运行请求头钩子并查找路由，再提交工作。匹配路由的钩子、准入检查和处理器都在选定的工作线程上运行。执行器必须异步分派任务，或明确拒绝提交。Shoostr 不允许在提交任务的线程上直接执行。在应用关闭且正在运行的处理器全部结束之前，请保持执行器可用。
 
-移交操作将请求和响应的独占访问权限转移。`RequestObservation` 可以在该移交过程中携带仪器化上下文，并在终端完成时接收分离的 `RequestOutcome`。
+移交时，对当前请求和响应的独占访问权会转移到新线程。`RequestObservation` 可以在移交过程中携带观测上下文，并在请求最终完成时收到独立的 `RequestOutcome`。
 
-- 仅在请求处理的当前所有者线程上访问 `Request` 和 `Response`。捕获用于该范围之外工作的分离值。
-- 每个线程保留其自身的线程本地值。使用 `RequestObservation.attach()` 将捕获的上下文安装到工作线程上。Shoostr 会在同一线程上关闭该附加操作，以便恢复先前的值。
+- 在处理请求期间，只能从当前拥有 `Request` 和 `Response` 的线程访问它们。如果要在此范围之外继续工作，请提前复制所需的值。
+- 每个线程都有自己的线程局部值。使用 `RequestObservation.attach()` 将捕获的上下文设置到工作线程上。Shoostr 会在同一线程上关闭该绑定，以便恢复之前的值。
 
 ## 示例
 
-`/default` 报告其处理器是否在虚拟线程上运行。`/selected` 在两种应用程序模式下均使用提供的执行器，并从附加的上下文中读取请求 ID。该示例将客户端提供的 ID 视为诊断数据。
+`/default` 报告其处理器是否在虚拟线程上运行。`/selected` 在两种应用模式下都使用所提供的执行器，并从绑定的上下文中读取请求 ID。本示例将客户端提供的 ID 视为诊断数据。
 
-- 如果执行器拒绝提交，Shoostr 将在提交线程上重新附加观察上下文。示例返回 `503` 并包含请求 ID，且端点处理器将被跳过。
-- 观察的 `close()` 恢复原始调用上下文。`complete(...)` 在应用程序清理和传输终止后接收终端结果。
-- 调用者池中的运行中工作线程可能存活于应用程序关闭之后。在释放它们仍使用的资源之前，请协调未完成的异步任务。参见 [应用程序关闭](../shutdown/)。
+- 如果执行器拒绝任务，Shoostr 会在提交任务的线程上重新绑定观测上下文。本示例返回带有请求 ID 的 `503`，并跳过端点处理器。
+- 观测对象的 `close()` 恢复原来的调用上下文。在应用清理完毕且传输终止后，`complete(...)` 收到最终结果。
+- 调用方线程池中正在运行的任务可能在应用关闭之后仍未结束。请先协调未完成的任务，再释放它们仍在使用的资源。请参阅[应用关闭](../shutdown/)。
 
 <Code code={application} lang="java" title="ExecutorExample.java" />
 
 ## 测试
 
-`TestServer` 从 `ExecutorExample.application(...)` 在可用的回环端口上启动应用程序，并拥有其关闭逻辑。测试检查平台和虚拟执行，然后验证 `/selected` 在两种模式下均在命名工作线程上运行。第二个任务检查工作线程的先前上下文是否已恢复，且调用者可以在应用程序关闭后提交工作。当池停止时，`/selected` 返回 `503` 并附带请求 ID，终端结果记录该拒绝为应用程序失败。
+`TestServer` 使用 `ExecutorExample.application(...)` 创建的应用，在环回接口的可用端口上启动它，并负责将其关闭。测试先检查在平台线程和虚拟线程上的执行，再验证 `/selected` 在两种模式下都运行在指定名称的工作线程上。第二个任务检查工作线程之前的上下文是否已恢复，以及调用方在应用关闭后是否仍能提交任务。线程池停止后，`/selected` 返回带有请求 ID 的 `503`，最终结果将这次拒绝记录为应用故障。
 
 <Code code={test} lang="java" title="ExecutorExampleTest.java" />
 
@@ -51,4 +51,4 @@ Jetty 在两种应用程序模式下都保留其平台线程池用于传输工�
 
 <span id="compose-stream-admission"></span>
 
-接下来，[限制并发流](../stream-admission/) 以控制保持打开的长生命周期交换的数量。
+接下来，[限制并发流](../stream-admission/)，控制长时间保持打开的交互数量。

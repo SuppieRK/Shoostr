@@ -12,43 +12,43 @@ import test from '../../../../../../examples/10-streaming/sse/src/test/java/io/g
 
 ## Descripción
 
-Enviar un valor Java como datos SSE. Su `Codec` codifica el valor como bytes, y el escritor de eventos lee esos bytes como UTF-8 antes de enmarcar el texto como un evento SSE. Este ejemplo envía actualizaciones de progreso como JSON.
+Envía un valor Java como datos SSE. Tu `Codec` codifica el valor en bytes y el escritor de eventos los lee como UTF-8 antes de dar al texto el formato de un evento SSE. Este ejemplo envía actualizaciones de progreso en JSON.
 
-1. Llamar a `app.codec(codec)` antes del inicio. Devuelve una vista `Shoostr.Typed` para registrar rutas que utilizan el codificador. Consulte [configurar un codificador](../../json/codec/).
-2. En el callback `.routes(...)` de esa vista, registre el endpoint GET con `routes.sse(...)`. El manejador recibe un `Response.Typed`.
-3. Llame a `response.startEventStream()` para obtener un `Response.EventStream.Typed`.
-4. Llame a `sendObject(value)` para codificar el valor, escribir los campos de datos y enviar el evento.
+1. Llama a `app.codec(codec)` antes del arranque. Devuelve una vista `Shoostr.Typed` para registrar rutas que usan el códec. Consulta [cómo configurar un códec](../../json/codec/).
+2. En el callback `.routes(...)` de esa vista, registra el endpoint GET con `routes.sse(...)`. El manejador recibe un `Response.Typed`.
+3. Llama a `response.startEventStream()` para obtener un `Response.EventStream.Typed`.
+4. Llama a `sendObject(value)` para codificar el valor, escribir los campos de datos y enviar el evento de inmediato.
 
-El mismo escritor acepta cadenas, valores `SseEvent`, comentarios y latidos. Esas llamadas omiten el codificador. La aplicación sigue siendo dueña del historial de eventos y la reproducción. Consulte la [guía SSE](../sse/) para nombres, IDs y reproducción.
+El mismo escritor acepta cadenas, valores `SseEvent`, comentarios y señales de actividad. Esas llamadas no pasan por el códec. La aplicación sigue gestionando el historial de eventos y su reenvío. Consulta la [guía de SSE](../sse/) para conocer los nombres, los ID y el reenvío.
 
 :::note[Los eventos de objetos requieren texto UTF-8]
-Utilice un codificador que produzca texto, como JSON. Codifique los valores binarios como texto UTF-8 antes de enviarlos como eventos. El cliente parsea esa representación desde los datos del evento.
+Usa un códec que produzca texto, como JSON. Codifica los valores binarios como texto UTF-8 antes de enviarlos como eventos. El cliente interpreta esa representación a partir de los datos del evento.
 :::
 
-- `sendObject(...)` escribe el evento solo después de que el codificador tenga éxito y su salida pase la validación UTF-8.
-- `startEventStream()` ya ha comprometido los encabezados HTTP. Cualquier evento enviado antes de un fallo de codificación permanece enviado.
+- `sendObject(...)` escribe el evento solo cuando el códec termina correctamente y su salida supera la validación UTF-8.
+- `startEventStream()` ya ha confirmado las cabeceras HTTP. Los eventos enviados antes de un fallo de codificación no se anulan.
 
-Utilice el escritor en el hilo del manejador mientras el manejador esté activo. Consulte las [reglas de vida útil y backpressure del streaming](../output/).
+Usa el escritor en el hilo del manejador mientras este esté activo. Consulta las [reglas de duración y contrapresión del streaming](../output/).
 
 ## Ejemplo
 
-El endpoint `/progress` envía cuatro marcos en orden.
+El endpoint `/progress` envía cuatro tramas en este orden.
 
 1. El comentario `ready`.
 2. `Progress(10)` como datos JSON.
-3. Un latido.
+3. Una señal de actividad.
 4. `Progress(100)` como datos JSON.
 
-`ProgressCodec` codifica solo valores `Progress` porque este endpoint envía un único tipo de actualización. El registro acepta porcentajes desde `0` hasta `100`.
+`ProgressCodec` codifica solo valores `Progress` porque este endpoint envía un único tipo de actualización. El record acepta porcentajes desde `0` hasta `100`.
 
 <Code code={application} lang="java" title="TypedSseExample.java" />
 
 ## Prueba
 
-`TestServer` inicia la aplicación desde `TypedSseExample.application()` en un puerto libre de la interfaz de bucle local y gestiona su apagado. La prueba comprueba el estado `200`, el tipo de contenido `text/event-stream; charset=utf-8` y la salida exacta del cable para el comentario, tanto los eventos JSON como el latido.
+`TestServer` inicia la aplicación desde `TypedSseExample.application()` en un puerto libre de la interfaz de bucle local y se encarga de detenerla. La prueba comprueba el estado `200`, el tipo de contenido `text/event-stream; charset=utf-8` y los datos exactos transmitidos para el comentario, los dos eventos JSON y la señal de actividad.
 
 <Code code={test} lang="java" title="TypedSseExampleTest.java" />
 
 ## Siguiente paso
 
-A continuación, [manejar mensajes WebSocket](../../websockets/managed/) para utilizar una conexión que transporta mensajes en ambas direcciones.
+A continuación, [procesa mensajes de WebSocket](../../websockets/managed/) para usar una conexión que transporta mensajes en ambas direcciones.

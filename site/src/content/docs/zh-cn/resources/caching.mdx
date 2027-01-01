@@ -12,21 +12,21 @@ import test from '../../../../../../examples/09-resources/src/test/java/io/githu
 
 ## 说明
 
-允许客户端复用已存在的文件或恢复中断的下载。通过 `response.file(...)` 提供应用选定的文件。Shoostr 提供文件验证器，评估条件头字段，并可逐字节范围提供服务。客户端管理其存储的副本。
+让客户端可以复用已有的文件，或恢复中断的下载。使用 `response.file(...)` 发送由应用选定的文件。Shoostr 提供文件验证器，检查条件请求头，并且每次可以返回一个字节范围。客户端自行管理其保存的副本。
 
-对于下方的 `GET` 端点，Shoostr 在考虑范围之前会检查前置条件。前置条件失败将阻止部分响应。`If-Match` 优先于 `If-Unmodified-Since`，`If-None-Match` 优先于 `If-Modified-Since`。
+对于下面的 `GET` 端点，Shoostr 会先检查前置条件，再考虑字节范围。前置条件不满足时，不会返回部分响应。`If-Match` 优先于 `If-Unmodified-Since`，`If-None-Match` 优先于 `If-Modified-Since`。
 
 | 请求条件 | 响应 |
 |--------------------------------------------------------------------|---------------------------------------------------|
-| 匹配的 `If-None-Match` 或符合条件的未变更日期 | `304` 无正文或 `Content-Type` |
-| 符合条件的 `If-Match` 或 `If-Unmodified-Since` 前置条件失败 | `412` 无正文 |
-| 一个可满足的字节范围 | `206` 带有 `Content-Range` 和所选字节 |
-| 有效但不满足的范围 | `416` 带有 `Content-Range: bytes */length` |
-| 不支持、多个或格式错误的范围 | 完整的 `200` 表示 |
+| `If-None-Match` 匹配，或适用的日期条件表明文件未变更 | `304`，不含响应体和 `Content-Type` |
+| 适用的 `If-Match` 或 `If-Unmodified-Since` 前置条件不满足 | `412`，不含响应体 |
+| 一个可满足的字节范围 | `206`，包含 `Content-Range` 和所选字节 |
+| 有效但无法满足的范围 | `416`，包含 `Content-Range: bytes */length` |
+| 不受支持、包含多个或格式错误的范围 | 完整的 `200` 响应 |
 
-Shoostr 仅对响应状态本应为 `200` 的 `GET` 请求考虑 `Range`。
+只有当响应状态码原本应为 `200` 时，Shoostr 才会处理 `GET` 请求中的 `Range`。
 
-[强 ETag](https://www.rfc-editor.org/rfc/rfc9110.html#section-8.8.1) 标识精确修订版，每当文件字节变更时必须更新。当请求包含 `If-Range` 时，Shoostr 仅在头字段匹配文件的当前强 ETag 时才处理范围。弱标签、不匹配的标签或 `If-Range` 中的日期将导致返回完整文件。
+[强 ETag](https://www.rfc-editor.org/rfc/rfc9110.html#section-8.8.1) 标识确切的版本，只要文件的字节发生变化，它就必须随之改变。如果请求包含 `If-Range`，只有当该请求头与文件当前的强 ETag 匹配时，Shoostr 才会返回指定的范围。如果 `If-Range` 中是弱标签、不匹配的标签或日期，则返回完整文件。
 
 在传输完成之前，请确保选定的文件始终可用且内容不变。请参阅[文件下载](../downloads/)。
 
@@ -42,12 +42,12 @@ Shoostr 仅对响应状态本应为 `200` 的 `GET` 请求考虑 `Range`。
 
 ## 测试
 
-`TestServer` 在可用回环端口上从 `FileCachingExample.application(file)` 启动应用程序，并在 fixture 关闭时将其关闭。
+`TestServer` 使用 `FileCachingExample.application(file)` 创建的应用，在环回接口的可用端口上启动它，并在自身关闭时停止应用。
 
-测试使用一个十字节的文件来检查所选范围或完整响应返回的精确字节。它们检查 ETag 条件优先于日期条件，并且失败的预条件在范围选择之前返回 `412`。
+测试使用一个 10 字节的文件，检查所选范围或完整响应返回的确切字节。测试还检查 ETag 条件优先于日期条件，以及前置条件不满足时，在选择范围之前就返回 `412`。
 
 <Code code={test} lang="java" title="FileCachingExampleTest.java" />
 
 ## 下一步
 
-接下来，[提供静态资源](../static/) 以挂载目录或类路径资源集合。
+接下来，[提供静态资源](../static/)，挂载目录或类路径资源集合。

@@ -18,45 +18,45 @@ Registriere die Shutdown-Callbacks vor dem Start. Im Beispiel weckt ein Callback
 
 | Methode | Zeitpunkt |
 |---------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `start` | Wird vom Eigentümer aufgerufen, um Routen zu kompilieren und den Listener zu starten. Ein erfolgreicher Start friert die Registrierung ein. |
+| `start` | Wird vom Eigentümer aufgerufen, um die Routen zu kompilieren und den Listener zu starten. Nach einem erfolgreichen Start ist keine Registrierung mehr möglich. |
 | `close` | Wird explizit oder durch den Shutdown-Hook der JVM aufgerufen. Auch ein Startfehler nach der Routenkompilierung löst den Aufruf aus. Weitere Aufrufe bleiben wirkungslos. |
 | `beforeClose` | Beim ersten Schließen laufen die Callbacks vor dem geordneten Herunterfahren von Jetty in der Reihenfolge ihrer Registrierung. Signalisiere damit länger laufenden Aufgaben, dass sie sich beenden sollen. |
 | `afterClose` | Nach der Bereinigung durch Framework und Erweiterungen laufen die Callbacks in umgekehrter Registrierungsreihenfolge. Gib damit anwendungseigene Ressourcen endgültig frei. |
 
 - Der Konstruktor registriert einen Shutdown-Hook bei der JVM. Explizites Schließen entfernt ihn, sofern die JVM dies zulässt. `start()` registriert keinen weiteren Hook.
-- `Shoostr` implementiert weder `Closeable` noch `AutoCloseable`. Der Eigentümer verwaltet seine Lebensdauer. Bei HTTP-Tests kann die schließbare `TestServer`-Fixture das Herunterfahren übernehmen.
+- `Shoostr` implementiert weder `Closeable` noch `AutoCloseable`. Der Eigentümer verwaltet die Lebensdauer. Bei HTTP-Tests kann die schließbare Testumgebung `TestServer` das Herunterfahren übernehmen.
 - Beide Callback-Listen werden synchron auf dem Thread ausgeführt, der die Anwendung schließt. Das gilt auch, wenn die Anwendung nie gestartet wurde.
 - Erstelle für einen Neustart nach dem Schließen eine neue Anwendung.
 
 Callbacks zum Signalisieren sollten schnell zurückkehren, damit Jetty das geordnete Herunterfahren beginnen kann. Wecke wartende Handler, damit sie ihre Arbeit in dieser Phase abschließen können. Wer für den Executor zuständig ist, entscheidet auch darüber, wer den Pool stoppt und laufende Aufgaben koordiniert.
 
-| Executor oder Aufgabe | Verantwortlich für die Aufräumarbeiten |
+| Executor oder Aufgabe | Wer das Aufräumen übernimmt |
 |----------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Jettys Plattform-Thread-Pool | Jetty stoppt diesen gemeinsam mit dem Server. |
-| Der von Shoostr erstellte dedizierte Executor für virtuelle Threads | Shoostr schließt diesen. |
-| Ein über die native Konfiguration bereitgestellter Executor | Der Aufrufende besitzt ihn, es sei denn, sein Lebenszyklus wurde explizit bei Jetty registriert. |
+| Jettys Pool für Plattformthreads | Jetty stoppt ihn zusammen mit dem Server. |
+| Der von Shoostr erstellte eigene Executor für virtuelle Threads | Shoostr schließt ihn. |
+| Ein über die native Konfiguration bereitgestellter Executor | Der Aufrufer verwaltet ihn, sofern sein Lebenszyklus nicht ausdrücklich bei Jetty registriert ist. |
 | Aufgaben auf einem vom Aufrufer verwalteten Executor | Der Aufrufer koordiniert sie, bevor er noch benötigte Ressourcen freigibt. Aufgaben können auch nach Jettys Wartephase weiterlaufen. Siehe [Endpunkt-Executoren](../executors/). |
 
-Die Möglichkeit, den Startvorgang zu wiederholen, hängt davon ab, wann dieser fehlgeschlagen ist. Während des Shutdowns bestimmt die Art des Callback-Fehlers, ob die verbleibenden Callbacks in dieser Phase ausgeführt werden.
+Ob du den Start wiederholen kannst, hängt vom Zeitpunkt des Fehlers ab. Beim Herunterfahren bestimmt die Art des Callback-Fehlers, ob die übrigen Callbacks dieser Phase noch laufen.
 
 | Fehler | Was passiert |
 |-------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Die Kompilierung der Route wird abgelehnt | Die Registrierung bleibt offen, damit der Besitzer die Routen korrigieren und den Vorgang erneut versuchen kann. |
-| Der Startvorgang schlägt nach der Kompilierung der Route fehl | Shoostr gibt übernommene Ressourcen frei und lässt keinen weiteren Startversuch zu. |
-| Ein Shutdown-Callback wirft eine `RuntimeException` | Shoostr sammelt den Fehler, führt nachfolgende Callbacks aus und versucht dennoch die Aufräumarbeiten. |
+| Die Kompilierung der Routen wird abgelehnt | Die Registrierung bleibt offen, sodass der Eigentümer die Routen korrigieren und es erneut versuchen kann. |
+| Der Start schlägt nach der Kompilierung der Routen fehl | Shoostr gibt belegte Ressourcen frei und lässt keinen weiteren Startversuch zu. |
+| Ein Shutdown-Callback wirft eine `RuntimeException` | Shoostr merkt sich den Fehler, führt die weiteren Callbacks aus und versucht trotzdem aufzuräumen. |
 | Ein Shutdown-Callback wirft einen `Error` | Shoostr überspringt die verbleibenden Callbacks dieser Phase. Nach einem Fehler in `beforeClose` versucht Shoostr dennoch, die Framework-Ressourcen freizugeben, und führt danach die separate Phase `afterClose` aus. |
 
 Nach dem Aufräumen wirft Shoostr den ersten `Error` erneut und hängt andere Fehler als unterdrückte Ausnahmen an. Tritt kein `Error` auf, meldet `close()` Fehler beim Herunterfahren über eine `IOException`.
 
 ## Beispiel
 
-`/wait-for-shutdown` gibt `200` mit `stopping` zurück, wenn es das Shutdown-Signal empfängt. Nach 30 Sekunden ohne Signal gibt es `204` zurück. Der `beforeClose`-Callback weckt wartende Handler auf, solange deren Ressourcen noch verfügbar sind. Das Beispiel registriert den `dispose`-Callback des Aufrufers mit `afterClose` für die finale Bereinigung.
+`/wait-for-shutdown` liefert beim Empfang des Abschaltsignals `200` mit `stopping`. Kommt 30 Sekunden lang kein Signal, liefert es `204`. Der `beforeClose`-Callback weckt wartende Handler, solange ihre Ressourcen noch verfügbar sind. Für die abschließende Bereinigung registriert das Beispiel den `dispose`-Callback des Aufrufers mit `afterClose`.
 
 <Code code={application} lang="java" title="ShutdownExample.java" />
 
 ## Test
 
-- `TestServer` startet die Anwendung von `ShutdownExample.application(...)` auf einem verfügbaren Loopback-Port. `/ready` antwortet vor der Bereinigung, und das Schließen des Fixtures führt `dispose` einmal aus.
+- `TestServer` startet die Anwendung aus `ShutdownExample.application(...)` auf einem freien Loopback-Port. `/ready` antwortet vor der Bereinigung, und beim Schließen der Testumgebung läuft `dispose` genau einmal.
 - Während ein Handler wartet, schließt der Test die Anwendung und prüft, ob sie mit `200` und `stopping` im Body antwortet. Er prüft auch die abschließende Bereinigung.
 - Auch wenn eine nie gestartete Anwendung zweimal geschlossen wird, läuft jeder Callback nur einmal in der dokumentierten Reihenfolge. Ein späterer Startversuch schlägt fehl.
 - Eine `ApplicationExtension<Object>` löst in `beforeStart()` eine Ausnahme aus. So kann der Test die Bereinigung prüfen und sicherstellen, dass ein zweiter Startversuch fehlschlägt.

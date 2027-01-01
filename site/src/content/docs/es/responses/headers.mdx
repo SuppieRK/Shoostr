@@ -12,9 +12,9 @@ import test from '../../../../../../examples/06-responses/src/test/java/io/githu
 
 ## Descripción
 
-Utilice `setHeader(...)` para reemplazar los valores de un campo y `addHeader(...)` para añadir un campo separado. Al leer los valores de vuelta, cada campo permanece separado y cualquier coma dentro de él se mantiene como parte de su valor.
+Usa `setHeader(...)` para sustituir los valores de un campo y `addHeader(...)` para añadir un campo independiente. Al leer los valores, cada campo se mantiene separado y las comas que contenga siguen formando parte de su valor.
 
-Los nombres de los campos son insensibles a mayúsculas y minúsculas, incluidas las copias. Pasa una cadena directamente o obtén el nombre del cable desde una constante `HttpHeaders` con `value()`.
+Los nombres de los campos no distinguen entre mayúsculas y minúsculas, tampoco en las instantáneas. Pasa una cadena directamente u obtén el nombre que se transmite a partir de una constante de `HttpHeaders` con `value()`.
 
 | Operación | Método |
 | --- | --- |
@@ -25,30 +25,30 @@ Los nombres de los campos son insensibles a mayúsculas y minúsculas, incluidas
 | Leer todos los valores en orden | `headers(name)` devuelve una lista vacía cuando el campo está ausente. |
 | Obtener una instantánea de todos los campos | `headerMap()` |
 
-`headers(name)` y `headerMap()` devuelven copias inmutables. Los cambios posteriores a la respuesta los dejan intactos.
+`headers(name)` y `headerMap()` devuelven instantáneas inmutables. Los cambios posteriores en la respuesta no las alteran.
 
-Shoostr gestiona `Content-Length` y `Transfer-Encoding` como parte del enmarcado HTTP. Configurar, añadir o eliminar cualquiera de estos campos a través de la API de cabeceras de respuesta lanza `IllegalArgumentException`.
+Shoostr gestiona `Content-Length` y `Transfer-Encoding` como parte de la delimitación de los mensajes HTTP. Establecer, añadir o eliminar cualquiera de estos campos mediante la API de cabeceras de respuesta lanza `IllegalArgumentException`.
 
 ## Ejemplo
 
-El endpoint `/headers` captura dos campos `Link` en una copia antes de añadir otro, reemplazar un campo de modo y eliminar un campo temporal. Su cuerpo devuelve tanto los valores actuales como los valores de la copia inalterada. `HttpHeaders` proporciona nombres estándar y también admite nombres personalizados explícitos a través de `HttpHeaders.of(...)`.
+El endpoint `/headers` guarda dos campos `Link` en una instantánea antes de añadir otro, sustituir un campo de modo y eliminar un campo temporal. El cuerpo devuelve tanto los valores actuales como los de la instantánea, que no cambian. `HttpHeaders` proporciona los nombres estándar y también admite nombres personalizados explícitos con `HttpHeaders.of(...)`.
 
-Configure las cabeceras antes de que la respuesta se comprometa. Acceda a la `Response` en vivo solo en su hilo propietario y durante la vida útil del manejo de la solicitud. Consulte [líneas de campos HTTP](https://www.rfc-editor.org/rfc/rfc9110.html#section-5.2) para saber cómo los receptores interpretan los campos repetidos.
+Establece las cabeceras antes de que se confirme la respuesta. Accede a la `Response` activa solo desde el hilo propietario y mientras se procesa la solicitud. Consulta [líneas de campos HTTP](https://www.rfc-editor.org/rfc/rfc9110.html#section-5.2) para saber cómo interpretan los destinatarios los campos repetidos.
 
 <Code code={application} lang="java" title="ResponseHeadersExample.java" />
 
-`HttpHeaders.of(name)` valida un nombre personalizado y preserva su ortografía sin registrarlo. `HttpHeaders.httpHeader(name)` busca nombres de cable integrados de manera insensible a mayúsculas y devuelve un `Optional` vacío para un nombre desconocido. La búsqueda incluye entradas históricas y reservadas. El nombre reservado `CLOSE` identifica una opción de conexión. Manténgalo fuera de los campos de respuesta.
+`HttpHeaders.of(name)` valida un nombre personalizado y conserva su grafía sin registrarlo. `HttpHeaders.httpHeader(name)` busca entre los nombres integrados sin distinguir mayúsculas de minúsculas y devuelve un `Optional` vacío si el nombre es desconocido. La búsqueda incluye entradas históricas y reservadas. El nombre reservado `CLOSE` identifica una opción de conexión. No lo uses como campo de respuesta.
 
 ## Prueba
 
 Las pruebas HTTP crean la aplicación con `ResponseHeadersExample.application()`. `TestServer` la inicia en un puerto libre de la interfaz de bucle local y la detiene al cerrar el entorno de prueba.
 
-El cliente recibe tres campos `Link` separados. El primero mantiene ambos miembros separados por comas en un solo valor. `X-Mode` cambia a `ready` y `X-Temporary` se elimina, mientras que el snapshot anterior aún conserva `draft` y dos campos `Link`.
+El cliente recibe tres campos `Link` independientes. El primero conserva en un solo valor sus dos elementos separados por comas. `X-Mode` cambia a `ready` y `X-Temporary` se elimina, mientras que la instantánea anterior conserva `draft` y dos campos `Link`.
 
-La prueba de snapshot verifica la búsqueda insensible a mayúsculas, un campo faltante y la inmutabilidad tanto del mapa como de sus listas. La prueba de framing verifica que los tres métodos de mutación rechacen `Content-Length` y `Transfer-Encoding` con `IllegalArgumentException`. Shoostr sigue enviando `Content-Length: 7` para la respuesta de la prueba.
+La prueba de instantáneas comprueba la búsqueda sin distinguir mayúsculas de minúsculas, un campo ausente y la inmutabilidad tanto del mapa como de sus listas. La prueba de delimitación comprueba que los tres métodos de modificación rechazan `Content-Length` y `Transfer-Encoding` con `IllegalArgumentException`. Shoostr sigue enviando `Content-Length: 7` en la respuesta de la prueba.
 
 <Code code={test} lang="java" title="ResponseHeadersExampleTest.java" />
 
 ## Siguiente paso
 
-Después, [redirige una solicitud](../redirects/) para elegir un destino y un estado de redirección.
+A continuación, [redirige una solicitud](../redirects/) y elige el destino y el código de estado de la redirección.

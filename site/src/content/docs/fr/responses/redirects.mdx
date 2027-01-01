@@ -12,38 +12,38 @@ import test from '../../../../../../examples/06-responses/src/test/java/io/githu
 
 ## Description
 
-Choisir le statut de redirection en fonction de ce que la destination doit recevoir. Shoostr envoie la destination dans l'en-tête de réponse `Location`. Si le client suit la redirection, le statut guide sa prochaine requête.
+Choisissez le code de redirection en fonction de ce que la destination doit recevoir. Shoostr envoie la destination dans l’en-tête de réponse `Location`. Si le client suit la redirection, ce code détermine sa requête suivante.
 
-| Statut | Appel | Si le client suit |
+| Code | Appel | Si le client suit la redirection |
 | --- | --- | --- |
-| `302 Found` | `redirect(location)` | Le client peut changer `POST` en `GET`. |
-| `303 See Other` | `redirect(location, HttpStatusCodes.SEE_OTHER)` | Le client peut récupérer la destination avec `GET` ou `HEAD`. Utilisez-le pour envoyer un client vers un reçu après un `POST`. |
-| `307 Temporary Redirect` | `redirect(location, HttpStatusCodes.TEMPORARY_REDIRECT)` | Le client répète la requête avec la méthode et le corps originaux. |
+| `302 Found` | `redirect(location)` | Le client peut remplacer `POST` par `GET`. |
+| `303 See Other` | `redirect(location, HttpStatusCodes.SEE_OTHER)` | Le client peut récupérer la destination avec `GET` ou `HEAD`. Utilisez ce code pour diriger un client vers une confirmation après un `POST`. |
+| `307 Temporary Redirect` | `redirect(location, HttpStatusCodes.TEMPORARY_REDIRECT)` | Le client répète la requête avec la méthode et le corps d’origine. |
 
-Voir [sémantiques de redirection HTTP](https://www.rfc-editor.org/rfc/rfc9110.html#section-15.4) pour les règles complètes des statuts.
+Consultez la [sémantique des redirections HTTP](https://www.rfc-editor.org/rfc/rfc9110.html#section-15.4) pour connaître l’ensemble des règles relatives aux codes d’état.
 
-Choisir les destinations autorisées dans le code de l'application. `redirect(...)` accepte des références relatives et des schémas non HTTP. Si un paramètre de requête peut suggérer une destination, mapper-le vers une cible que votre application a approuvée avant d'appeler `redirect(...)`.
+Choisissez les destinations autorisées dans le code de l’application. `redirect(...)` accepte les références relatives et les schémas autres que HTTP. Si un paramètre de requête peut suggérer une destination, associez-le à une cible approuvée par votre application avant d’appeler `redirect(...)`.
 
 ## Exemple
 
-Le point de terminaison `/old` redirige vers `/current`. Après `POST /submit`, le client récupère `/receipt` avec `GET`. Après `POST /forward`, il envoie le corps `POST` original à `/receiver`. L'exemple utilise des chemins relatifs constants pour chaque destination. Un test confirme qu'ajouter une destination à la requête laisse `/old` pointant vers `/current`.
+Le point de terminaison `/old` redirige vers `/current`. Après `POST /submit`, le client récupère `/receipt` avec `GET`. Après `POST /forward`, il envoie le corps `POST` d’origine à `/receiver`. L’exemple utilise des chemins relatifs constants pour toutes les destinations. Un test confirme que `/old` pointe toujours vers `/current`, même si une destination est ajoutée à la chaîne de requête.
 
-Le code après `redirect(...)` s'exécute toujours. La redirection vide le corps et les en-têtes en attente tels que `Content-Type`, et conserve les en-têtes non liés. La réponse reste non engagée, donc le code ultérieur peut encore la modifier. Retourner du gestionnaire pour arrêter le travail à cet endroit. Pour rejeter une requête avant l'exécution de son gestionnaire, voir [crochets du cycle de vie des requêtes](../../lifecycle/hooks/).
+Le code placé après `redirect(...)` s’exécute quand même. La redirection efface le corps déjà préparé et les en-têtes associés, comme `Content-Type`, et conserve les autres en-têtes. La réponse n’est pas encore engagée. Le code suivant peut donc encore la modifier. Quittez le gestionnaire pour arrêter le traitement à cet endroit. Pour rejeter une requête avant l’exécution de son gestionnaire, consultez les [hooks du cycle de vie des requêtes](../../lifecycle/hooks/).
 
-Si un gestionnaire répond avant de lire le corps de la requête, la connexion HTTP/1 peut se fermer. Le suivi de la redirection nécessite alors une connexion différente. Un client qui suit une `307` envoie toujours la méthode et le corps originaux.
+Si un gestionnaire répond avant d’avoir lu le corps de la requête, la connexion HTTP/1 peut se fermer. Il faut alors une autre connexion pour suivre la redirection. Un client qui suit une redirection `307` envoie toujours la méthode et le corps d’origine.
 
 <Code code={application} lang="java" title="RedirectExample.java" />
 
 ## Test
 
-Les tests HTTP créent l'application avec `RedirectExample.application()`. `TestServer` la démarre sur un port de boucle locale disponible et l'arrête lorsque le fixture se ferme.
+Les tests HTTP créent l’application avec `RedirectExample.application()`. `TestServer` la démarre sur un port disponible de l’interface de bouclage et l’arrête à la fermeture de l’environnement de test.
 
-Avec le suivi automatique désactivé, les tests vérifient chaque statut et l'en-tête `Location`. Lorsque le client de test suit une `303`, la réception voit `GET`. Lorsqu'il suit une `307`, le récepteur voit `POST` et le corps original, y compris une charge utile qui s'étend sur plusieurs tampons d'entrée.
+Le suivi automatique étant désactivé, les tests vérifient chaque code d’état et l’en-tête `Location`. Lorsque le client de test suit une redirection `303`, la page de confirmation reçoit `GET`. Lorsqu’il suit une redirection `307`, le destinataire reçoit `POST` et le corps d’origine, y compris lorsque les données occupent plusieurs tampons d’entrée.
 
-Le test de destination vérifie qu'un paramètre de requête laisse `Location` à `/current`. Un gestionnaire réservé aux tests ajoute un en-tête après avoir appelé `redirect(...)`. La réponse finale contient cet en-tête et l'en-tête non lié défini précédemment, avec un corps vide et aucun `Content-Type` provenant du texte précédemment mis en mémoire tampon.
+Le test de destination vérifie que `Location` reste à `/current` malgré un paramètre de requête. Un gestionnaire réservé aux tests ajoute un en-tête après l’appel à `redirect(...)`. La réponse finale contient cet en-tête et un autre, sans rapport, défini auparavant. Son corps est vide et elle ne comporte pas le `Content-Type` du texte préparé précédemment.
 
 <Code code={test} lang="java" title="RedirectExampleTest.java" />
 
 ## Étape suivante
 
-Ensuite, [inspectez l'adresse du client et les métadonnées de la requête](../../request/metadata/) pour comprendre l'URL et l'autorité disponibles à un gestionnaire prenant une décision de redirection.
+Ensuite, [examinez l’adresse du client et les métadonnées de la requête](../../request/metadata/) pour comprendre l’URL et l’autorité dont dispose un gestionnaire lorsqu’il choisit une redirection.

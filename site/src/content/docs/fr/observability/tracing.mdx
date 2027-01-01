@@ -12,62 +12,62 @@ import test from '../../../../../../examples/15-observability/opentelemetry/src/
 
 ## Description
 
-Tracer une extrémité HTTP sélectionnée et suivre son contexte vers un travailleur. Un trace relie les opérations entre les services. Un span serveur représente la part de cette application dans la requête, et les spans enfants représentent les tâches qu'elle exécute. L'exemple utilise `OpenTelemetryTracing` avec un SDK dont votre application est propriétaire.
+Tracez un point de terminaison HTTP sélectionné et suivez son contexte jusqu’à un thread de travail. Une trace relie des opérations entre plusieurs services. Un span serveur représente la part de la requête traitée par cette application, et les spans enfants représentent le travail qu’elle effectue. L’exemple utilise `OpenTelemetryTracing` avec un SDK géré par votre application.
 
-Configurer le traçage et sélectionner où il s'exécute.
+Configurez le traçage et choisissez où il s’exécute.
 
-1. Configurer les propagateurs, l'échantillonneur et les exporteurs de votre SDK OpenTelemetry dans le code de l'application.
-2. Passer ce SDK à `new OpenTelemetryTracing(telemetry)` depuis `shoostr-opentelemetry`.
-3. Dans un callback de configuration de route ou de groupe, sélectionner le fournisseur avec `lifecycle.withExtension(tracing)` sur le `Lifecycle` fourni. Shoostr configure automatiquement l'extension partagée.
-4. Pour les valeurs par défaut applicables à l'ensemble de l'application, appelez `app.withExtension(tracing)` avant d'enregistrer les routes. Utilisez `lifecycle.withoutExtension(tracing)` pour des exclusions locales.
+1. Configurez les propagateurs, l’échantillonneur et les exportateurs de votre SDK OpenTelemetry dans le code de l’application.
+2. Passez ce SDK à `new OpenTelemetryTracing(telemetry)`, fourni par `shoostr-opentelemetry`.
+3. Dans la fonction de configuration d’une route ou d’un groupe, sélectionnez le fournisseur avec `lifecycle.withExtension(tracing)` sur l’objet `Lifecycle` fourni. Shoostr configure automatiquement l’extension partagée.
+4. Pour définir une valeur par défaut dans toute l’application, appelez `app.withExtension(tracing)` avant d’enregistrer les routes. Utilisez `lifecycle.withoutExtension(tracing)` pour les exclusions locales.
 
-La sélection d'extension crée des spans `SERVER` uniquement pour les extrémités sélectionnées. Les requêtes non correspondantes ne génèrent aucun span depuis l'extension.
+La sélection de l’extension crée des spans `SERVER` uniquement pour les points de terminaison sélectionnés. L’extension ne produit aucun span pour les requêtes sans correspondance.
 
-Le fournisseur transporte le contexte de trace à travers le traitement de la requête.
+Le fournisseur transmet le contexte de trace tout au long du traitement de la requête.
 
-- Il extrait le contexte entrant avec le propagateur configuré du SDK. Pour lire `traceparent` et `tracestate`, configurez le propagateur W3C. [W3C Trace Context](https://www.w3.org/TR/trace-context/)
-- Il rend le span serveur courant pendant l'invocation, l'attache sur le travailleur sélectionné, et restaure le contexte précédent du travailleur lorsque l'invocation se termine. Voir [exécution d'extrémité](../../lifecycle/executors/).
-- Pour les tâches asynchrones, vous devez les démarrer vous-même, propager le contexte via l'SDK et transmettre des valeurs détachées à la tâche. Les requêtes et réponses en cours restent associées au propriétaire de la requête active. [Propagation du contexte OpenTelemetry](https://opentelemetry.io/docs/concepts/context-propagation/)
+- Il extrait le contexte entrant avec le propagateur configuré dans le SDK. Pour lire `traceparent` et `tracestate`, configurez le propagateur W3C. Consultez [W3C Trace Context](https://www.w3.org/TR/trace-context/).
+- Il fait du span serveur le span courant pendant l’appel, l’attache au thread de travail sélectionné et rétablit le contexte précédent de ce thread à la fin de l’appel. Consultez [l’exécution des points de terminaison](../../lifecycle/executors/).
+- Pour les tâches asynchrones que vous lancez vous-même, propagez le contexte avec le SDK et transmettez à la tâche des valeurs détachées de la requête. Les objets requête et réponse actifs restent réservés au propriétaire actuel de la requête. Consultez [la propagation du contexte dans OpenTelemetry](https://opentelemetry.io/docs/concepts/context-propagation/).
 
-Utilisez les en-têtes de traçabilité pour corréler les opérations. Authentifiez l'appelant séparément.
+Utilisez les en-têtes de trace pour corréler les opérations. Authentifiez l’appelant séparément.
 
-Utilisez le [guide d'installation Maven et Gradle](../../start/libraries/) pour les coordonnées d'intégration publiées.
+Consultez le [guide d’installation avec Maven et Gradle](../../start/libraries/) pour connaître les coordonnées publiées de l’intégration.
 
 ## Exemple
 
-Les deux routes s'exécutent sur l'exécuteur fourni.
+Les deux routes s’exécutent sur l’exécuteur fourni.
 
 | Route | Comportement |
 | --- | --- |
-| `GET /api/items/{id}` | Sélectionne la traçabilité et crée une sous-trace `load-item` sous la trace serveur actuelle. |
-| `GET /health` | Signale si une trace valide est actuelle. Avec un contexte d'admission vide, il retourne `traced=false`. |
+| `GET /api/items/{id}` | Sélectionne le traçage et crée un span enfant `load-item` sous le span serveur courant. |
+| `GET /health` | Indique si un span valide est courant. Si le contexte est vide lors de l’admission, renvoie `traced=false`. |
 
-La configuration partagée transporte le contexte SDK capturé lors de l'admission de la requête vers le travailleur pour `/health` également. La route peut utiliser ce contexte pour ses propres traces. Seule la route d'élément sélectionne une trace serveur depuis le fournisseur.
+La configuration partagée transmet aussi au thread de travail de `/health` le contexte du SDK capturé lors de l’admission de la requête. La route peut utiliser ce contexte pour ses propres spans. Seule la route des éléments sélectionne un span serveur du fournisseur.
 
-Le fournisseur finalise les traces serveur lorsque la requête se termine.
+Le fournisseur finalise les spans serveur à la fin de la requête.
 
-- Le nom de la trace combine la méthode HTTP et le modèle de route composé, tel que `GET /api/items/{id}`. Le fournisseur enregistre le code HTTP engagé lorsqu'il est disponible. Il omet les chemins de requête bruts, les identifiants de connexion et les événements d'exception.
-- Une défaillance de transport, une réponse 5xx ou une défaillance d'application sans réponse engagée définit l'état de la trace sur `ERROR`. L'attribut `error.type` utilise `transport`, le code de statut 5xx ou `application`, dans cet ordre. Une exception gérée qui produit une réponse 4xx laisse l'état de la trace non défini sauf si le transport échoue également.
+- Le nom du span combine la méthode HTTP et le modèle de route composé, par exemple `GET /api/items/{id}`. Le fournisseur enregistre le code d’état HTTP engagé lorsqu’il est disponible. Il omet les chemins de requête bruts, les informations d’identification et les événements d’exception.
+- Un échec du transport, une réponse 5xx ou un échec de l’application sans réponse engagée attribue au span le statut `ERROR`. L’attribut `error.type` prend la valeur `transport`, le code d’état 5xx ou `application`, dans cet ordre de priorité. Une exception traitée qui produit une réponse 4xx laisse le statut du span indéfini, sauf si le transport échoue également.
 
-L'échantillonnage et l'exportation suivent l'SDK que vous passez. Configurez tout SDK global séparément. Gardez le SDK emprunté et le pool de travailleur disponibles jusqu'à l'arrêt de l'application et jusqu'à ce que tout travail en cours utilisant ceux-ci soit terminé. Fermez-les vous-même.
+L’échantillonnage et l’exportation suivent le SDK que vous fournissez. Configurez séparément tout SDK global. Gardez le SDK et le pool de threads prêtés disponibles pendant l’arrêt de l’application et jusqu’à la fin de tout travail en cours qui les utilise. Fermez-les vous-même.
 
 <Code code={application} lang="java" title="RequestTracingExample.java" />
 
 ## Test
 
-Les tests lancent `RequestTracingExample.application(telemetry, workers, options)` avec `TestServer` sur un port boucle disponible. Le fixture gère l'arrêt de l'application. Les tests collectent les résumés de `RequestOutcome` détachés via `afterRequest(...)` et les attendent avant de vérifier les spans terminés.
+Les tests démarrent `RequestTracingExample.application(telemetry, workers, options)` avec `TestServer` sur un port disponible de l’interface de bouclage. L’environnement de test se charge d’arrêter l’application. Les tests collectent via `afterRequest(...)` des résumés `RequestOutcome` détachés de la requête et les attendent avant de vérifier les spans terminés.
 
-Les tests utilisent `opentelemetry-sdk` et l'exportateur en mémoire de la bibliothèque `opentelemetry-sdk-testing` à portée de test. Ils couvrent à la fois les modes d'exécution de plateforme et d'application virtuelle.
+Les tests utilisent `opentelemetry-sdk` et l’exportateur en mémoire de la bibliothèque `opentelemetry-sdk-testing`, limitée aux tests. Ils couvrent les deux modes d’exécution de l’application, avec threads de plateforme et avec threads virtuels.
 
-- Le span du serveur reprend le parent W3C entrant. `load-item` est un enfant de ce span du serveur. Le worker n'a aucun span valide actuel après la requête.
-- `/health` n'exporte aucun span. Après la fermeture de Shoostr, le worker accepte toujours des tâches et l'SDK exporte un nouveau span d'application.
-- Avec le sampler par défaut du SDK de test, un parent distant non échantillonné ne produit aucun span exporté. L'extrémité retourne toujours son élément.
-- Une requête échouée exporte un span du serveur `ERROR` avec le statut `500` et sans attributs secrets ou événements d'exception.
+- Le span serveur prolonge le parent W3C entrant. `load-item` est un enfant de ce span serveur. Après la requête, le thread de travail n’a plus de span courant valide.
+- `/health` n’exporte aucun span. Après la fermeture de Shoostr, le thread de travail accepte toujours des tâches et le SDK exporte un nouveau span de l’application.
+- Avec l’échantillonneur par défaut du SDK de test, un parent distant non échantillonné ne produit aucun span exporté. Le point de terminaison renvoie tout de même son élément.
+- Une requête en échec exporte un span serveur `ERROR` avec le code d’état `500`, sans attribut confidentiel ni événement d’exception.
 
-L'ingestion backend se trouve en dehors de ces contrôles.
+L’ingestion des données par le système de supervision ne fait pas partie de ces vérifications.
 
 <Code code={test} lang="java" title="RequestTracingExampleTest.java" />
 
 ## Étape suivante
 
-Ensuite, [décrivez l'API HTTP](../../openapi/documents/) pour publier un contrat d'opération explicite.
+Ensuite, [décrivez l’API HTTP](../../openapi/documents/) pour publier un contrat explicite de ses opérations.

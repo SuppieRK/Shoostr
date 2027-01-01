@@ -12,23 +12,23 @@ import test from '../../../../../../examples/07-json/src/test/java/io/github/sup
 
 ## Descripción
 
-Utilice el encabezado `Accept` de la solicitud para elegir cómo enviar el mismo resultado. En este ejemplo, el cliente puede solicitar un saludo en formato JSON o texto plano. Cada representación combina los bytes del cuerpo con los metadatos de medios.
+Usa la cabecera `Accept` de la solicitud para elegir cómo enviar un mismo resultado. En este ejemplo, el cliente puede pedir un saludo como JSON o como texto plano. Cada representación combina los bytes del cuerpo con metadatos del tipo de medio.
 
-Pase los valores de `MediaType` ofrecidos a `response.negotiate(...)` en orden de preferencia del servidor. Shoostr coincide cada oferta con los tipos de medios y comodines en `Accept`. La coincidencia más específica establece el valor de calidad (`q`) de la oferta. Su generador de código produce el cuerpo en el formato seleccionado.
+Pasa los valores `MediaType` que ofreces a `response.negotiate(...)` en el orden de preferencia del servidor. Shoostr compara cada oferta con los tipos de medio y los comodines de `Accept`. La coincidencia más específica determina el valor de calidad (`q`) de la oferta. Tu manejador genera el cuerpo en el formato seleccionado.
 
 | Solicitud | Resultado |
 | --------------------------------------- | -------------------------------------------------------------------- |
-| `Accept` permite una o más ofertas | Gana la oferta de mayor calidad. Las empates siguen el orden de preferencia del servidor. |
-| No hay encabezado `Accept` | Shoostr selecciona la primera oferta. |
+| `Accept` permite una o más ofertas | Gana la oferta con mayor calidad. Los empates siguen el orden de preferencia del servidor. |
+| No hay cabecera `Accept` | Shoostr selecciona la primera oferta. |
 | `Accept` está presente con un valor vacío | `406 Not Acceptable` |
 | `Accept` no permite ninguna de las ofertas | `406 Not Acceptable` |
-| `Accept` tiene una sintaxis malformada | `400 Bad Request` |
+| La sintaxis de `Accept` está mal formada | `400 Bad Request` |
 
-Shoostr añade `Accept` a `Vary` cuando es necesario para que los cachés puedan tener en cuenta las preferencias del cliente. Preserva las entradas existentes de `Vary`, incluidas en una respuesta `406`. Un encabezado `Accept` malformado produce `400` antes de que Shoostr añada `Accept` a `Vary`. Para las reglas subyacentes de HTTP, consulte [Accept](https://www.rfc-editor.org/rfc/rfc9110.html#section-12.5.1) y [Vary](https://www.rfc-editor.org/rfc/rfc9110.html#section-12.5.5).
+Shoostr añade `Accept` a `Vary` cuando es necesario para que las cachés puedan tener en cuenta las preferencias del cliente. Conserva las entradas existentes de `Vary`, también en una respuesta `406`. Una cabecera `Accept` mal formada produce `400` antes de que Shoostr añada `Accept` a `Vary`. Para las reglas HTTP subyacentes, consulta [Accept](https://www.rfc-editor.org/rfc/rfc9110.html#section-12.5.1) y [Vary](https://www.rfc-editor.org/rfc/rfc9110.html#section-12.5.5).
 
 ## Ejemplo
 
-El punto de conexión `/greeting` ofrece JSON primero, por lo que una solicitud sin `Accept` obtiene JSON. Ambos ramos codifican su cuerpo como UTF-8 y pasan los bytes y el tipo de medio seleccionado a `response.body(...)`. Para la conversión de objetos, utilice un [codificador JSON explícito](../codec/). Las [reglas de respuesta finita](../../responses/bodies/) se aplican a ambos formatos.
+El endpoint `/greeting` ofrece JSON en primer lugar, así que una solicitud sin `Accept` recibe JSON. Ambas ramas codifican el cuerpo en UTF-8 y pasan los bytes y el tipo de medio seleccionado a `response.body(...)`. Para convertir objetos, usa un [códec JSON explícito](../codec/). Las [reglas de las respuestas finitas](../../responses/bodies/) se aplican a ambos formatos.
 
 <Code code={application} lang="java" title="NegotiationExample.java" />
 
@@ -36,10 +36,10 @@ El punto de conexión `/greeting` ofrece JSON primero, por lo que una solicitud 
 
 `TestServer` inicia la aplicación desde `NegotiationExample.application()` en un puerto libre de la interfaz de bucle local y la detiene al cerrar el entorno de prueba.
 
-Las pruebas verifican los bytes exactos y el tipo de medio para la oferta predeterminada, preferencias ponderadas, comodines y empates. Verifican que una exclusión explícita tenga prioridad sobre un comodín. Las preferencias inaceptables o vacías producen `406`, mientras que la sintaxis malformada produce `400`. Las pruebas también verifican que `Vary` mantenga una entrada existente en caso de éxito y en `406`, y que un encabezado malformado falle antes de que la negociación añada `Accept`.
+Las pruebas comprueban los bytes exactos y el tipo de medio para la oferta predeterminada, las preferencias ponderadas, los comodines y los empates. Verifican que una exclusión explícita tiene prioridad sobre un comodín. Las preferencias inaceptables o vacías producen `406`, mientras que una sintaxis mal formada produce `400`. También comprueban que `Vary` conserva una entrada existente tanto en caso de éxito como con `406`, y que una cabecera mal formada falla antes de que la negociación añada `Accept`.
 
 <Code code={test} lang="java" title="NegotiationExampleTest.java" />
 
 ## Siguiente paso
 
-A continuación, [devolver Detalles de Problema](../../errors/problem-details/) para describir un fallo de API utilizando su tipo de medio estándar.
+A continuación, [devuelve Problem Details](../../errors/problem-details/) para describir un fallo de la API con su tipo de medio estándar.

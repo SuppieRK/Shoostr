@@ -15,48 +15,48 @@ import test from '../../../../../../examples/07-json/src/test/java/io/github/sup
 
 ## 说明
 
-自行引入序列化库。实现 `Codec.read(...)` 将字节转换为 Java 值，实现 `Codec.write(...)` 将值编码为 HTTP 正文、WebSocket 消息或 SSE 事件。您的应用程序选择数据格式和验证规则。本示例使用 JSON。
+序列化库由你自行选择。实现 `Codec.read(...)`，将字节转换为 Java 对象。实现 `Codec.write(...)`，将对象编码为 HTTP 消息体、WebSocket 消息或 SSE 事件。数据格式和验证规则由你的应用决定。本示例使用 JSON。
 
-调用 `app.codec(codec)` 并在返回的强类型视图上注册路由 `.routes(...)`。Java 为 HTTP 端点 lambda 和范围限定的 `exception(...)` lambda 推断出 `Request.Typed` 和 `Response.Typed`。相同的视图还提供强类型的 WebSocket 回调和 SSE 事件写入器。普通的 `app.routes(...)` 注册使用 `Request` 和 `Response`。
+调用 `app.codec(codec)`，然后在返回的类型化视图上使用 `.routes(...)` 注册路由。Java 会为 HTTP 端点的 lambda 和局部 `exception(...)` 的 lambda 推断出 `Request.Typed` 和 `Response.Typed`。同一视图还提供类型化的 WebSocket 回调和 SSE 事件写入器。普通的 `app.routes(...)` 注册使用 `Request` 和 `Response`。
 
-| 助手 | 编解码器操作 | 结果 |
+| 辅助方法 | 编解码器操作 | 结果 |
 |--------------------------------------|---------------------|------------------------------------------------------------------------------|
-| `request.body(Class<T>)` | `read(bytes, type)` | 将缓冲的请求体解码为请求的类。 |
-| `response.body(MediaType, Object)` | `write(value)` | 编码对象并使用显式的媒体元数据暂存其字节。 |
-| `response.body(String, Object)` | `write(value)` | 编码对象并使用字符串提供的媒体类型暂存其字节。 |
-| `socket.onObject(Class<T>, handler)` | `read(bytes, type)` | 解码完整的 [二进制 WebSocket 消息](../../websockets/objects/)。 |
-| `connection.sendObject(Object)` | `write(value)` | 编码并发送 [二进制 WebSocket 消息](../../websockets/objects/)。 |
-| `events.sendObject(Object)` | `write(value)` | 将 UTF-8 文本编码为 [SSE 事件数据](../../streaming/sse-objects/)。 |
+| `request.body(Class<T>)` | `read(bytes, type)` | 将缓冲的请求体解码为指定的类。 |
+| `response.body(MediaType, Object)` | `write(value)` | 编码对象并暂存其字节，媒体元数据由参数显式指定。 |
+| `response.body(String, Object)` | `write(value)` | 编码对象并暂存其字节，媒体类型以字符串形式提供。 |
+| `socket.onObject(Class<T>, handler)` | `read(bytes, type)` | 解码一条完整的[二进制 WebSocket 消息](../../websockets/objects/)。 |
+| `connection.sendObject(Object)` | `write(value)` | 编码并发送一条[二进制 WebSocket 消息](../../websockets/objects/)。 |
+| `events.sendObject(Object)` | `write(value)` | 编码为 UTF-8 文本，作为 [SSE 事件数据](../../streaming/sse-objects/)发送。 |
 
-`response.body(MediaType.APPLICATION_JSON, user)` 将响应媒体类型设置为 `application/json` 并调用编解码器编码 `user`。强类型处理器仍可使用 `text(...)` 和 `body(..., byte[])` 而无需调用编解码器。
+`response.body(MediaType.APPLICATION_JSON, user)` 将响应的媒体类型设置为 `application/json`，并调用编解码器来编码 `user`。类型化处理器仍可使用 `text(...)` 和 `body(..., byte[])`，这两个方法不会调用编解码器。
 
-读取助手接受 `Class<T>`，因此无法表达泛型类型如 `List<User>`。如果您的编解码器支持 `User[]`，您可以使用 `request.body(User[].class)` 读取 JSON 数组。
+读取辅助方法接受 `Class<T>`，因此无法表示 `List<User>` 这样的参数化类型。如果你的编解码器支持 `User[]`，可以使用 `request.body(User[].class)` 读取 JSON 数组。
 
-- 在注册之前配置编解码器，并确保其适用于并发 HTTP 处理器和 WebSocket 回调。任何编解码器的清理工作均由您的应用程序负责。
-- 每次读取的已类型化 HTTP 体都会再次解码字节数据。[缓冲请求体限制](../../bodies/buffered/) 仍然适用。
-- Shoostr 在编码后检查有限的 HTTP 响应字节限制。WebSocket 和 SSE 对象发送不受该限制约束。
-- 传输层缓冲无法限制编解码器内部的内存分配或执行时间。
+- 请在注册之前配置好编解码器，并确保并发的 HTTP 处理器和 WebSocket 回调可以安全地使用它。编解码器的清理由你的应用负责。
+- 每次以类型化方式读取 HTTP 请求体时，都会重新解码字节。[缓冲请求体的限制](../../bodies/buffered/)仍然适用。
+- Shoostr 在编码之后检查有限长度 HTTP 响应的字节上限。通过 WebSocket 和 SSE 发送的对象不受该上限约束。
+- 传输层的缓冲无法限制编解码器内部的内存分配和执行时间。
 
 ## 示例
 
-`POST /users` 返回验证后的用户 JSON 数据，状态码为 `201`。`/help` 使用普通文本输出。
+`POST /users` 以 JSON 形式返回验证后的用户，状态码为 `201`。`/help` 使用普通文本输出。
 
-该编解码器使用 Jackson 2 的 `jackson-databind`。它会调用 `readValue(...)` 读取请求的类，并调用 `writeValueAsBytes(...)` 写入传出对象。Jackson 将 `User` 记录映射为无注解形式，且该记录的构造函数需要一个非空名称。
+该编解码器使用 Jackson 2 的 `jackson-databind`，通过 `readValue(...)` 读取所请求的类，通过 `writeValueAsBytes(...)` 写出对象。Jackson 无需注解即可映射 `User` 记录类，该记录类的构造函数要求名称不能为空白。
 
-该编解码器将格式错误的 JSON 和无效输入报告为 `BadRequestException`。作用域异常处理器使用相同的编解码器将错误映射写入 JSON `400` 响应。使用 [异常渲染器](../../errors/exceptions/) 进行共享错误处理，或在客户端需要标准错误格式时返回 [问题详情](../../errors/problem-details/)。
+编解码器将格式错误的 JSON 和无效输入报告为 `BadRequestException`。局部异常处理器使用同一个编解码器，将错误 Map 写成 JSON 格式的 `400` 响应。如需共用错误处理逻辑，请使用[异常渲染器](../../errors/exceptions/)。如果客户端需要标准的错误格式，请返回 [Problem Details](../../errors/problem-details/)。
 
-处理器显式选择 JSON 输出。该示例接受有效的用户 JSON 数据，无论请求的 `Content-Type` 如何，并发送 JSON 数据，无论 `Accept` 如何。请自行设置输入媒体策略，并在响应需要匹配客户端偏好时使用 [内容协商](../negotiation/)。
+处理器显式选择 JSON 输出。无论请求的 `Content-Type` 是什么，本示例都接受有效的用户 JSON。无论 `Accept` 是什么，都发送 JSON。请自行制定输入媒体类型的策略。如果响应需要符合客户端的偏好，请使用[内容协商](../negotiation/)。
 
 <Code code={application} lang="java" title="JsonCodecExample.java" />
 
 ## 测试
 
-HTTP 测试通过 `JsonCodecExample.application()` 创建应用程序。`TestServer` 将其启动在可用的回环端口上，并在测试夹具关闭时将其关闭。
+HTTP 测试使用 `JsonCodecExample.application()` 创建应用。`TestServer` 在环回接口的可用端口上启动应用，并在自身关闭时停止应用。
 
-测试检查返回 JSON 中的 Unicode 和转义，针对格式错误或无效输入返回 JSON `400`，以及 `/help` 的纯文本响应。测试还会发送带有 `Content-Type: text/plain` 和 `Accept: application/xml` 的有效 JSON，并检查示例是否仍以 `201` 状态码返回 JSON。
+测试检查返回的 JSON 中的 Unicode 和转义、输入格式错误或无效时的 JSON `400` 响应，以及 `/help` 的纯文本响应。测试还会发送带有 `Content-Type: text/plain` 和 `Accept: application/xml` 的有效 JSON，并确认示例仍返回 JSON 和状态码 `201`。
 
 <Code code={test} lang="java" title="JsonCodecExampleTest.java" />
 
 ## 下一步
 
-接下来，[处理应用程序故障](../../errors/exceptions/) 以选择共享的错误响应策略。
+接下来，[处理应用中的故障](../../errors/exceptions/)，选择统一的错误响应策略。

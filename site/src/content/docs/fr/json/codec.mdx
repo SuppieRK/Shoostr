@@ -15,48 +15,48 @@ import test from '../../../../../../examples/07-json/src/test/java/io/github/sup
 
 ## Description
 
-Apportez votre propre bibliothèque de sérialisation. Implémentez `Codec.read(...)` pour transformer des octets en valeurs Java et `Codec.write(...)` pour encoder des valeurs destinées aux corps HTTP, aux messages WebSocket ou aux événements SSE. Votre application choisit le format de données et les règles de validation. Cet exemple utilise JSON.
+Utilisez la bibliothèque de sérialisation de votre choix. Implémentez `Codec.read(...)` pour convertir des octets en valeurs Java et `Codec.write(...)` pour encoder des valeurs destinées aux corps HTTP, aux messages WebSocket ou aux événements SSE. Votre application choisit le format de données et les règles de validation. Cet exemple utilise JSON.
 
-Appelle `app.codec(codec)` et enregistre les routes avec `.routes(...)` sur la vue typée retournée. Java déduit `Request.Typed` et `Response.Typed` pour les lambdas de points de terminaison HTTP et les lambdas `exception(...)` en portée. La même vue fournit des callbacks WebSocket typés et un écrivain d'événements SSE. Les enregistrements de routes ordinaires `app.routes(...)` utilisent `Request` et `Response`.
+Appelez `app.codec(codec)` et enregistrez les routes avec `.routes(...)` sur la vue typée renvoyée. Java déduit `Request.Typed` et `Response.Typed` pour les lambdas des points de terminaison HTTP et les lambdas `exception(...)` locales. La même vue fournit des fonctions de rappel WebSocket typées et un objet d’écriture d’événements SSE. Les enregistrements ordinaires avec `app.routes(...)` utilisent `Request` et `Response`.
 
-| Aide | Opération de codec | Résultat |
+| Méthode utilitaire | Opération du codec | Résultat |
 |--------------------------------------|---------------------|------------------------------------------------------------------------------|
-| `request.body(Class<T>)` | `read(bytes, type)` | Décodifie le corps de la requête tamponné vers la classe demandée. |
-| `response.body(MediaType, Object)` | `write(value)` | Encode un objet et met en mémoire tampon ses octets avec des métadonnées de média explicites. |
-| `response.body(String, Object)` | `write(value)` | Encode un objet et met en mémoire tampon ses octets avec un type de média fourni sous forme de chaîne. |
-| `socket.onObject(Class<T>, handler)` | `read(bytes, type)` | Décodifie un [message WebSocket binaire complet](../../websockets/objects/). |
+| `request.body(Class<T>)` | `read(bytes, type)` | Décode le corps de requête mis en mémoire tampon vers la classe demandée. |
+| `response.body(MediaType, Object)` | `write(value)` | Encode un objet et prépare ses octets avec des métadonnées de média explicites. |
+| `response.body(String, Object)` | `write(value)` | Encode un objet et prépare ses octets avec un type de média fourni sous forme de chaîne. |
+| `socket.onObject(Class<T>, handler)` | `read(bytes, type)` | Décode un [message WebSocket binaire](../../websockets/objects/) complet. |
 | `connection.sendObject(Object)` | `write(value)` | Encode et envoie un [message WebSocket binaire](../../websockets/objects/). |
-| `events.sendObject(Object)` | `write(value)` | Encode du texte UTF-8 en tant que [données d'événement SSE](../../streaming/sse-objects/). |
+| `events.sendObject(Object)` | `write(value)` | Encode du texte UTF-8 comme [données d’un événement SSE](../../streaming/sse-objects/). |
 
 `response.body(MediaType.APPLICATION_JSON, user)` définit le type de média de la réponse sur `application/json` et appelle le codec pour encoder `user`. Les gestionnaires typés peuvent toujours utiliser `text(...)` et `body(..., byte[])` sans appeler le codec.
 
-L'assistant de lecture prend un `Class<T>`, il ne peut donc pas exprimer un type paramétré tel que `List<User>`. Si votre codec prend en charge `User[]`, vous pouvez lire un tableau JSON avec `request.body(User[].class)`.
+La méthode de lecture prend un `Class<T>`. Elle ne peut donc pas exprimer un type paramétré tel que `List<User>`. Si votre codec prend en charge `User[]`, vous pouvez lire un tableau JSON avec `request.body(User[].class)`.
 
-- Configurez le codec avant l'enregistrement et assurez-vous qu'il soit sécurisé pour les gestionnaires HTTP et les callbacks WebSocket concurrents. Votre application est responsable du nettoyage de tout codec.
-- Chaque lecture de corps HTTP typée décode les octets à nouveau. Les [limites du corps de la demande tamponné](../../bodies/buffered/) s'appliquent toujours.
-- Shoostr vérifie la limite finie des octets de réponse HTTP après l'encodage. Les envois d'objets WebSocket et SSE sont en dehors de cette limite.
-- Le tamponnement du transport ne peut pas limiter les allocations ou le temps d'exécution à l'intérieur du codec.
+- Configurez le codec avant l’enregistrement et veillez à ce que les gestionnaires HTTP et les fonctions de rappel WebSocket puissent l’utiliser simultanément sans risque. Votre application est responsable de la libération éventuelle des ressources du codec.
+- Chaque lecture typée d’un corps HTTP décode à nouveau les octets. Les [limites du corps de requête en mémoire tampon](../../bodies/buffered/) continuent de s’appliquer.
+- Shoostr vérifie la limite en octets des réponses HTTP finies après l’encodage. Les objets envoyés par WebSocket et SSE ne sont pas soumis à cette limite.
+- La mise en mémoire tampon du transport ne peut limiter ni les allocations ni le temps d’exécution à l’intérieur du codec.
 
 ## Exemple
 
-`POST /users` retourne l'utilisateur validé au format JSON avec le statut `201`. `/help` utilise une sortie de texte ordinaire.
+`POST /users` renvoie l’utilisateur validé au format JSON avec le code `201`. `/help` utilise une sortie texte ordinaire.
 
-Le codec utilise `jackson-databind` de Jackson 2. Il appelle `readValue(...)` pour la classe demandée et `writeValueAsBytes(...)` pour l'objet sortant. Jackson mappe l'enregistrement `User` sans annotations, et le constructeur de l'enregistrement nécessite un nom non vide.
+Le codec utilise `jackson-databind` de Jackson 2. Il appelle `readValue(...)` pour la classe demandée et `writeValueAsBytes(...)` pour l’objet à envoyer. Jackson gère le record `User` sans annotations et le constructeur du record exige un nom non vide.
 
-Le codec signale le JSON malformé et les entrées invalides via une `BadRequestException`. Le gestionnaire d'exceptions étendu utilise le même codec pour écrire une carte d'erreur en tant que réponse JSON `400`. Utilisez des [rendus d'exceptions](../../errors/exceptions/) pour une gestion d'erreur partagée ou retournez des [Problem Details](../../errors/problem-details/) lorsque les clients ont besoin d'un format d'erreur standard.
+Le codec signale le JSON mal formé et les entrées non valides par une exception `BadRequestException`. Le gestionnaire d’exceptions local utilise le même codec pour écrire une map d’erreur dans une réponse JSON `400`. Utilisez des [fonctions de rendu d’exceptions](../../errors/exceptions/) pour partager la gestion des erreurs, ou renvoyez des [Problem Details](../../errors/problem-details/) lorsque les clients ont besoin d’un format d’erreur standard.
 
-Le gestionnaire sélectionne explicitement la sortie JSON. L'exemple accepte le JSON utilisateur valide indépendamment du `Content-Type` de la demande et envoie du JSON indépendamment de `Accept`. Définissez votre propre politique de média d'entrée et utilisez la [négociation de contenu](../negotiation/) lorsqu'une réponse doit correspondre aux préférences du client.
+Le gestionnaire choisit explicitement une sortie JSON. L’exemple accepte tout JSON d’utilisateur valide, quel que soit le `Content-Type` de la requête, et envoie du JSON quel que soit `Accept`. Définissez votre propre politique pour les types de média en entrée et utilisez la [négociation de contenu](../negotiation/) lorsqu’une réponse doit correspondre aux préférences du client.
 
 <Code code={application} lang="java" title="JsonCodecExample.java" />
 
 ## Test
 
-Les tests HTTP créent l'application avec `JsonCodecExample.application()`. `TestServer` la démarre sur un port de boucle locale disponible et l'arrête lorsque le fixture se ferme.
+Les tests HTTP créent l’application avec `JsonCodecExample.application()`. `TestServer` la démarre sur un port disponible de l’interface de bouclage et l’arrête à la fermeture de l’environnement de test.
 
-Les tests vérifient l'Unicode et l'échappement dans le JSON retourné, un JSON `400` pour une entrée malformée ou invalide, et la réponse en texte brut de `/help`. Ils envoient également un JSON valide avec `Content-Type: text/plain` et `Accept: application/xml` et vérifient que l'exemple retourne toujours un JSON avec le statut `201`.
+Les tests vérifient l’Unicode et l’échappement dans le JSON renvoyé, une réponse JSON `400` pour les entrées mal formées ou non valides, et la réponse en texte brut de `/help`. Ils envoient aussi du JSON valide avec `Content-Type: text/plain` et `Accept: application/xml`, et vérifient que l’exemple renvoie toujours du JSON avec le code `201`.
 
 <Code code={test} lang="java" title="JsonCodecExampleTest.java" />
 
 ## Étape suivante
 
-Ensuite, [gérer les échecs d'application](../../errors/exceptions/) pour choisir une politique d'erreur partagée.
+Ensuite, [traitez les échecs de l’application](../../errors/exceptions/) pour choisir une politique commune de réponse aux erreurs.

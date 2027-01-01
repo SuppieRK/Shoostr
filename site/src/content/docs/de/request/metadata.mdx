@@ -18,14 +18,14 @@ Der Handler liest die Metadaten der Anfrage. Wähle je nach Fragestellung die pa
 
 | Frage | Zugriffsmethoden | Rückgabewert |
 | --- | --- | --- |
-| Welche Methode und welche HTTP-Version sind eingetroffen? | `method()`, `protocol()` | Werte wie `GET` und `HTTP/1.1`. |
+| Mit welcher Methode und HTTP-Version kam die Anfrage an? | `method()`, `protocol()` | Werte wie `GET` und `HTTP/1.1`. |
 | Welche Route passt zur Anfrage? | `routePattern()` | Die registrierte Routenvorlage mit unveränderten Platzhaltern. |
-| Welchen Pfad hat der Router verwendet? | `path()` | Der kanonische Routing-Pfad von Jetty. Seine Schreibweise kann sich vom codierten URL-Pfad unterscheiden. |
+| Welchen Pfad hat der Router verwendet? | `path()` | Der kanonische Routing-Pfad von Jetty. Seine Schreibweise kann vom kodierten URL-Pfad abweichen. |
 | Welche URL stellt die Transportschicht bereit? | `url()`, `fullUrl()`, `queryString()` | `url()` lässt Abfrage und Fragment weg. `fullUrl()` behält die unverarbeitete Abfrage bei. `queryString()` liefert nur die unverarbeitete Abfrage ohne `?`. |
-| Welches logische Ziel benennt die Anforderung? | `scheme()`, `authority()`, `serverName()`, `serverPort()` | Das URI-Schema, die normalisierte Authority sowie der logische Host und Port, gegebenenfalls mit Standard- oder Ersatzwerten der Transportschicht. |
+| Welches logische Ziel nennt die Anfrage? | `scheme()`, `authority()`, `serverName()`, `serverPort()` | Das URI-Schema, die normalisierte Authority sowie der logische Host und Port, gegebenenfalls mit Standard- oder Ersatzwerten der Transportschicht. |
 | Was meldet die direkte Verbindung? | `localAddress()`, `remoteAddress()`, `isSecure()` | Die Socket-Adressen beider Seiten und die Angabe, ob die direkte Verbindung TLS verwendet. |
-| Welche ist die effektive Client-Adresse? | `clientAddress()` | Die effektive IP-Socket-Adresse, sofern verfügbar. |
-| Hat Shoostr vertrauenswürdige Weiterleitung angewendet? | `effectiveUrl()`, `isForwarded()` | Die effektive vollständige URL und ob Shoostr vertrauenswürdige Weiterleitungsmetadaten angewendet hat. |
+| Wie lautet die effektive Clientadresse? | `clientAddress()` | Die effektive IP-Socket-Adresse, sofern verfügbar. |
+| Hat Shoostr vertrauenswürdige Weiterleitungsdaten übernommen? | `effectiveUrl()`, `isForwarded()` | Die vollständige effektive URL und die Angabe, ob Shoostr vertrauenswürdige Weiterleitungsmetadaten übernommen hat. |
 | Welche Identität hat die Anwendung zugewiesen? | `principal()` | Der von der Authentifizierungslogik der Anwendung zugewiesene Principal, sofern vorhanden. |
 
 Für `/inspect/caf%C3%A9` liefert `routePattern()` den Wert `/inspect/{name}`, `path()` den Wert `/inspect/café` und `pathParam("name")` den Wert `café`. Die URL-Zugriffsmethoden behalten die kodierte Schreibweise des Pfads bei.
@@ -46,9 +46,9 @@ Prüfe die Zugangsdaten und weise der Anfrage über die [Authentifizierung](../.
 
 ## Test
 
-Die HTTP-Tests erstellen die App mit `MetadataExample.application()`. `TestServer` startet sie auf einem freien Loopback-Port und beendet sie beim Schließen der Testumgebung.
+Die HTTP-Tests erstellen die Anwendung mit `MetadataExample.application()`. `TestServer` startet sie auf einem freien Loopback-Port und beendet sie beim Schließen der Testumgebung.
 
-Ein Raw-Socket-Test sendet ein absolutes Request-Target, das mit `http://docs.example:8443` beginnt. Shoostr meldet `docs.example:8443` als Autorität. Die lokalen und remote Adressen beschreiben weiterhin die Socket-Verbindung und `isSecure()` gibt `false` zurück. Ein zweiter Raw-Socket-Test benennt eine `https`-URL über dieselbe Art von Verbindung und erhält `421`.
+Ein Test sendet direkt über einen Socket ein absolutes Anfrageziel, das mit `http://docs.example:8443` beginnt. Shoostr meldet `docs.example:8443` als Authority. Die lokale und die entfernte Adresse beschreiben weiterhin die Socket-Verbindung und `isSecure()` liefert `false`. Ein zweiter Socket-Test gibt über eine gleichartige Verbindung eine `https`-URL an und erhält `421`.
 
 Ein weiterer Test sendet `Forwarded`, `X-Forwarded-For`, `X-Forwarded-Proto` und `X-User`. Effektive URL und Clientadresse entsprechen weiterhin der direkten Anfrage. Der Endpunkt meldet einen anonymen Aufrufer. Die übrigen Tests vergleichen die ursprüngliche URL mit dekodierten Pfadwerten, prüfen das Fehlen einer nicht übermittelten Abfrage und lesen eine fehlerhafte Abfrage als Rohtext. Vor der Prüfung des Protokollnamens wählt der URL-Test ausdrücklich HTTP/1.1 aus.
 

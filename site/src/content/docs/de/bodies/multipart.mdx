@@ -22,13 +22,13 @@ Erstelle und konfiguriere ein `MultipartOptions`-Objekt und übergib es an `Opti
 
 | Gewünschter Wert | Methode |
 | --- | --- |
-| Den ersten Textwert unter einem Namen | `formParam(name)` |
-| Den ersten Upload unter einem Namen | `file(name)` |
-| Jeden Upload unter einem Namen, in Ankunftsreihenfolge | `files(name)` |
-| Alle Uploads, gruppiert nach Namen | `files()` |
-| Den ersten Header-Wert eines Datei-Teils | `upload.header(name)` |
-| Wiederholte Werte für einen Datei-Teil-Header, in Ankunftsreihenfolge | `upload.headers(name)` |
-| Alle Header, die für einen Datei-Teil gespeichert sind | `upload.headerMap()` |
+| Erster Textwert unter einem Namen | `formParam(name)` |
+| Erster Upload unter einem Namen | `file(name)` |
+| Alle Uploads unter einem Namen in Ankunftsreihenfolge | `files(name)` |
+| Alle Uploads, nach Namen gruppiert | `files()` |
+| Erster Wert eines Headers in einem Dateiteil | `upload.header(name)` |
+| Mehrfache Werte eines Headers in einem Dateiteil in Ankunftsreihenfolge | `upload.headers(name)` |
+| Alle gespeicherten Header eines Dateiteils | `upload.headerMap()` |
 
 Lies mit `upload.header("Content-Type")` den vom Client angegebenen Typ des Dateiteils einschließlich aller Parameter aus. Fehlt der Header, ist das Ergebnis leer. `request.header("Content-Type")` liefert den Multipart-Typ und die Trennzeichenfolge für die gesamte Anfrage. Vertraue der Typangabe des Clients nicht. Prüfe den tatsächlichen Typ anhand der Dateibytes.
 
@@ -48,18 +48,18 @@ Ein Upload und seine Eingabestreams sind nur während der Ausführung des Handle
 
 ## Beispiel
 
-Der Endpunkt liest einen Titel und fasst die Uploads im Feld `document` einschließlich ihrer exakten Bytes in Hexadezimalschreibweise zusammen. Die Grenze pro Teil beschränkt jeden binären Lesevorgang. Mit [gestreamter Eingabe](../streaming-input/) kannst du den unverarbeiteten Anfragebody ohne Pufferung prüfen.
+Der Endpunkt liest einen Titel und fasst die Uploads im Feld `document` einschließlich ihrer exakten Bytes in Hexadezimalschreibweise zusammen. Die Grenze pro Teil beschränkt jeden binären Lesevorgang. Mit [gestreamter Eingabe](../streaming-input/) kannst du die Prüfsumme des unverarbeiteten Anfragebodys ohne Pufferung berechnen.
 
 Behandle übermittelte Dateinamen als Metadaten. Wähle den Speicherpfad im Anwendungscode.
 
-Das Beispiel legt die folgenden Parsing-Grenzen fest.
+Das Beispiel legt beim Einlesen die folgenden Grenzen fest.
 
 | Grenze | Wert |
 | --- | --- |
-| Gesamter Multipart-Body | 8.192 Bytes |
-| Jeder Datei- oder Textteil | 1.024 Bytes |
+| Gesamter Multipart-Body | 8.192 Byte |
+| Jeder Datei- oder Textteil | 1.024 Byte |
 | Anzahl der Teile | 8 |
-| Header pro Teil | 1.024 Bytes |
+| Header pro Teil | 1.024 Byte |
 
 Die Gesamtgrenze umfasst auch die Multipart-Trennzeichen und Header. Die Zahl der Teile wird mit `maxParts` begrenzt. Für Abfragen und URL-kodierte Formulare gilt `maxParameters`. Die Gesamtgrenze für Multipart ist unabhängig von `maxRequestBytes`.
 
@@ -71,9 +71,9 @@ Die Anwendung erstellt das temporäre Verzeichnis vor dem Start. Dateiteile übe
 
 Die HTTP-Tests erstellen die Anwendung mit `MultipartExample.application(directory)`. `TestServer` startet sie auf einem freien Loopback-Port und beendet sie beim Schließen der Testumgebung.
 
-Die Tests senden echte multipart-Bodies mit Textfeldern, wiederholten Dateien, binären Inhalten und einem leeren Dateinamen. Sie testen alle vier Parsing-Grenzen, prüfen `400` für fehlerhafte Teil-Metadaten und `415` für nicht unterstützte Textfeld-Darstellungen und verifizieren, dass das Multipart-Parsing gepufferte und gestreamte Lesevorgänge blockiert.
+Die Tests senden echte Multipart-Bodys mit Textfeldern, mehreren Dateien unter demselben Namen, Binärdaten und einem leeren Dateinamen. Sie prüfen alle vier Grenzen beim Einlesen, `400` bei fehlerhaften Metadaten eines Teils und `415` bei einer nicht unterstützten Darstellung eines Textfelds. Außerdem stellen sie sicher, dass nach dem Einlesen von Multipart-Daten weder gepufferte noch gestreamte Lesevorgänge möglich sind.
 
-Der Test zur Auslagerung zählt die temporären Dateien im Handler. Bei 128 Byte entsteht keine temporäre Datei, bei 129 Byte genau eine. Mit der zusätzlichen Testbibliothek Awaitility wartet der Test darauf, dass die temporären Dateien nach der Antwort verschwinden. Ein weiterer Test prüft, ob der Konstruktor einen Dateipfad oder `null` als Speicherverzeichnis ablehnt.
+Der Test zur Auslagerung zählt die temporären Dateien im Handler. Bei 128 Byte entsteht keine temporäre Datei, bei 129 Byte genau eine. Mit der zusätzlichen Testbibliothek Awaitility wartet der Test darauf, dass die temporären Dateien nach der Antwort verschwinden. Ein weiterer Test prüft, dass sich die Anwendung mit einem Dateipfad oder `null` als Speicherverzeichnis nicht erstellen lässt.
 
 <Code code={test} lang="java" title="MultipartExampleTest.java" />
 

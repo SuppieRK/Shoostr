@@ -19,14 +19,14 @@ Stelle Swagger UI lokal bereit, damit Leser dein OpenAPI-Dokument im Browser erk
 - `io.github.suppierk:shoostr-pac4j` stellt den pac4j-Adapter für die Routenauthentifizierung bereit.
 - `org.pac4j:pac4j-http` stellt den `DirectBasicAuthClient` bereit, der in diesem Beispiel für die Basic-Authentifizierung verwendet wird.
 
-Siehe [Maven- und Gradle-Installation](../../start/libraries/) für veröffentlichte Shoostr-Koordinaten.
+Die veröffentlichten Koordinaten von Shoostr findest du unter [Installation mit Maven und Gradle](../../start/libraries/).
 :::
 
 Erstelle eine `OpenApi`-Instanz und wähle sie mit `withExtension(docs)` für die zu beschreibenden Operationen aus. Die erste Auswahl richtet die Dokumenterstellung ein. Erstelle mit `docs.uiHandler("/docs/", "/openapi.json")` den UI-Handler und füge die folgenden GET-Routen hinzu.
 
 1. Stelle `docs.handler()` unter `/openapi.json` bereit.
 2. Stelle den UI-Handler unter `/docs/` mit abschließendem Schrägstrich bereit.
-3. Verwende den UI-Handler für die Auffangroute `/docs/{*asset}`.
+3. Verwende denselben UI-Handler für die Auffangroute der Ressourcen `/docs/{*asset}`.
 
 Der UI-Handler stellt vier Ressourcen bereit. Neben der HTML-Seite unter `/docs/` sind das `swagger-ui.css`, `swagger-ui-bundle.js` und `swagger-initializer.js`. Andere Ressourcenpfade liefern `404`. Shoostr liefert das Stylesheet und das JavaScript lokal aus und deaktiviert die externe Prüfung der Spezifikation.
 
@@ -36,7 +36,7 @@ Die festen Zugangsdaten dienen lokalen Tests. Verwende im Betrieb eine echte Pr�
 
 ## Beispiel
 
-`GET /me` verfügt über eine eigene Routen-Authentifizierung. Die OpenAPI-Sicherheitsdeklarierung teilt der UI mit, welche Anmeldedaten die Operation erwartet.
+`GET /me` hat eine eigene Routenauthentifizierung. Die Sicherheitsdeklaration in OpenAPI teilt der Oberfläche mit, welche Anmeldedaten die Operation erwartet.
 
 - Gib die API-Zugangsdaten ausdrücklich über **Authorize** ein. Nach dem Neuladen der Seite musst du sie erneut eingeben.
 - Bei gleichem Ursprung kann die Anfrage nach der Spezifikation die Anmeldung für die Dokumentation nutzen. Bei API-Aufrufen werden weder Browser-Cookies noch zwischengespeicherte HTTP-Zugangsdaten mitgesendet.
@@ -50,7 +50,7 @@ Verwende feste Pfade desselben Ursprungs für die Oberfläche und die Spezifikat
 
 Die Tests starten `OpenApiUiExample.application()` mit `TestServer` auf einem freien Loopback-Port. Die Testumgebung übernimmt das Herunterfahren. Die Tests prüfen die Basic-Authentifizierungsaufforderung für die Seite, jede Ressource und die Spezifikation sowie gültige und ungültige Zugangsdaten für `/me`. Sie rufen die lokalen Ressourcen ab, erwarten `404` für eine unbekannte Ressource und prüfen die Initialisierung und die erzeugte Sicherheitsdeklaration.
 
-Das JavaScript-Bundle überschreitet das Standardlimit für endliche Antworten in `Options`. Der Test greift darauf erfolgreich zu, da der UI-Handler das Asset streamt. Diese Prüfungen umfassen HTTP-Antworten und Initialisierungseinstellungen. Die Ausführung von Swagger UI im Browser liegt außerhalb ihres Geltungsbereichs.
+Das JavaScript-Bundle überschreitet die Standardgrenze für endliche Antworten in `Options`. Der Test ruft es mit den Standardeinstellungen erfolgreich ab, weil der UI-Handler die Ressource streamt. Diese Tests prüfen HTTP-Antworten und die Einstellungen der Initialisierung. Die Ausführung von Swagger UI im Browser gehört nicht dazu.
 
 <Code code={test} lang="java" title="OpenApiUiExampleTest.java" />
 

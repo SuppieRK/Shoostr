@@ -30,12 +30,12 @@ Pasa un indicador dinámico a `application(...)`. La ruta `/preview/latest` solo
 
 Las pruebas HTTP crean la aplicación con `ConditionalRoutesExample.application(...)`. `TestServer` la inicia en un puerto libre de la interfaz de bucle local y la detiene al cerrar el entorno de prueba.
 
-La prueba de la bandera en vivo obtiene `404`, `200` y `404` de la misma aplicación en ejecución mientras alterna la bandera entre activada y desactivada. Con la bandera activada, la ruta aún requiere `preview=true`. La prueba de captura total verifica que `/preview/latest` devuelva `404` mientras que `/preview/other` sigue alcanzando el respaldo. `PUT /preview/latest` obtiene `405` con `GET` y `POST` en `Allow` incluso cuando las rutas condicionales no están disponibles. Una prueba separada verifica que la fábrica de ejemplo rechace una bandera nula.
+La prueba del indicador dinámico lo activa y lo desactiva sin reiniciar la aplicación y obtiene sucesivamente `404`, `200` y `404`. Aunque el indicador esté activado, la ruta sigue exigiendo `preview=true`. La prueba del comodín final comprueba que `/preview/latest` devuelve `404` mientras que `/preview/other` sigue llegando a la ruta alternativa. `PUT /preview/latest` recibe `405` con `GET` y `POST` en `Allow` incluso cuando las rutas condicionales no están disponibles. Otra prueba comprueba que el método de fábrica del ejemplo rechaza un indicador nulo.
 
-La prueba del orden de evaluación envía `preview=%FF`. Con la bandera desactivada, la solicitud recibe `404` antes de que la condición interna lea el parámetro de consulta. Con la bandera activada, la condición interna intenta decodificar el valor y produce `400`.
+La prueba del orden de evaluación envía `preview=%FF`. Con el indicador desactivado, la solicitud recibe `404` antes de que la condición interna lea la consulta. Con el indicador activado, la condición interna intenta decodificar el valor y provoca una respuesta `400`.
 
 <Code code={test} lang="java" title="ConditionalRoutesExampleTest.java" />
 
 ## Siguiente paso
 
-En seguida, [ejecutar ganchos del ciclo de vida de la solicitud y observar la finalización](../../lifecycle/hooks/) para ver qué puede acceder cada gancho.
+A continuación, [ejecuta hooks del ciclo de vida de la solicitud y detecta su fin](../../lifecycle/hooks/) para ver a qué puede acceder cada hook.

@@ -33,9 +33,9 @@ Der Konfigurations-Callback der SSE-Route erhält ein `Lifecycle`-Objekt, über 
 
 Siehe [Hooks für den Lebenszyklus einer Anfrage](../hooks/).
 
-Die Anwendung entscheidet, welche Routen den Bulkhead teilen und wie ihre Produzenten stoppen.
+Die Anwendung entscheidet, welche Routen sich das Bulkhead teilen und wie ihre Producer enden.
 
-- Der Producer läuft im Thread des Handlers. Sorge dafür, dass er bei einem Abbruch zurückkehren oder auf Unterbrechungen reagieren kann.
+- Der Producer läuft im Thread des Handlers. Sorge dafür, dass er beim Herunterfahren zurückkehren oder auf eine Unterbrechung reagieren kann.
 - Nach einem Verbindungsabbruch des Clients bleibt die Freigabe belegt, bis sowohl der Handler als auch die Übertragung beendet sind.
 - Dieses Bulkhead gilt für `/events` in dieser Anwendungsinstanz. Lege die Zulassungsregeln für native MCP-Callbacks separat fest.
 

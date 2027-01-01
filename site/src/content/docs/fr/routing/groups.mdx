@@ -15,19 +15,19 @@ import test from '../../../../../../examples/03-routing/src/test/java/io/github/
 
 ## Description
 
-Groupez les points de terminaison connexes sous un préfixe commun et configurez-les une seule fois. Les routes enfants héritent de la configuration du groupe.
+Regroupez les points de terminaison apparentés sous un préfixe commun et configurez-les une seule fois. Les routes enfants héritent de la configuration du groupe.
 
-Utilisez `path(...)` pour créer un groupe. Son callback d'enregistrement reçoit une valeur `Routes` pour ce groupe. Passez la même méthode d'enregistrement à plusieurs groupes pour réutiliser les définitions de points de terminaison. Chaque préfixe est relatif à son parent, même s'il commence par `/`. Un groupe avec le préfixe `/v1` à l'intérieur de `/api` enregistre les routes sous `/api/v1`.
+Utilisez `path(...)` pour créer un groupe. Sa fonction de rappel d’enregistrement reçoit un objet `Routes` propre à ce groupe. Passez la même méthode d’enregistrement à plusieurs groupes pour réutiliser les définitions de points de terminaison. Chaque préfixe est relatif à celui du groupe parent, même s’il commence par `/`. Un groupe avec le préfixe `/v1` dans `/api` enregistre ses routes sous `/api/v1`.
 
-Utilisez un préfixe vide pour partager la configuration sans ajouter un segment de chemin. Pour enregistrer un point de terminaison au préfixe du groupe, utilisez `get(handler)`. Utilisez `get("/", handler)` pour le point de terminaison séparé avec une barre oblique finale.
+Utilisez un préfixe vide pour partager la configuration sans ajouter de segment de chemin. Pour enregistrer un point de terminaison au préfixe même du groupe, utilisez `get(handler)`. Utilisez `get("/", handler)` pour enregistrer le point de terminaison distinct avec barre oblique finale.
 
 La fonction de configuration reçoit un objet `Lifecycle`. Appelez sa méthode `beforeRouteHandler(...)` pour ajouter un hook de requête dont héritent les routes enfants. Le hook s’exécute après la sélection de la route et l’éventuelle authentification, avant le gestionnaire du point de terminaison. Vous pouvez aussi [enregistrer une fonction de rendu des exceptions](../../errors/exceptions/) pour le groupe.
 
 ## Exemple
 
-L'exemple utilise `notes(...)` pour enregistrer les mêmes points de terminaison sous `/api/v1/notes` et `/api/v2/notes`. Les deux groupes héritent du hook qui définit `X-API`. Le groupe `/api/v2/notes` ajoute un hook qui définit `X-Version`. Le groupe sans chemin définit `X-Group` sur `/status`. La route `/public` appartient au périmètre racine. La route compte imbriquée lit `accountId` de son chemin parent et `id` de son propre chemin.
+L’exemple utilise `notes(...)` pour enregistrer les mêmes points de terminaison sous `/api/v1/notes` et `/api/v2/notes`. Les deux groupes héritent du hook qui définit `X-API`. Le groupe `/api/v2/notes` ajoute un hook qui définit `X-Version`. Le groupe sans préfixe définit `X-Group` pour `/status`. La route `/public` appartient au niveau racine. La route de compte imbriquée lit `accountId` dans le chemin parent et `id` dans son propre chemin.
 
-Shoostr exécute le callback de configuration de chaque groupe avant son callback d'enregistrement. Les deux s'exécutent lors de l'initialisation, avant le démarrage de l'application. Les hooks qu'ils enregistrent s'exécutent lors du traitement des requêtes.
+Pour chaque groupe, Shoostr exécute la fonction de rappel de configuration avant celle d’enregistrement. Toutes deux s’exécutent pendant la configuration, avant le démarrage de l’application. Les hooks qu’elles enregistrent s’exécutent pendant le traitement des requêtes.
 
 <Code code={application} lang="java" title="RouteGroupsExample.java" />
 
@@ -39,9 +39,9 @@ Les différents niveaux de routage partagent l’état d’enregistrement géré
 
 ## Test
 
-Les tests HTTP créent l’application avec `RouteGroupsExample.application()`. L’utilitaire `TestServer` la démarre sur un port libre de l’interface de bouclage et l’arrête à sa fermeture.
+Les tests HTTP créent l’application avec `RouteGroupsExample.application()`. `TestServer` la démarre sur un port disponible de l’interface de bouclage et l’arrête à la fermeture de l’environnement de test.
 
-Les tests envoient des requêtes aux deux versions de `/notes` et vérifient que `/api/v1/notes/` atteint un gestionnaire séparé. Ils vérifient que les en-têtes de groupe restent dans leurs portées et que la route de compte lit les deux captures. Des requêtes telles que `/v1/notes` retournent `404`, confirmant que Shoostr résout `/v1` par rapport à `/api`.
+Les tests envoient des requêtes aux deux versions de `/notes` et vérifient que `/api/v1/notes/` atteint un gestionnaire distinct. Ils vérifient aussi que les en-têtes de chaque groupe restent limités à ce groupe et que la route de compte lit les deux paramètres de chemin. Les requêtes telles que `/v1/notes` renvoient `404`, ce qui confirme que Shoostr résout `/v1` par rapport à `/api`.
 
 <Code code={test} lang="java" title="RouteGroupsExampleTest.java" />
 

@@ -12,42 +12,42 @@ import test from '../../../../../../examples/09-resources/src/test/java/io/githu
 
 ## Description
 
-Laisser les clients réutiliser un fichier qu'ils possèdent déjà ou reprendre un téléchargement interrompu. Servir le fichier sélectionné par l'application via `response.file(...)`. Shoostr fournit des validateurs de fichiers, évalue les en-têtes conditionnels et peut servir un à un les octets d'une plage. Le client gère ses copies stockées.
+Permettez aux clients de réutiliser un fichier qu’ils possèdent déjà ou de reprendre un téléchargement interrompu. Servez le fichier choisi par l’application avec `response.file(...)`. Shoostr fournit les validateurs du fichier, évalue les en-têtes conditionnels et peut servir une seule plage d’octets à la fois. Le client gère ses propres copies.
 
-Pour l'endpoint `GET` ci-dessous, Shoostr vérifie les préconditions avant de considérer une plage. Une precondition échouée empêche une réponse partielle. `If-Match` a la priorité sur `If-Unmodified-Since`, et `If-None-Match` a la priorité sur `If-Modified-Since`.
+Pour le point de terminaison `GET` ci-dessous, Shoostr vérifie les préconditions avant d’examiner une plage. Une précondition non satisfaite empêche toute réponse partielle. `If-Match` est prioritaire sur `If-Unmodified-Since`, et `If-None-Match` sur `If-Modified-Since`.
 
 | Condition de la requête | Réponse |
 |--------------------------------------------------------------------|---------------------------------------------------|
-| `If-None-Match` correspondant, ou une date inchangée éligible | `304` sans corps ni `Content-Type` |
-| Une precondition `If-Match` ou `If-Unmodified-Since` éligible échoue | `412` sans corps |
-| Une plage d'octets satisfaisable | `206` avec `Content-Range` et les octets sélectionnés |
-| Une plage valide mais insatisfaisable | `416` avec `Content-Range: bytes */length` |
-| Plages non prises en charge, multiples ou malformées | La représentation complète `200` |
+| `If-None-Match` correspond, ou une date applicable indique l’absence de modification | `304` sans corps ni `Content-Type` |
+| Une précondition applicable `If-Match` ou `If-Unmodified-Since` n’est pas satisfaite | `412` sans corps |
+| Une seule plage d’octets satisfaisable | `206` avec `Content-Range` et les octets sélectionnés |
+| Une plage valide mais non satisfaisable | `416` avec `Content-Range: bytes */length` |
+| Plages non prises en charge, multiples ou mal formées | La représentation complète avec `200` |
 
-Shoostr considère `Range` uniquement pour les requêtes `GET` dont la réponse aurait autrement le statut `200`.
+Shoostr ne tient compte de `Range` que pour les requêtes `GET` dont la réponse aurait sinon le code `200`.
 
-Une [ETag fort](https://www.rfc-editor.org/rfc/rfc9110.html#section-8.8.1) identifie une révision exacte et doit changer à chaque fois que les octets du fichier changent. Lorsqu'une requête inclut `If-Range`, Shoostr honore la plage uniquement si l'en-tête correspond à la strong ETag actuelle du fichier. Une balise faible, une balise non correspondante ou une date dans `If-Range` entraîne la fourniture du fichier complet.
+Un [ETag fort](https://www.rfc-editor.org/rfc/rfc9110.html#section-8.8.1) identifie une révision exacte et doit changer dès que les octets du fichier changent. Lorsqu’une requête contient `If-Range`, Shoostr n’applique la plage que si l’en-tête correspond à l’ETag fort actuel du fichier. Une étiquette faible, une étiquette différente ou une date dans `If-Range` entraîne l’envoi du fichier complet.
 
-Gardez le fichier sélectionné disponible et stable jusqu'à la fin du transfert. Voir [téléchargements de fichiers](../downloads/).
+Gardez le fichier sélectionné disponible et inchangé jusqu’à la fin du transfert. Consultez les [téléchargements de fichiers](../downloads/).
 
 ## Exemple
 
-L'exemple sert une révision de fichier fixe. Il définit l'ETag fort `"revision-1"` avant de sélectionner le fichier afin qu'un client puisse envoyer cet étiquette dans `If-Range`.
+L’exemple sert une révision fixe du fichier. Il définit l’ETag fort `"revision-1"` avant de sélectionner le fichier afin qu’un client puisse envoyer cette étiquette dans `If-Range`.
 
-Utillisez cette littérale uniquement pour la révision fixe dans cet exemple. Pour un fichier changeant, fournissez une étiquette forte liée à la révision ou laissez Shoostr générer les validateurs.
+N’utilisez cette valeur littérale que pour la révision fixe de cet exemple. Pour un fichier qui change, fournissez une étiquette forte liée à la révision ou laissez Shoostr générer les validateurs.
 
-Les réponses de fichiers et les [montages statiques](../static/) gèrent tous les deux les requêtes conditionnelles. Vérifiez l'autorisation avant de sélectionner un fichier privé, y compris pour les requêtes conditionnelles et de plage.
+Les réponses de fichiers et les [montages statiques](../static/) gèrent tous deux les requêtes conditionnelles. Vérifiez l’autorisation avant de sélectionner un fichier privé, y compris pour les requêtes conditionnelles et les requêtes de plage.
 
 <Code code={application} lang="java" title="FileCachingExample.java" />
 
 ## Test
 
-`TestServer` démarre l'application depuis `FileCachingExample.application(file)` sur un port de boucle disponible et l'arrête lorsque le fixture se ferme.
+`TestServer` démarre l’application créée par `FileCachingExample.application(file)` sur un port disponible de l’interface de bouclage et l’arrête à la fermeture de l’environnement de test.
 
-Les tests utilisent un fichier de dix octets pour vérifier les octets exacts retournés pour une plage sélectionnée ou une réponse complète. Ils vérifient que les conditions ETag prennent la priorité sur les conditions de date et qu'une précondition échouée retourne `412` avant la sélection de plage.
+Les tests utilisent un fichier de dix octets pour vérifier les octets exacts renvoyés pour une plage sélectionnée ou une réponse complète. Ils vérifient que les conditions ETag sont prioritaires sur les conditions de date et qu’une précondition non satisfaite renvoie `412` avant la sélection de la plage.
 
 <Code code={test} lang="java" title="FileCachingExampleTest.java" />
 
 ## Étape suivante
 
-Ensuite, [servez des ressources statiques](../static/) pour monter un répertoire ou une collection de ressources de classpath.
+Ensuite, [servez des ressources statiques](../static/) pour monter un répertoire ou un ensemble de ressources du classpath.

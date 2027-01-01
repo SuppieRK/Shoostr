@@ -25,7 +25,7 @@ Der Konfigurations-Callback erhält ein `Lifecycle`-Objekt. Rufe darauf `beforeR
 
 ## Beispiel
 
-Das Beispiel verwendet `notes(...)` zum Registrieren derselben Endpoints unter `/api/v1/notes` und `/api/v2/notes`. Beide Gruppen erben den Hook, der `X-API` setzt. Die Gruppe `/api/v2/notes` fügt einen Hook hinzu, der `X-Version` setzt. Die pfadlose Gruppe setzt `X-Group` auf `/status`. Die `/public`-Route gehört zum Root-Bereich. Die verschachtelte Account-Route liest `accountId` aus ihrem Elternpfad und `id` aus ihrem eigenen Pfad.
+Das Beispiel registriert mit `notes(...)` dieselben Endpunkte unter `/api/v1/notes` und `/api/v2/notes`. Beide Gruppen erben den Hook, der `X-API` setzt. Die Gruppe `/api/v2/notes` fügt einen Hook hinzu, der `X-Version` setzt. Die Gruppe ohne Präfix setzt `X-Group` für `/status`. Die Route `/public` gehört zum obersten Bereich. Die verschachtelte Kontoroute liest `accountId` aus dem übergeordneten Pfad und `id` aus ihrem eigenen Pfad.
 
 Shoostr führt bei jeder Gruppe den Konfigurations-Callback vor dem Registrierungs-Callback aus. Beide laufen vor dem Anwendungsstart. Die darin registrierten Hooks laufen während der Anfrageverarbeitung.
 
@@ -33,9 +33,9 @@ Shoostr führt bei jeder Gruppe den Konfigurations-Callback vor dem Registrierun
 
 Registrierungs- und Konfigurations-Callbacks laufen synchron im aufrufenden Thread und halten dabei die gemeinsame Registrierungssperre der Anwendung. Andere Threads müssen mit Registrierungen warten, bis der gesamte Callback einschließlich aller verschachtelten Gruppen abgeschlossen ist. Schließe die Registrierung auf diesem Thread ab. Ein Callback darf nicht darauf warten, dass ein anderer Thread Routen registriert oder dieselbe Anwendung schließt.
 
-Das Starten der Anwendung aus einem Registrierungs-Callback wird abgelehnt. Schließen aus einem anderen Thread wartet, bis der Callback abgeschlossen ist, bevor die Registrierung beendet und die Aufräumarbeiten gestartet werden.
+Shoostr lässt nicht zu, dass ein Registrierungs-Callback die Anwendung startet. Wenn ein anderer Thread die Anwendung schließt, wartet er auf das Ende des Callbacks, bevor er die Registrierung beendet und mit dem Aufräumen beginnt.
 
-Registrierungen im Routenbereich nutzen den gemeinsamen Registrierungszustand der Anwendung. Für sie gibt es keine separate Bereinigung.
+Die Routenbereiche teilen sich den Registrierungszustand, den die Anwendung verwaltet. Eine separate Bereinigung gibt es für sie nicht.
 
 ## Test
 

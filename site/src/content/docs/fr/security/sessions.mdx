@@ -22,8 +22,8 @@ Cet exemple enregistre le thème choisi dans une session Jetty. Il crée une ses
 | Méthode | Résultat |
 | --- | --- |
 | `getSession()` | Lit la session existante sans en créer de nouvelle. Renvoie un `Optional` vide en l’absence de session ou si les sessions sont désactivées. |
-| `getOrCreateSession()` | Renvoie la `Session` native en cours, même après validation de la réponse. Pour créer une session manquante, il faut que la réponse soit encore modifiable et que la gestion des sessions soit disponible. Sinon, la tentative de création lève une `IllegalStateException`. |
-| `renewSessionId()` | Modifie l’identifiant d’une session existante, conserve ses attributs et met à jour le cookie avant la validation de la réponse. |
+| `getOrCreateSession()` | Renvoie la `Session` native en cours, même après l’engagement de la réponse. Pour créer une session manquante, il faut que la réponse soit encore modifiable et que la gestion des sessions soit disponible. Sinon, la tentative de création lève une `IllegalStateException`. |
+| `renewSessionId()` | Modifie l’identifiant d’une session existante, conserve ses attributs et met à jour le cookie avant l’engagement de la réponse. |
 | `session.invalidate()` | Invalide la session et efface son état enregistré. |
 
 La fonction de configuration reçoit le `SessionHandler` natif après l’exécution des fonctions de rappel `modifyServer(...)` et avant le démarrage. Configurez-y les attributs du cookie, le délai d’inactivité, le cache et le stockage des données. Shoostr gère ces composants. Conservez donc les liens du gestionnaire avec le serveur et ses composants enfants. Consultez la [documentation de Jetty sur les sessions](https://jetty.org/docs/jetty/12.1/programming-guide/server/session.html).
@@ -43,7 +43,7 @@ L’exemple émet un cookie `PREFERENCES` réservé à l’hôte courant avec le
 | `POST /preferences/renew` | Modifie l’identifiant et conserve les attributs. En l’absence de session, une `NotFoundException` produit une réponse `404`. |
 | `POST /preferences/reset` | Invalide la session si elle existe et renvoie `cleared`. |
 
-Après l’invalidation, vous pouvez appeler `getOrCreateSession()` dans la même requête avant la validation de la réponse. La nouvelle session possède un nouvel identifiant et aucun attribut enregistré. Accédez à l’état de la session pendant le traitement de la requête. Veillez à ce que les mises à jour d’attributs en plusieurs étapes restent sûres en cas de requêtes simultanées.
+Après l’invalidation, vous pouvez appeler `getOrCreateSession()` dans la même requête avant l’engagement de la réponse. La nouvelle session possède un nouvel identifiant et aucun attribut enregistré. Accédez à l’état de la session pendant le traitement de la requête. Veillez à ce que les mises à jour d’attributs en plusieurs étapes restent sûres en cas de requêtes simultanées.
 
 Même avec `SameSite`, protégez les écritures authentifiées par cookie au moyen de [contrôles CSRF](../csrf/). Pour vérifier les identifiants, renouveler la session, fournir un nouveau jeton CSRF et gérer la déconnexion, consultez [Gérer la connexion et la déconnexion avec des cookies de session](../login-logout/). Hébergez sur des hôtes distincts les applications web qui ne se font pas mutuellement confiance et limitez leurs cookies à leur hôte respectif. Consultez les [recommandations sur les limites de confiance du navigateur](../csrf/#description).
 

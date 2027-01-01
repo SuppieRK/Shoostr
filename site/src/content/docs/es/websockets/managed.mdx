@@ -12,55 +12,55 @@ import test from '../../../../../../examples/11-websockets/src/test/java/io/gith
 
 ## Descripción
 
-Un WebSocket comienza con un negociación inicial HTTP y luego transporta mensajes en ambas direcciones a través de una sola conexión. Shoostr gestiona la demanda nativa de marcos y entrega mensajes completos a tus callbacks. Usa `WebSocketConnection` para enviar mensajes o cerrar una conexión aceptada. Este ejemplo responde a mensajes de texto y binarios y mantiene un contador separado para cada conexión.
+Un WebSocket comienza con una negociación inicial HTTP y luego transporta mensajes en ambas direcciones por una sola conexión. Shoostr gestiona la demanda de tramas nativas y entrega mensajes completos a tus callbacks. Usa `WebSocketConnection` para enviar mensajes o cerrar una conexión aceptada. Este ejemplo responde a mensajes de texto y binarios y mantiene un contador independiente para cada conexión.
 
-- Registra `routes.websocket(...)`. Los callbacks de texto reciben valores `String`, y los callbacks binarios reciben valores `byte[]` propiedad.
-- El callback de configuración se ejecuta una vez en el momento del registro, antes del inicio. Haz que el estado compartido sea seguro para el acceso concurrente.
-- Los callbacks para una conexión se ejecutan secuencialmente en el modo de ejecución configurado de la aplicación. Diferentes conexiones pueden ejecutarse de forma concurrente. Consulta [modo de ejecución de la aplicación](../../lifecycle/executors/).
-- Las conexiones inactivas liberan hilos para otras tareas, y los callbacks posteriores pueden usar un hilo diferente. Mantén el estado del mensaje con la conexión.
+- Registra la ruta con `routes.websocket(...)`. Los callbacks de texto reciben valores `String` y los callbacks binarios reciben valores `byte[]` propios.
+- La función de configuración se ejecuta una sola vez al registrar la ruta, antes del arranque. Haz que el estado compartido admita acceso concurrente de forma segura.
+- Los callbacks de una conexión se ejecutan de forma secuencial en el modo de ejecución configurado en la aplicación. Las distintas conexiones pueden ejecutarse de forma concurrente. Consulta [el modo de ejecución de la aplicación](../../lifecycle/executors/).
+- Las conexiones inactivas dejan hilos libres para otras tareas, y los callbacks posteriores pueden usar un hilo distinto. Guarda el estado de los mensajes junto con la conexión.
 
-Para convertir mensajes a través de un codificador, usa [mensajes de objeto](../objects/).
+Para convertir mensajes mediante un códec, usa [mensajes de objetos](../objects/).
 
-Usa `beforeUpgrade(...)` para rechazar un negociación inicial a través del manejo de excepciones HTTP ordinario. Este ejemplo acepta exactamente un valor `Origin` que coincida con `https://app.example`. Para cualquier otro resultado, lanza `ForbiddenException` y Shoostr envía `403` antes de que se abra la conexión.
+Usa `beforeUpgrade(...)` para rechazar una negociación inicial mediante la gestión normal de excepciones HTTP. Este ejemplo acepta exactamente un valor `Origin` que coincida con `https://app.example`. En cualquier otro caso, lanza `ForbiddenException` y Shoostr envía `403` antes de que se abra la conexión.
 
 :::note[Las comprobaciones de Origin no son CORS]
-- CORS gobierna qué respuestas HTTP de origen cruzado pueden leer los scripts del navegador. Las solicitudes previas y los encabezados `Access-Control-Allow-*` pertenecen a ese flujo. Para un negociación inicial WebSocket, valide `Origin` en el servidor. Consulte [CORS](../../security/cors/) y el [negociación inicial WebSocket](https://websockets.spec.whatwg.org/#opening-handshake).
-- Shoostr omite CORS HTTP y CSRF HTTP para los apretones de manos WebSocket reconocidos, incluyendo la conexión extendida HTTP/2. Verifique `Origin` explícitamente en `beforeUpgrade(...)`. La autenticación configurada y el manejo nativo de sesiones siguen aplicándose antes de que se abra la conexión.
-- Las comprobaciones de origen ayudan a bloquear conexiones desde páginas del navegador no confiables. Un cliente fuera del navegador puede proporcionar su propio valor de encabezado, por lo que requiera una identidad verificada para datos privados. Consulte [autenticación](../../security/authentication/) y el [modelo de seguridad de origen WebSocket](https://www.rfc-editor.org/rfc/rfc6455.html#section-10.2).
+- CORS determina qué respuestas HTTP de origen cruzado pueden leer los scripts del navegador. Las solicitudes preliminares y las cabeceras `Access-Control-Allow-*` pertenecen a ese mecanismo. En una negociación inicial de WebSocket, valida `Origin` en el servidor. Consulta [CORS](../../security/cors/) y la [negociación inicial de WebSocket](https://websockets.spec.whatwg.org/#opening-handshake).
+- Shoostr omite las comprobaciones HTTP de CORS y CSRF en las negociaciones iniciales de WebSocket reconocidas, incluido el CONNECT extendido de HTTP/2. Comprueba `Origin` de forma explícita en `beforeUpgrade(...)`. La autenticación configurada y la gestión nativa de sesiones se siguen aplicando antes de abrir la conexión.
+- Comprobar el origen ayuda a bloquear conexiones desde páginas del navegador que no son de confianza. Un cliente que no sea un navegador puede indicar su propio valor de cabecera, así que exige una identidad verificada para los datos privados. Consulta [autenticación](../../security/authentication/) y el [modelo de seguridad de origen de WebSocket](https://www.rfc-editor.org/rfc/rfc6455.html#section-10.2).
 :::
 
 ## Ejemplo
 
 `/rooms/{room}` almacena un contador de mensajes de texto por conexión en un mapa concurrente.
 
-- El texto no vacío incrementa el contador. La respuesta incluye la sala, el nuevo conteo y el mensaje.
-- Los mensajes binarios se devuelven. El contador permanece igual.
-- El texto vacío recibe `error: message required`. La conexión permanece abierta y el contador permanece igual.
+- El texto que no está en blanco incrementa el contador. La respuesta incluye la sala, el nuevo valor del contador y el mensaje.
+- Los mensajes binarios se devuelven tal cual. El contador no cambia.
+- El texto en blanco recibe `error: message required`. La conexión sigue abierta y el contador no cambia.
 
-Mantenga la solicitud HTTP y la respuesta dentro de la vida útil del negociación inicial. `WebSocketConnection` puede vivir más tiempo que el negociación inicial. Mantiene la ruta, los parámetros de ruta y la referencia inicial `Principal`.
+Usa la solicitud y la respuesta HTTP solo mientras dure la negociación inicial. `WebSocketConnection` puede seguir existiendo después. Conserva la ruta, los parámetros de ruta y la referencia inicial a `Principal`.
 
-`send(...)` copia los arrays binarios salientes y espera a que el transporte termine la escritura. El par puede recibir el mensaje más tarde. Una conexión puede cerrarse entre una comprobación `isOpen()` y un envío.
+`send(...)` copia los arrays binarios salientes y espera a que el transporte termine la escritura. La otra parte puede recibir el mensaje más tarde. Una conexión puede cerrarse entre una comprobación con `isOpen()` y un envío.
 
-- Atrape errores de mensaje recuperables dentro del callback para que la conexión pueda continuar.
-- Una excepción inesperada en un callback de apertura o de mensaje cierra la conexión con `1011` y una razón genérica. Un `InterruptedException` utiliza `1001`. Utilice `onError(...)` para observar fallos terminales.
-- Observadores de cierre y errores eliminan contadores durante la operación normal. `afterClose(...)` limpia las entradas restantes si el apagado impide que esos observadores se ejecuten.
+- Captura dentro del callback los errores de mensaje recuperables para que la conexión pueda continuar.
+- Una excepción inesperada en un callback de apertura o de mensaje cierra la conexión con `1011` y un motivo genérico. Para `InterruptedException` se usa `1001`. Usa `onError(...)` para observar los fallos que terminan la conexión.
+- Los observadores de cierre y de error eliminan los contadores durante el funcionamiento normal. `afterClose(...)` borra las entradas restantes si el cierre de la aplicación impide que se ejecuten esos observadores.
 
-El apagado de la aplicación cancela el trabajo gestionado en cola e interrumpe los callbacks activos. Un ejecutor nativo prestado mantiene su propietario original. Los callbacks que ignoran la interrupción pueden sobrevivir al cierre de la aplicación, por lo que debe señalizar el trabajo de espera antes de disponer de sus recursos. Consulte [apagado de la aplicación](../../lifecycle/shutdown/).
+El cierre de la aplicación cancela el trabajo gestionado en cola e interrumpe los callbacks activos. Un ejecutor nativo prestado sigue perteneciendo a su propietario original. Los callbacks que ignoran la interrupción pueden sobrevivir al cierre de la aplicación, así que avisa a las tareas en espera antes de liberar sus recursos. Consulta [el cierre de la aplicación](../../lifecycle/shutdown/).
 
-Shoostr envía cada callback de mensaje gestionado al ejecutor de la aplicación. Utilice callbacks gestionados cuando su manejador pueda bloquearse o necesite esperar a que termine una escritura. Para respuestas cortas y no bloqueantes, un [escuchador nativo WebSocket](../native/) puede enviar de forma asíncrona y evitar esa entrega adicional.
+Shoostr envía cada callback de mensaje gestionado al ejecutor de la aplicación. Usa callbacks gestionados cuando tu manejador pueda bloquearse o tenga que esperar a que termine una escritura. Para respuestas cortas que no bloquean, un [listener nativo de WebSocket](../native/) puede enviar de forma asíncrona y evitar ese paso adicional.
 
 <Code code={application} lang="java" title="ManagedWebSocketExample.java" />
 
 ## Prueba
 
-`TestServer` inicia la aplicación en un puerto libre de la interfaz de bucle local. Con `shoostr-test` puede utilizar `openWebSocket(...)` para conectarse a través del cliente del fixture. La prueba rellena el segmento `room` en el callback de ruta y establece `Origin` en el callback de negociación inicial. Los recibos temporizados leen mensajes completos en orden, y el fixture cierra cualquier socket de prueba pendiente.
+`TestServer` inicia la aplicación en un puerto libre de la interfaz de bucle local. Con `shoostr-test` puedes usar `openWebSocket(...)` para conectarte mediante el cliente del entorno de prueba. La prueba rellena el segmento `room` en el callback de la ruta y establece `Origin` en el callback de la negociación inicial. Las recepciones con límite de tiempo leen mensajes completos en orden, y el entorno de prueba cierra los sockets de prueba que queden abiertos.
 
-Las pruebas envían mensajes de texto y binarios fragmentados, verifican contadores independientes y la recuperación tras texto en blanco, y comprueban la denegación de negociación inicial `403` y el cierre normal `1000`. Una ruta adicional lanza una excepción durante el manejo de mensajes. El siguiente evento debe ser un cierre `1011` con la razón genérica `Processing failed`.
+Las pruebas envían mensajes de texto y binarios fragmentados, comprueban que los contadores son independientes y que la conexión se recupera tras un texto en blanco, y verifican el rechazo `403` de la negociación inicial y el cierre normal `1000`. Una ruta adicional lanza una excepción al procesar un mensaje. El siguiente evento debe ser un cierre `1011` con el motivo genérico `Processing failed`.
 
-El fixture utiliza el cliente de JDK para probar los controles de negociación inicial del servidor. La entrega de cookies del navegador y el manejo del encabezado `Origin` por parte del navegador requieren pruebas de navegador.
+El entorno de prueba usa el cliente del JDK para comprobar las verificaciones de la negociación inicial en el servidor. El envío de cookies y el tratamiento de `Origin` por parte del navegador requieren pruebas en un navegador.
 
 <Code code={test} lang="java" title="ManagedWebSocketExampleTest.java" />
 
 ## Siguiente paso
 
-A continuación, [maneja objetos WebSocket tipados](../objects/) para decodificar las cargas de mensajes a través de un codificador.
+A continuación, [procesa objetos WebSocket tipados](../objects/) para decodificar el contenido de los mensajes mediante un códec.

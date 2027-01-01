@@ -12,60 +12,60 @@ import test from '../../../../../../examples/16-openapi/src/test/java/io/github/
 
 ## 说明
 
-发布 OpenAPI 文档，以便读者和工具能够查看 API 的操作、参数和表示形式。应用程序仍然实现这些操作、验证输入、选择编解码器并执行访问规则。每个文档描述选择其提供者的路由。分别为操作和每个文档 URL 配置访问权限。参见 [OpenAPI 3.1.1 规范](https://spec.openapis.org/oas/v3.1.1.html)。
+发布 OpenAPI 文档，让读者和工具能够查看 API 的操作、参数和表示形式。这些操作的实现、输入验证、编解码器的选择和访问规则的执行仍由应用负责。每个文档描述选用其提供者的路由。请分别为各项操作和每个文档的 URL 配置访问权限。参见 [OpenAPI 3.1.1 规范](https://spec.openapis.org/oas/v3.1.1.html)。
 
 :::note[所需的库]
 - `io.github.suppierk:shoostr-openapi` 提供 `OpenApi` 并引入 Swagger 模型类。
-- `tools.jackson.core:jackson-databind` 是示例使用的 Jackson 3 库，用于读取和写入 JSON。该提供者已将其包含为依赖项。
+- `tools.jackson.core:jackson-databind` 是本示例用来读写 JSON 的 Jackson 3 库。提供者已将其作为依赖项引入。
 
-查看 [Maven 和 Gradle 安装](../../start/libraries/) 以获取发布的 Shoostr 坐标。
+已发布的 Shoostr 构件坐标，请参阅 [Maven 和 Gradle 安装说明](../../start/libraries/)。
 :::
 
-Shoostr 的 `OpenApi` 提供者从已注册的路由收集显式操作描述。本示例描述了一个物品 API，并与其单独的操作文档一起提供其文档。
+Shoostr 的 `OpenApi` 提供者从已注册的路由中收集显式的操作描述。本示例描述一个条目 API，除该 API 的文档外，还提供一份独立的运维文档。
 
-1. 创建 `OpenApi` 实例并将可重用的模式注册为显式 Swagger `Schema` 模型。
-2. 在路由或组的 `Lifecycle` 回调中使用 `lifecycle.withExtension(docs)` 选择它。在返回的 `OpenApiOperation` 上设置操作元数据。第一次选择会自动安装该提供者。
-3. 在其自身的 GET 路由上注册 `docs.handler()` 以提供 JSON 文档。
+1. 创建 `OpenApi` 实例，并将可复用的模式注册为显式的 Swagger `Schema` 模型。
+2. 在路由或路由组的 `Lifecycle` 配置函数中，使用 `lifecycle.withExtension(docs)` 选用它。在返回的 `OpenApiOperation` 上设置操作元数据。首次选用时会自动安装该提供者。
+3. 在单独的 GET 路由上注册 `docs.handler()`，以提供 JSON 文档。
 
-提供者从已注册的路由元数据和您的显式模型构建文档。即使处理器使用编解码器，也请提供模式和媒体类型。
+提供者根据已注册路由的元数据和你的显式模型构建文档。即使处理器使用编解码器，也请提供模式和媒体类型。
 
-Shoostr 在启动期间检查已发布操作。
+Shoostr 在启动期间检查已发布的操作。
 
-- 必须通过其精确的模板名称声明每个路径参数，并标记为必需。
-- 对于受限参数，需提供内联模式，其类型仅为 `string`。Shoostr 拒绝为此类参数使用引用或基于内容的声明。发布的模式需要同时包含路由约束和模式中已有的任何模式。
-- 发布的通配符路由、不支持的 HTTP 方法、缺失的路径参数声明、重复的操作标识符或模糊的操作路径会导致启动失败。
-- Shoostr 会检查已知的本地组件引用与文档的匹配情况。它会保留外部引用和其他 JSON Schema 引用，保持其原始供给形式。请使用单独的验证器进行完整的 JSON Schema 验证或引用解析。
+- 使用模板中的准确名称声明每个路径参数，并将其标记为必需。
+- 对于带约束的参数，请提供类型仅为 `string` 的内联模式。对于这类参数，Shoostr 会拒绝引用和基于内容的声明。发布的模式要求同时满足路由约束和模式中已有的任何正则模式。
+- 以下任一情况都会阻止启动：发布了兜底路由、HTTP 方法不受支持、缺少路径参数声明、操作标识符重复，或者操作路径存在歧义。
+- Shoostr 会对照文档检查已知的本地组件引用，并原样保留外部引用和其他 JSON Schema 引用。如需完整的 JSON Schema 验证或引用解析，请使用单独的验证器。
 
-端点以其自身副本的任意组默认值开始。对该副本的修改遵循以下规则。
+每个端点都从路由组默认值的独立副本开始。对该副本的更改遵循以下规则。
 
 | 字段 | 在子作用域中设置该字段的效果 |
 | --- | --- |
-| 摘要、描述、操作标识符 | 替换该字段的继承值。 |
-| 标签 | 添加标签，且每个名称仅保留一次。 |
-| 参数 | 替换具有相同名称和位置的参数。其他参数仍然可用。 |
-| 响应 | 替换具有相同状态的响应。其他状态仍然可用。 |
-| 请求体、安全 | 替换该字段的整个继承声明。 |
+| 摘要、描述、操作标识符 | 替换该字段继承的值。 |
+| 标签 | 添加标签，每个名称只保留一次。 |
+| 参数 | 替换名称和位置均相同的参数。其他参数保持不变。 |
+| 响应 | 替换状态码相同的响应。其他状态码的响应保持不变。 |
+| 请求体、安全性 | 替换该字段继承的全部声明。 |
 
-对于配置方法，请参阅 [OpenApiOperation](https://github.com/SuppieRK/Shoostr/blob/main/openapi/src/main/java/io/github/suppierk/shoostr/openapi/OpenApiOperation.java)。生成的 JSON 必须符合应用程序的有限响应字节限制。可选的 UI 使用有界流式传输发送其资源。
+有关配置方法，请参阅 [OpenApiOperation](https://github.com/SuppieRK/Shoostr/blob/main/openapi/src/main/java/io/github/suppierk/shoostr/openapi/OpenApiOperation.java)。生成的 JSON 必须符合应用对有限长度响应的字节限制。可选的 UI 以有界流式传输方式发送其资源。
 
 ## 示例
 
-项 API 复用 `Item` 模式用于 JSON 请求和响应。GET 路由声明其数值 `id` 参数，而 `POST /api/items` 则检查输入本身。对于格式错误的 JSON、缺失/非字符串或空白的名称，或尾随 JSON 值，它返回 `400`。`GET /operations/status` 选择第二个 `OpenApi` 实例，并仅在 `/internal-openapi.json` 文档中出现。项操作出现在 `/openapi.json` 中。
+条目 API 的 JSON 请求和响应共用 `Item` 模式。GET 路由声明其数值型 `id` 参数，`POST /api/items` 则自行检查输入。如果 JSON 格式错误，名称缺失、不是字符串或为空白，或者后面跟有多余的 JSON 值，则返回 `400`。`GET /operations/status` 选用另一个 `OpenApi` 实例，仅出现在 `/internal-openapi.json` 的文档中。条目操作出现在 `/openapi.json` 中。
 
-生成使用路由元数据在监听器启动之前进行。文档处理器随后提供相同的 JSON 字节。文档生成将处理器执行和可用性检查留给真实请求。条件路由即使不可用也会保留在文档中。使用 `hidden()` 来省略选定的路由或组。
+文档在监听器启动之前根据路由元数据生成。此后，文档处理器始终提供相同的 JSON 字节。处理器的执行和可用性检查只在实际请求时进行，不在生成文档时进行。条件路由即使当前不可用，也会保留在文档中。使用 `hidden()` 可以省略选定的路由或路由组。
 
-当文档 URL 描述私有操作时，请显式保护该文档 URL。[OpenAPI UI 指南](../ui/) 涵盖了如何一起保护页面、资源和文档。
+如果文档描述的是私有操作，请显式保护该文档的 URL。[OpenAPI UI 指南](../ui/)介绍如何同时保护页面、资源和文档。
 
 <Code code={application} lang="java" title="OpenApiDocumentExample.java" />
 
 ## 测试
 
-测试使用 `TestServer` 在可用的回环端口上启动 `OpenApiDocumentExample.application()`。该夹具拥有应用程序关闭权。测试检查生成的操作和模式，调用 GET 和 POST 处理器，检查无效输入返回的 `400` 响应，并验证每个文档中出现哪些操作。
+测试通过 `TestServer` 在环回接口的可用端口上启动 `OpenApiDocumentExample.application()`。应用的关闭由测试服务器负责。测试检查生成的操作和模式，调用 GET 和 POST 处理器，检查无效输入是否返回 `400` 响应，并验证各操作出现在哪个文档中。
 
-一个单独的夹具在注册后更改模式，并检查文档是否保留已注册的副本。它还检查启动会冻结配置，重复请求返回相同的文档字节，并且 `/preview` 在任何可用性检查或处理器调用之前就被记录。对 `/preview` 的真实请求返回 `404`。
+另一项测试在注册之后更改模式，并检查文档是否保留注册时的副本。它还检查启动后配置被冻结，重复请求返回完全相同的文档字节，并且 `/preview` 在任何可用性检查或处理器调用发生之前就已写入文档。对 `/preview` 的实际请求返回 `404`。
 
 <Code code={test} lang="java" title="OpenApiDocumentExampleTest.java" />
 
 ## 下一步
 
-接下来，[提供 OpenAPI UI](../ui/) 让读者在浏览器中探索生成的文档。
+接下来，[提供 OpenAPI UI](../ui/)，让读者在浏览器中浏览生成的文档。

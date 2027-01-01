@@ -17,9 +17,9 @@ import test from '../../../../../../examples/03-routing/src/test/java/io/github/
 
 Ein Pfad kann mehrere HTTP-Methoden unterstützen. Registriere für jede Methode einen Handler. Dieser Java-Callback bereitet die Antwort vor. Im Beispiel gibt `GET /notes` Text zurück und `POST /notes` liefert den Status `201`.
 
-Eine von Shoostr nicht erkannte Methode, wie `FOO` oder kleingeschriebenes `get`, gibt auf jedem Pfad `501` zurück. Für erkannte Methoden gibt Shoostr `404` zurück, wenn keine Route dem Pfad entspricht. Wenn der Pfad übereinstimmt, aber keine seiner Routen die angeforderte Methode verarbeitet, gibt Shoostr `405` mit einem `Allow`-Header zurück.
+Erkennt Shoostr eine Methode nicht, zum Beispiel `FOO` oder ein kleingeschriebenes `get`, antwortet es auf jedem Pfad mit `501`. Bei bekannten Methoden liefert Shoostr `404`, wenn keine Route zum Pfad passt. Passt der Pfad, aber keine der zugehörigen Routen unterstützt die angeforderte Methode, antwortet Shoostr mit `405` und einem `Allow`-Header.
 
-Bei gewöhnlichen Routen listet `Allow` die registrierten Methoden von jedem vollständigen [Pfadabgleich](../patterns/) auf, einschließlich weniger spezifischer Übereinstimmungen.
+Bei gewöhnlichen Routen führt `Allow` die Methoden aller Routen auf, die [mit dem vollständigen Pfad übereinstimmen](../patterns/), auch die der weniger spezifischen.
 
 Passe die automatisch erzeugte Antwort mit einem [Status-Renderer](../../errors/statuses/) an.
 
@@ -31,7 +31,7 @@ Registriere WebSocket-Handshakes über die [WebSocket-APIs](../../websockets/man
 
 ## Beispiel
 
-Das Beispiel registriert sieben Methoden bei `/notes` vor dem Start. Der `HEAD`-Handler setzt `X-Notes-Mode` und gibt eine leere Antwort zurück. Der `OPTIONS`-Handler gibt `204` zurück und setzt `Allow` auf die bei `/notes` registrierten Methoden.
+Das Beispiel registriert vor dem Start sieben Methoden für `/notes`. Der `HEAD`-Handler setzt `X-Notes-Mode` und gibt einen leeren Body zurück. Der `OPTIONS`-Handler gibt `204` zurück und führt in `Allow` die für `/notes` registrierten Methoden auf.
 
 Verwende `route(...)` für Methoden ohne eigene Hilfsmethode. Das Beispiel übergibt zur Registrierung von `/properties` die Konstante `HttpMethods.PROPFIND`. Die String-Überladung akzeptiert bekannte Methodennamen in exakter Groß- und Kleinschreibung. Sie akzeptiert `"PROPFIND"` und lehnt `"get"` und `"FETCH"` bei der Registrierung mit einer `IllegalArgumentException` ab.
 

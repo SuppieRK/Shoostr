@@ -18,7 +18,7 @@ Dekodiere vollständige binäre WebSocket-Nachrichten als Java-Werte und kodiere
 2. Registriere `routes.websocket(...)` über diese Ansicht. Mit `onObject(Class<T>, handler)` in der Konfiguration von `WebSocket.Typed` empfängst du dekodierte Werte.
 3. Rufe zum Antworten `sendObject(value)` am Objekt vom Typ `WebSocketConnection.Typed` auf, das der Callback erhält.
 
-Beide Richtungen verwenden denselben Codec. Normale Sendevorgänge für Text und Byte-Arrays umgehen ihn.
+Beide Richtungen verwenden denselben Codec. Gewöhnliche Sendevorgänge für Text und Byte-Arrays umgehen ihn.
 
 :::note[Objektnachrichten sind binär]
 - Objektoperationen verwenden vollständige binäre Nachrichten, auch wenn der Codec JSON erzeugt.
@@ -26,10 +26,10 @@ Beide Richtungen verwenden denselben Codec. Normale Sendevorgänge für Text und
 - `onObject(...)` und `onBinary(...)` teilen sich denselben Platz für den Callback. Die spätere Registrierung ersetzt die frühere. `onText(...)` hat einen eigenen Callback für normale Textnachrichten.
 :::
 
-- Typisierte Callbacks folgen den Regeln für verwaltete Zulassung, Lebenszyklus und sequenzielle Lieferung.
-- Der Sendeaufruf wartet, bis die Transportschicht den Schreibvorgang abgeschlossen hat. Die Gegenstelle kann die Nachricht erst später erhalten.
+- Für typisierte Callbacks gelten die Regeln verwalteter WebSockets für Zulassung, Lebenszyklus und sequenzielle Zustellung.
+- Der Sendeaufruf wartet, bis die Transportschicht den Schreibvorgang abgeschlossen hat. Die Gegenseite kann die Nachricht auch erst später erhalten.
 - Shoostr dekodiert die Nachricht vor dem Aufruf des Objekt-Handlers. Um Dekodierungsfehler einzelner Nachrichten abzufangen, registriere `onBinary(...)` und dekodiere die Nachricht in diesem Callback.
-- Nicht abgefangene Konvertierungsfehler unterliegen der verwalteten Fehlerbehandlung. Lehnt der Codec etwa ungültige Nutzdaten mit einer `IllegalArgumentException` ab, schließt Shoostr die Verbindung mit `1011` und meldet den Fehler an `onError(...)`.
+- Nicht abgefangene Konvertierungsfehler durchlaufen die Fehlerbehandlung verwalteter WebSockets. Lehnt der Codec etwa ungültige Nutzdaten mit einer `IllegalArgumentException` ab, schließt Shoostr die Verbindung mit `1011` und meldet den Fehler an `onError(...)`.
 
 ## Beispiel
 
@@ -46,7 +46,7 @@ Der Text-Callback antwortet auf `hello` mit `text: hello` und umgeht den Codec.
 
 ## Test
 
-`TestServer` startet die von `TypedWebSocketExample.application()` erstellte Anwendung auf einem freien Loopback-Port. Der Test stellt mit `openWebSocket(...)` eine Verbindung her, sendet den Zähler in zwei Fragmenten und liest mit `receiveBinary(...)` die vollständige Antwort von vier Byte. Anschließend tauscht er eine separate Textnachricht aus.
+`TestServer` startet die Anwendung aus `TypedWebSocketExample.application()` auf einem freien Loopback-Port. Der Test stellt mit `openWebSocket(...)` eine Verbindung her, sendet den Zähler in zwei Fragmenten und liest mit `receiveBinary(...)` die vollständige Antwort von vier Byte. Anschließend tauscht er eine separate Textnachricht aus.
 
 <Code code={test} lang="java" title="TypedWebSocketExampleTest.java" />
 

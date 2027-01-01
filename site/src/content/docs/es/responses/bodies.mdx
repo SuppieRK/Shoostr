@@ -15,27 +15,27 @@ import test from '../../../../../../examples/06-responses/src/test/java/io/githu
 
 ## Descripción
 
-Elija cómo enviar el cuerpo de la respuesta. Utilice `text(value)` para UTF-8, `text(value, charset)` para una codificación diferente, o `body(...)` para bytes que su aplicación ya ha codificado. Establezca el estado con `status(...)`, por ejemplo `status(HttpStatusCodes.CREATED.value())` para `201`.
+Elige cómo enviar el cuerpo de la respuesta. Usa `text(value)` para UTF-8, `text(value, charset)` para otra codificación o `body(...)` para los bytes que tu aplicación ya haya codificado. Establece el estado con `status(...)`, por ejemplo `status(HttpStatusCodes.CREATED.value())` para `201`.
 
-Los helpers de texto establecen `Content-Type` con el conjunto de caracteres que utilizan para codificar el cuerpo. La codificación sigue `String.getBytes(Charset)`, que sustituye bytes de reemplazo para entradas malformadas o no mapeables. Para objetos Java, utilice un [codificador JSON explícito](../../json/codec/).
+Los métodos de texto establecen `Content-Type` con el juego de caracteres que usan para codificar el cuerpo. La codificación se comporta como `String.getBytes(Charset)`, que usa bytes de sustitución para las entradas mal formadas o sin representación. Para los objetos de Java, usa un [códec JSON explícito](../../json/codec/).
 
-Para bytes codificados, pase un `MediaType` que describa el cuerpo. `MediaType.of(...)` normaliza un `type/subtype` desnudo y rechaza parámetros, rangos, comodines y espacios en blanco circundantes. `withCharset(...)` etiqueta los bytes con un conjunto de caracteres. Codifique los bytes en ese conjunto de caracteres antes de pasarlos a `body(...)`. Utilice la sobrecarga de contenido de tipo `String` para parámetros arbitrarios. `body(...)` copia el array de bytes, por lo que los cambios posteriores al array dejan la respuesta intacta.
+Para los bytes ya codificados, pasa un `MediaType` que describa el cuerpo. `MediaType.of(...)` normaliza un `type/subtype` sin parámetros y rechaza parámetros, rangos, comodines y espacios al principio o al final. `withCharset(...)` indica el juego de caracteres de los bytes. Codifica los bytes con ese juego de caracteres antes de pasarlos a `body(...)`. Para parámetros arbitrarios, usa la sobrecarga que recibe el tipo de contenido como `String`. `body(...)` copia el array de bytes, por lo que los cambios posteriores en el array no afectan a la respuesta.
 
-[Registre la ruta `HEAD` explícitamente](../../routing/methods/). Shoostr envía metadatos de representación y suprime los bytes del cuerpo.
+[Registra la ruta `HEAD` de forma explícita](../../routing/methods/). Shoostr envía los metadatos de la representación y omite los bytes del cuerpo.
 
-Deje el cuerpo sin establecer para `204`, `205` y `304`. Para solicitudes distintas de `HEAD`, Shoostr rechaza un cuerpo no vacío en fase al completar y devuelve `500` bajo el manejo de errores predeterminado. Utilice [`304 Not Modified`](https://www.rfc-editor.org/rfc/rfc9110.html#section-15.4.5) para un `GET` o `HEAD` condicional cuando el cliente pueda reutilizar su representación existente.
+No establezcas ningún cuerpo para `204`, `205` y `304`. En las solicitudes distintas de `HEAD`, Shoostr rechaza al finalizar cualquier cuerpo no vacío que se haya preparado y devuelve `500` con la gestión de errores predeterminada. Usa [`304 Not Modified`](https://www.rfc-editor.org/rfc/rfc9110.html#section-15.4.5) para un `GET` o `HEAD` condicional cuando el cliente pueda reutilizar la representación que ya tiene.
 
 ## Ejemplo
 
-El endpoint de mensajes devuelve `201` con texto UTF-8, mientras que `/bytes` envía datos binarios y `/latin1` utiliza el helper de texto para seleccionar ISO-8859-1. El manejador DELETE devuelve `204`; los manejadores coincidentes `GET` y `HEAD` para `/message` seleccionan la misma representación, con HEAD suprimiendo los bytes transmitidos.
+El endpoint de mensajes devuelve `201` con texto en UTF-8. `/bytes` envía datos binarios y `/latin1` usa el método de texto para seleccionar ISO-8859-1. El manejador de DELETE devuelve `204`. Los manejadores de `GET` y `HEAD` para `/message` seleccionan la misma representación, aunque con HEAD no se transmite el cuerpo.
 
-Este ejemplo limita los cuerpos de respuesta finitos a 64 bytes con `maxResponseBytes`. Si el array de bytes supera ese límite, `body(...)` lanza `IllegalArgumentException` antes de reemplazar cualquier salida en espera.
+Este ejemplo limita a 64 bytes los cuerpos de respuesta de longitud finita con `maxResponseBytes`. Si el array de bytes supera ese límite, `body(...)` lanza `IllegalArgumentException` antes de sustituir la salida ya preparada.
 
-La salida finita permanece en espera hasta que el manejador retorna con éxito. Seleccionar otro cuerpo reemplaza al anterior. Una vez que la respuesta se confirma, su estado, encabezados y cualquier byte ya enviado no pueden ser reemplazados. Consulte [recuperación de excepciones](../../errors/exceptions/) para ver lo que Shoostr puede enviar si ocurre un error.
+La salida de longitud finita queda preparada, sin enviarse, hasta que el manejador termina correctamente. Si seleccionas otro cuerpo, sustituye al anterior. Una vez confirmada la respuesta, ya no se pueden cambiar el estado, las cabeceras ni los bytes enviados. Consulta [recuperación ante excepciones](../../errors/exceptions/) para saber qué puede enviar Shoostr si se produce un error.
 
 Usa `Response` solo en el hilo que la gestiona y mientras se procesa la solicitud. Shoostr se encarga de finalizarla y cerrarla.
 
-Para salida de archivos y su ciclo de vida de transferencia más largo, utilice la [receta de descarga](../../resources/downloads/). Para salida incremental mientras el manejador se ejecuta, utilice [transmisión de respuesta](../../streaming/output/).
+Para enviar archivos, cuya transferencia dura más, usa la [guía de descargas](../../resources/downloads/). Para generar la salida poco a poco mientras se ejecuta el manejador, usa la [transmisión de respuestas](../../streaming/output/).
 
 <Code code={application} lang="java" title="ResponseBodyExample.java" />
 
@@ -43,12 +43,12 @@ Para salida de archivos y su ciclo de vida de transferencia más largo, utilice 
 
 Las pruebas HTTP crean la aplicación con `ResponseBodyExample.application()`. `TestServer` la inicia en un puerto libre de la interfaz de bucle local y la detiene al cerrar el entorno de prueba.
 
-Las pruebas comparan los bytes exactos y `Content-Type` para texto UTF-8, texto ISO-8859-1 y salida binaria. Verifican que `204`, `205` y `304` no envíen contenido cuando el cuerpo no está definido y produzcan `500` cuando el manejador programa un cuerpo no vacío. La prueba `HEAD` verifica que `Content-Length` y `Content-Type` describan la representación de `GET` mientras el cuerpo de la respuesta está vacío.
+Las pruebas comparan los bytes exactos y el `Content-Type` del texto en UTF-8, el texto en ISO-8859-1 y la salida binaria. Comprueban que `204`, `205` y `304` no envían contenido si no se establece un cuerpo y que producen `500` si el manejador prepara un cuerpo no vacío. La prueba de `HEAD` comprueba que `Content-Length` y `Content-Type` describen la representación de `GET` y que el cuerpo de la respuesta está vacío.
 
-La prueba de límite de tamaño acepta 0 y 64 bytes. Un cuerpo rechazado de 65 bytes deja el contenido en fase y `Content-Type` intactos. Otra prueba verifica que `body(...)` deje la respuesta sin comprometer y que los cambios al array de origen dejen los bytes en fase intactos.
+La prueba del límite de tamaño acepta 0 y 64 bytes. Cuando se rechaza un cuerpo de 65 bytes, el contenido ya preparado y `Content-Type` no cambian. Otra prueba comprueba que `body(...)` no confirma la respuesta y que los cambios en el array de origen no afectan a los bytes preparados.
 
 <Code code={test} lang="java" title="ResponseBodyExampleTest.java" />
 
 ## Siguiente paso
 
-En seguida, [leer texto y bytes del cuerpo de la solicitud](../../bodies/buffered/) para aceptar una carga útil acotada.
+A continuación, aprende a [leer el cuerpo de la solicitud como texto o bytes](../../bodies/buffered/) para aceptar datos de tamaño limitado.

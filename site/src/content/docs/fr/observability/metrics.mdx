@@ -12,59 +12,59 @@ import test from '../../../../../../examples/15-observability/micrometer/src/tes
 
 ## Description
 
-Mesurer les requêtes HTTP dans le `MeterRegistry` que votre application possède et configure. L'extension `MicrometerMetrics` de Shoostr observe chaque requête sélectionnée jusqu'à son achèvement terminal. Cet exemple mesure un groupe d'API et laisse son point de terminaison de santé en dehors de la sélection.
+Mesurez les requêtes HTTP dans le `MeterRegistry` que votre application possède et configure. L’extension `MicrometerMetrics` de Shoostr observe chaque requête sélectionnée jusqu’à sa fin définitive. Cet exemple mesure un groupe d’API et laisse son point de terminaison de contrôle d’état en dehors de la sélection.
 
-Installer l'extension et sélectionner où elle s'exécute.
+Installez l’extension et choisissez où elle s’exécute.
 
-1. Passer votre `MeterRegistry` à `new MicrometerMetrics(registry)` depuis `shoostr-micrometer`.
-2. Dans un callback de configuration de route ou de groupe, appeler `lifecycle.withExtension(metrics)` sur le `Lifecycle` fourni. Shoostr configure automatiquement l'extension partagée.
-3. Pour les valeurs par défaut applicables à l'ensemble de l'application, appeler `app.withExtension(metrics)` avant d'enregistrer les routes. Utilisez `lifecycle.withoutExtension(metrics)` pour des exclusions locales.
+1. Passez votre `MeterRegistry` à `new MicrometerMetrics(registry)`, fourni par `shoostr-micrometer`.
+2. Dans la fonction de configuration d’une route ou d’un groupe, appelez `lifecycle.withExtension(metrics)` sur l’objet `Lifecycle` fourni. Shoostr configure automatiquement l’extension partagée.
+3. Pour définir une valeur par défaut dans toute l’application, appelez `app.withExtension(metrics)` avant d’enregistrer les routes. Utilisez `lifecycle.withoutExtension(metrics)` pour les exclusions locales.
 
-L'extension enregistre une observation sur chaque point de terminaison sélectionné. Une requête doit correspondre à un point de terminaison sélectionné pour être mesurée.
+L’extension enregistre une observation sur chaque point de terminaison sélectionné. Seules les requêtes correspondant à un point de terminaison sélectionné sont mesurées.
 
 | Instrument de mesure | Type | Grandeur mesurée |
 | --- | --- | --- |
-| `http.server.requests` | Minuteur | Le compte et la durée des requêtes achevées, avec les balises `method`, `route`, `status` et `error`. |
-| `http.server.requests.active` | Minuteur de tâches longues | Requêtes toujours actives depuis le début de l'observation jusqu'au nettoyage de l'application et à la complétion du transport. |
+| `http.server.requests` | Minuteur | Le nombre et la durée des requêtes terminées, avec les étiquettes `method`, `route`, `status` et `error`. |
+| `http.server.requests.active` | Minuteur de tâches longues | Les requêtes encore actives, du début de l’observation jusqu’à la fin du nettoyage de l’application et du transport. |
 
-Le timer achevé utilise ces valeurs de balise.
+Le minuteur des requêtes terminées utilise les valeurs d’étiquette suivantes.
 
-- `method` utilise le nom de la méthode HTTP reconnue ou `OTHER` pour une méthode inconnue.
-- `route` utilise le modèle de route composé, tel que `/api/items/{id}`. Les requêtes pour différents IDs d'éléments partagent un timer lorsque leurs autres balises correspondent.
-- `status` utilise le code de statut final engagé. `0` signifie que Shoostr n'a engagé aucune réponse finale.
-- `error` utilise `transport` pour une défaillance de transport, `application` pour une défaillance d'application, `server` pour un statut 5xx sans défaillance enregistrée, ou `none` dans le cas contraire. Les défaillances de transport ont la priorité. L'étiquette exclut le texte de l'exception.
+- `method` contient le nom de la méthode HTTP reconnue, ou `OTHER` si la méthode est inconnue.
+- `route` contient le modèle de route composé, tel que `/api/items/{id}`. Les requêtes portant sur des identifiants d’élément différents partagent un même minuteur lorsque leurs autres étiquettes correspondent.
+- `status` contient le code d’état final engagé. `0` signifie que Shoostr n’a engagé aucune réponse finale.
+- `error` vaut `transport` en cas d’échec du transport, `application` en cas d’échec de l’application, `server` pour un code d’état 5xx sans échec enregistré, et `none` dans les autres cas. Les échecs du transport sont prioritaires. L’étiquette ne contient pas le texte de l’exception.
 
-Micrometer documente les statistiques que chaque mètre peut rapporter, selon le backend. [Référence Timer](https://docs.micrometer.io/micrometer/reference/concepts/timers.html) · [Référence Long-task timer](https://docs.micrometer.io/micrometer/reference/concepts/long-task-timers.html)
+Micrometer documente les statistiques que chaque instrument de mesure peut fournir selon le système de supervision. [Référence du minuteur](https://docs.micrometer.io/micrometer/reference/concepts/timers.html) · [Référence du minuteur de tâches longues](https://docs.micrometer.io/micrometer/reference/concepts/long-task-timers.html)
 
-Utilisez le [guide d'installation Maven et Gradle](../../start/libraries/) pour les coordonnées d'intégration publiées.
+Consultez le [guide d’installation avec Maven et Gradle](../../start/libraries/) pour connaître les coordonnées publiées de l’intégration.
 
 ## Exemple
 
-L'exemple sélectionne les métriques sur `/api`, donc les requêtes vers `/api/items/{id}` sont mesurées. `/health` se situe en dehors de ce groupe et reste non mesuré.
+L’exemple active les métriques sur `/api`. Les requêtes vers `/api/items/{id}` sont donc mesurées. `/health` se trouve en dehors de ce groupe et n’est pas mesuré.
 
 Votre application gère le registre.
 
-- Configurez ses filtres, exporteurs et destinations d'exportation.
-- Gardez le registre emprunté ouvert jusqu'à ce que Shoostr et toutes les tâches possédées par l'appelant qui l'utilisent soient terminées. Fermez le registre vous-même.
-- Gardez les identifiants d'utilisateur et les credentials hors des étiquettes de métrique.
+- Configurez ses filtres, ses exportateurs et ses destinations d’exportation.
+- Gardez le registre prêté ouvert jusqu’à la fin de Shoostr et de toutes les tâches de l’appelant qui l’utilisent. Fermez le registre vous-même.
+- N’incluez pas d’identifiants d’utilisateur ni d’informations d’identification dans les étiquettes des métriques.
 
 <Code code={application} lang="java" title="RequestMetricsExample.java" />
 
 ## Test
 
-Les tests lancent `RequestMetricsExample.application(registry)` avec `TestServer`, ce qui ouvre un port loopback et possède l'arrêt de l'application. Ils collectent des résumés `RequestOutcome` détachés via `afterRequest(...)` et les attendent avant de vérifier les compteurs pour une requête terminée.
+Les tests démarrent `RequestMetricsExample.application(registry)` avec `TestServer`, qui ouvre un port sur l’interface de bouclage et se charge d’arrêter l’application. Ils collectent via `afterRequest(...)` des résumés `RequestOutcome` détachés de la requête et les attendent avant de vérifier les instruments de mesure d’une requête terminée.
 
-Les tests inspectent le `SimpleMeterRegistry` de Micrometer en processus.
+Les tests inspectent le `SimpleMeterRegistry` de Micrometer au sein du même processus.
 
-- Les requêtes pour les éléments `41` et `42` incrémentent le même timer. Une requête vers `/health` ne crée aucun timer terminé.
-- Une requête en pause détient un échantillon actif. À la complétion, le compteur actif revient à zéro et le timer terminé enregistre une requête.
-- Une erreur jetée enregistre `status=500` et `error=application` et garde le message d'exception hors des identifiants de métrique.
-- Le registre enregistre une mesure sur le minuteur `application.work` de l'application pendant que le serveur est en cours d'exécution.
+- Les requêtes portant sur les éléments `41` et `42` incrémentent le même minuteur. Une requête vers `/health` ne crée aucun minuteur de requêtes terminées.
+- Une requête en pause conserve un échantillon actif. Lorsqu’elle se termine, le nombre de requêtes actives revient à zéro et le minuteur des requêtes terminées enregistre une requête.
+- Une exception levée enregistre `status=500` et `error=application`, et son message n’apparaît pas dans les identifiants des instruments de mesure.
+- Le registre enregistre une mesure sur le minuteur `application.work` de l’application pendant que le serveur fonctionne.
 
-L'ingestion backend se trouve en dehors de ces contrôles.
+L’ingestion des données par le système de supervision ne fait pas partie de ces vérifications.
 
 <Code code={test} lang="java" title="RequestMetricsExampleTest.java" />
 
 ## Étape suivante
 
-Ensuite, [suivez les opérations de requête](../tracing/) pour suivre les travaux connexes à travers les limites de service.
+Ensuite, [tracez les opérations des requêtes](../tracing/) pour suivre les traitements associés au-delà des limites de chaque service.

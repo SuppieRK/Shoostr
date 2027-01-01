@@ -12,37 +12,37 @@ import test from '../../../../../../examples/08-errors/src/test/java/io/github/s
 
 ## 説明
 
-<a href="https://www.rfc-editor.org/rfc/rfc9457.html" target="_blank" rel="noopener noreferrer">Problem Details</a>（RFC 9457 で定義された形式）として API エラーを返す。Shoostr の `ProblemDetails` モデルは、レスポンス用の公開フィールドを保持する。この例では、それらをエンコードするために `app.codec(codec)` で JSON コーデックを登録する。
+API のエラーを、RFC 9457 で定義された形式である <a href="https://www.rfc-editor.org/rfc/rfc9457.html" target="_blank" rel="noopener noreferrer">Problem Details</a> として返します。Shoostr の `ProblemDetails` モデルは、レスポンスに含める公開フィールドを保持します。この例では、それらをエンコードするために `app.codec(codec)` で JSON コーデックを登録します。
 
-1. 送信したいフィールドを含む `ProblemDetails` を構築する。
-2. `response.status(...)` で HTTP ステータスを設定する。
-3. `application/problem+json` と `toMap()` が返すマップを、型付き `response.body(...)` ヘルパーに渡す。コーデックがマップをエンコードする。
+1. 送信するフィールドを指定して `ProblemDetails` を作成します。
+2. `response.status(...)` で HTTP ステータスを設定します。
+3. `application/problem+json` と、`toMap()` が返すマップを、型付きの `response.body(...)` ヘルパーに渡します。マップはコーデックがエンコードします。
 
-ボディに `status` メンバーを含める場合は、HTTP レスポンスと同じコードを使用する。
+ボディに `status` メンバーを含める場合は、HTTP レスポンスでも同じコードを使ってください。
 
-- 標準メンバーはオプションである。`toMap()` は未設定のものをおろそかにする。
-- 拡張メンバーはトップレベルに現れる。ビルダーは標準メンバーに予約されている名前を拒否する。
+- 標準のメンバーは省略できます。`toMap()` は、設定していないメンバーを出力しません。
+- 拡張メンバーはトップレベルに出力されます。ビルダーは、標準のメンバー用に予約された名前を拒否します。
 
-クライアント向けの説明を書き、例外メッセージと内部診断情報を非公開にする。
+説明はクライアント向けに書き、例外メッセージや内部の診断情報は公開しないでください。
 
 ## 実装例
 
-`/items/42` のハンドラは `NotFoundException` をスローする。そのルートスコープのレンダラーは、HTTP ステータスと JSON `status` をともに `404` に設定する。問題には、タイプ、タイトル、公開詳細、インスタンス URI リファレンス、数値 `itemId` 拡張が含まれる。レンダラーはマップを `response.body(...)` に渡す、そして `JacksonCodec` は Jackson 2 の `jackson-databind` でそれをエンコードする。
+`/items/42` のハンドラーは `NotFoundException` をスローします。ルートスコープのレンダラーは、HTTP ステータスと JSON の `status` をどちらも `404` に設定します。このほかに、タイプ、タイトル、公開用の詳細、インスタンスの URI 参照、数値の拡張メンバー `itemId` も含まれます。レンダラーがマップを `response.body(...)` に渡すと、`JacksonCodec` が Jackson 2 の `jackson-databind` でエンコードします。
 
-JSON シリアライザーがエンコードできる拡張値を選択します。`ProblemDetails` は、拡張マップとリストを不変コンテナに再帰的にコピーします。他のオブジェクトとマップキーは、呼び出し元と共有されたままです。`toMap()` は、エンコーディング用の新しい変更可能なトップレベルマップを返します。
+拡張メンバーには、使用する JSON シリアライザーがエンコードできる値を選んでください。`ProblemDetails` は、拡張メンバーのマップとリストを再帰的にコピーし、変更できないコンテナーに格納します。そのほかのオブジェクトとマップのキーは、呼び出し元と共有されたままです。`toMap()` は、エンコード用に、変更可能なトップレベルのマップを新しく作成して返します。
 
-レンダラーの選択については [例外処理](../exceptions/) を参照してください。コーデックバックドのオブジェクト変換については [JSON コーデックレシピ](../../json/codec/) を参照してください。
+レンダラーの選択については[例外処理](../exceptions/)を、コーデックによるオブジェクトの変換については [JSON コーデックのガイド](../../json/codec/)を参照してください。
 
 <Code code={application} lang="java" title="ProblemDetailsExample.java" />
 
 ## テスト
 
-`TestServer` は、利用可能なループバックポートで `ProblemDetailsExample.application()` からアプリケーションを起動し、フィクスチャが閉じるとシャットダウンします。
+`TestServer` は、`ProblemDetailsExample.application()` で作成したアプリケーションをループバックインターフェースの空きポートで起動し、フィクスチャを閉じるとアプリケーションも停止します。
 
-テストは HTTP `404`、`application/problem+json` メディアタイプ、および解析された標準メンバーと拡張メンバーを確認します。`42` 周りの引用符が JSON エンコーディングと解析で生存すること、およびボディがプライベートな失敗メッセージを省略することを検証します。
+テストでは、HTTP ステータス `404`、メディアタイプ `application/problem+json`、解析した標準メンバーと拡張メンバーを確認します。`42` を囲む引用符が JSON のエンコードと解析を経ても残ること、ボディに非公開の失敗メッセージが含まれないことも検証します。
 
 <Code code={test} lang="java" title="ProblemDetailsExampleTest.java" />
 
 ## 次のステップ
 
-次に、[生成されたステータスをカスタマイズ](../statuses/) して、ルーターの失敗に独自の表現を与えます。
+次に、[自動生成されるステータスをカスタマイズ](../statuses/)し、ルーティングの失敗に独自の表現を設定します。

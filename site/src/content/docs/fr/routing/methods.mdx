@@ -39,7 +39,7 @@ Utilisez `route(...)` pour les méthodes qui ne disposent pas d’un raccourci d
 
 ## Test
 
-Les tests HTTP créent l’application avec `MethodsExample.application()`. L’utilitaire `TestServer` la démarre sur un port libre de l’interface de bouclage et l’arrête à sa fermeture.
+Les tests HTTP créent l’application avec `MethodsExample.application()`. `TestServer` la démarre sur un port disponible de l’interface de bouclage et l’arrête à la fermeture de l’environnement de test.
 
 Les tests envoient une requête pour chaque méthode enregistrée, vérifient les réponses explicites à `HEAD` et `OPTIONS` et distinguent un chemin inconnu (`404`) d’une méthode non prise en charge (`405`). Quand `Allow` énumère plusieurs méthodes, les tests les comparent comme un ensemble pour ne pas dépendre de leur ordre dans l’en-tête. Des tests distincts vérifient que l’enregistrement accepte `"PROPFIND"` et rejette `"get"` et `"FETCH"`.
 

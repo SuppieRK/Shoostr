@@ -12,26 +12,26 @@ import test from '../../../../../../examples/17-mcp/src/test/java/io/github/supp
 
 ## 설명
 
-보호된 Shoostr MCP 엔드포인트의 모든 요청마다 호출자를 확인합니다. 세션 ID는 프로토콜 상태를 식별합니다. 인증은 호출자의 자격 증명을 확인하고, 권한 부여는 해당 신원이 수행할 수 있는 작업을 확인합니다.
+보호된 MCP 엔드포인트의 모든 요청마다 호출자를 확인합니다. 세션 ID는 프로토콜 상태를 식별합니다. 인증은 호출자의 자격 증명을 확인하고, 인가는 해당 신원이 수행할 수 있는 작업을 확인합니다.
 
 :::note[필요한 라이브러리]
-- `io.github.suppierk:shoostr-mcp`는 Shoostr의 MCP 서버 및 스트리밍 HTTP 통합을 제공합니다.
+- `io.github.suppierk:shoostr-mcp`는 Shoostr의 MCP 서버와 Streamable HTTP 통합을 제공합니다.
 
-출시된 Shoostr 좌표를 위한 [Maven과 Gradle 설치](../../start/libraries/)를 참조하세요.
+게시된 Shoostr 아티팩트 좌표는 [Maven 및 Gradle 설치 안내](../../start/libraries/)를 참고하세요.
 :::
 
 이 예제는 [MCP 전송](../server/)에 신원 및 세션 정책을 추가합니다.
 
-| 역할 | 제공자 |
+| 역할 | 담당 |
 | --- | --- |
 | HTTP 요청 인증 | MCP 라우트 그룹에서 선택된 `AuthenticationExtension`. |
-| HTTP를 통해 SDK 서버 마운트 | `Mcp` 제공자. |
+| HTTP를 통해 SDK 서버 연결 | `Mcp` 제공자. |
 | 출처 허용 여부 확인, 신원 추출 및 메시지 권한 검사 | 분리된 `McpIdentity`를 메시지 처리로 전달하는 `McpHttpSecurity`. |
-| 세션 할당 및 비활성 수명 제한 | `McpSessionLimits`. |
+| 세션 할당 수와 유휴 시간 제한 | `McpSessionLimits`. |
 
 모든 POST, GET 및 DELETE 요청에서 자격 증명을 확인하고 세션을 검증된 소유자와 연결합니다.
 
-1. 인증기를 구현합니다. `handle(request, response)` 메서드는 라이브 `Request`와 `Response`를 받습니다. 누락되거나 유효하지 않은 자격 증명의 경우 `AuthenticationRequiredException`을 던져 `401`과 `WWW-Authenticate`를 전송합니다.
+1. 인증기를 구현합니다. `handle(request, response)` 메서드는 현재 처리 중인 `Request`와 `Response`를 받습니다. 자격 증명이 없거나 잘못되었다면 `AuthenticationRequiredException`을 던져 `WWW-Authenticate`가 포함된 `401`을 보냅니다.
 2. 그룹 콜백에 전달된 `Lifecycle`에서 `lifecycle.withExtension(authentication)`을 호출해 인증기를 선택합니다.
 3. 허용할 출처의 정확한 값, 인증된 주체를 읽는 신원 추출기, SDK에 전달하기 전에 수신 메시지를 검사하는 정책을 `McpHttpSecurity`에 설정합니다.
 
@@ -49,8 +49,8 @@ import test from '../../../../../../examples/17-mcp/src/test/java/io/github/supp
 SDK가 메시지를 처리하기 전에 출처 허용 여부와 권한 범위를 확인합니다.
 
 - Shoostr는 인증 전에 `Origin` 헤더를 확인합니다. 이 헤더가 없는 요청은 출처 검사를 통과합니다. 이 예제에서 헤더가 있다면 값이 `https://client.example`과 정확히 일치해야 합니다.
-- 모든 마운트된 전송 메서드는 `mcp:access` 권한을 요구합니다. 메시지 정책 또한 도구 발견 및 호출을 위해 현재 토큰의 `tools:read` 스코프를 확인합니다.
-- 권한이 부족하면 HTTP `403` 오류와 함께 필요한 스코프 및 메타데이터 URL을 명시한 `WWW-Authenticate` 챌린지가 반환됩니다. 네이티브 도구 오류는 디스패치 후 콜백에서 발생합니다.
+- 마운트된 모든 전송 메서드에는 `mcp:access`가 필요합니다. 도구 검색과 호출에 대해서는 메시지 정책이 현재 토큰의 `tools:read` 권한 범위도 확인합니다.
+- 권한 범위가 부족하면 HTTP `403`을 반환하며, 필요한 권한 범위와 메타데이터 URL을 `WWW-Authenticate` 인증 챌린지에 명시합니다. 네이티브 도구 오류는 SDK에 전달된 뒤 콜백에서 발생합니다.
 
 이 예제는 전체 세션을 최대 4개, 소유자별 세션을 최대 2개로 제한하고 유휴 시간 제한을 10초로 설정합니다. 테스트에서 용량 제한과 만료 동작을 쉽게 확인할 수 있도록 작은 값을 사용했습니다.
 
@@ -64,16 +64,16 @@ SDK가 메시지를 처리하기 전에 출처 허용 여부와 권한 범위를
 
 ## 테스트
 
-테스트에서는 `McpSecurityExample.application()`으로 만든 애플리케이션을 `TestServer`로 루프백 주소의 빈 포트에서 시작합니다. 테스트 픽스처가 종료를 담당합니다.
+테스트에서는 `McpSecurityExample.application()`으로 만든 애플리케이션을 `TestServer`로 루프백 인터페이스의 사용 가능한 포트에서 시작합니다. 테스트 픽스처가 종료를 담당합니다.
 
-- 네이티브 SDK 클라이언트는 `identity` 도구를 호출하여 분리된 클레임에서 주체와 클라이언트를 수신합니다.
+- 네이티브 SDK 클라이언트가 `identity` 도구를 호출해 요청에서 분리된 클레임에 담긴 주체와 클라이언트 정보를 받습니다.
 - HTTP 테스트는 유효하지 않거나 중복된 자격 증명, 출처의 정확한 일치 여부, 현재 권한 범위, 자격 증명 갱신을 확인합니다. 주체나 클라이언트가 다르면 해당 세션을 사용하거나 삭제할 수 없습니다.
 - 할당량 테스트는 소유자별 한도와 전체 한도까지 세션을 만든 다음, 세션 하나를 삭제하면 새 세션을 만들 수 있는지 확인합니다.
 - 자격 증명 만료 테스트는 유효한 자격 증명으로 세션을 활성 상태로 유지하면서 원래 스트림이 자체 만료 시각에 종료될 때까지 기다립니다. 유효한 자격 증명으로 세션을 계속 사용할 수 있습니다.
-- 비활성 만료 테스트는 스트림이 닫힐 때까지 세션을 조용히 두었다가 Awaitility (`org.awaitility:awaitility`)를 사용하여 예약을 해제하는 정리 작업을 기다립니다.
+- 유휴 만료 테스트는 스트림이 닫힐 때까지 세션을 사용하지 않고 둔 다음, Awaitility(`org.awaitility:awaitility`)로 정리 작업이 예약된 용량을 반환할 때까지 기다립니다.
 
 <Code code={test} lang="java" title="McpSecurityExampleTest.java" />
 
 ## 다음 단계
 
-다음으로, [요청 MCP 클라이언트 입력](../interactions/)을 사용하여 협상된 클라이언트 기능을 활용합니다.
+다음으로 [MCP 클라이언트에 입력을 요청](../interactions/)해 협상된 클라이언트 기능을 사용해 보세요.

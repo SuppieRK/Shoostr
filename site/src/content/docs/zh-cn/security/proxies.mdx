@@ -40,7 +40,7 @@ Jetty 的 `ForwardedRequestCustomizer` 可以通过 [`modifyHttpConfiguration(..
 
 ## 示例
 
-`GET /metadata` 返回 `clientAddress()` 解析出的客户端地址和 `effectiveUrl()` 考虑代理信息后得到的 URL。工厂在启动前复制传入的可信代理地址集合，并使用这个固定集合判断是否可信。测试分别覆盖两组请求头，测试夹具信任 `127.0.0.1`，每次运行选择 `RFC7239` 或 `X_FORWARDED`。
+`GET /metadata` 返回 `clientAddress()` 解析出的客户端地址和 `effectiveUrl()` 考虑代理信息后得到的 URL。工厂在启动前复制传入的可信代理地址集合，并使用这个固定集合判断是否可信。在覆盖两组请求头的测试中，应用配置为信任 `127.0.0.1`，每次运行选择 `RFC7239` 或 `X_FORWARDED`。
 
 | 访问器 | 返回的信息 |
 | --- | --- |
@@ -53,7 +53,7 @@ Jetty 的 `ForwardedRequestCustomizer` 可以通过 [`modifyHttpConfiguration(..
 
 ## 测试
 
-测试通过 `TrustedProxyExample.application(trustedPeers, family)` 创建应用，用 `TestServer` 在回环地址的可用端口上启动应用。测试夹具负责关闭应用。
+测试使用 `TrustedProxyExample.application(trustedPeers, family)` 创建应用，并通过 `TestServer` 在环回接口的可用端口上启动它。测试服务器负责关闭应用。
 
 - 即使两组请求头同时存在，每次也只使用所选组提供的客户端地址和 URL。
 - 沿可信代理链回溯时，遇到第一个不可信节点即停止。若物理对端不可信，则忽略其转发信息。

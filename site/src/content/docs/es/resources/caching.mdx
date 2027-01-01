@@ -12,31 +12,31 @@ import test from '../../../../../../examples/09-resources/src/test/java/io/githu
 
 ## Descripción
 
-Permitir a los clientes reutilizar un archivo que ya tienen o reanudar una descarga interrumpida. Servir el archivo seleccionado por la aplicación con `response.file(...)`. Shoostr proporciona validadores de archivos, evalúa encabezados condicionales y puede servir un rango de bytes a la vez. El cliente gestiona sus copias almacenadas.
+Permite que los clientes reutilicen un archivo que ya tienen o reanuden una descarga interrumpida. Sirve el archivo elegido por la aplicación con `response.file(...)`. Shoostr proporciona los validadores del archivo, evalúa las cabeceras condicionales y puede servir un rango de bytes cada vez. El cliente gestiona sus copias almacenadas.
 
-Para el endpoint `GET` de abajo, Shoostr verifica las condiciones previas antes de considerar un rango. Una condición previa fallida impide una respuesta parcial. `If-Match` tiene prioridad sobre `If-Unmodified-Since`, y `If-None-Match` tiene prioridad sobre `If-Modified-Since`.
+En el endpoint `GET` siguiente, Shoostr comprueba las condiciones previas antes de tener en cuenta un rango. Una condición previa no cumplida impide una respuesta parcial. `If-Match` tiene prioridad sobre `If-Unmodified-Since`, y `If-None-Match` la tiene sobre `If-Modified-Since`.
 
-| Condición de solicitud | Respuesta |
+| Condición de la solicitud | Respuesta |
 |--------------------------------------------------------------------|---------------------------------------------------|
-| `If-None-Match` coincidente, o una fecha inalterada elegible | `304` sin cuerpo ni `Content-Type` |
-| Una condición previa `If-Match` o `If-Unmodified-Since` elegible falla | `412` sin cuerpo |
-| Un rango de bytes satisfactorio | `206` con `Content-Range` y los bytes seleccionados |
-| Un rango válido pero insatisfactorio | `416` con `Content-Range: bytes */length` |
-| Rangos no soportados, múltiples o malformados | La representación completa `200` |
+| `If-None-Match` coincide, o una fecha aplicable indica que no hay cambios | `304` sin cuerpo ni `Content-Type` |
+| No se cumple una condición previa aplicable `If-Match` o `If-Unmodified-Since` | `412` sin cuerpo |
+| Un rango de bytes que se puede satisfacer | `206` con `Content-Range` y los bytes seleccionados |
+| Un rango válido que no se puede satisfacer | `416` con `Content-Range: bytes */length` |
+| Rangos no admitidos, múltiples o mal formados | La representación completa con `200` |
 
-Shoostr considera `Range` solo para solicitudes `GET` cuya respuesta tendría de otro modo el estado `200`.
+Shoostr solo tiene en cuenta `Range` en las solicitudes `GET` cuya respuesta tendría, de otro modo, el estado `200`.
 
-Un [ETag fuerte](https://www.rfc-editor.org/rfc/rfc9110.html#section-8.8.1) identifica una revisión exacta y debe cambiar siempre que cambien los bytes del archivo. Cuando una solicitud incluye `If-Range`, Shoostr honra el rango solo si el encabezado coincide con el ETag fuerte actual del archivo. Una etiqueta débil, una etiqueta no coincidente o una fecha en `If-Range` resulta en el archivo completo.
+Un [ETag fuerte](https://www.rfc-editor.org/rfc/rfc9110.html#section-8.8.1) identifica una revisión exacta y debe cambiar siempre que cambien los bytes del archivo. Cuando una solicitud incluye `If-Range`, Shoostr solo aplica el rango si la cabecera coincide con el ETag fuerte actual del archivo. Si `If-Range` contiene una etiqueta débil, una etiqueta que no coincide o una fecha, se devuelve el archivo completo.
 
-Mantenga el archivo seleccionado disponible y estable hasta que se complete la transferencia. Consulte [descargas de archivos](../downloads/).
+Mantén el archivo seleccionado disponible y sin cambios hasta que termine la transferencia. Consulta [descargas de archivos](../downloads/).
 
 ## Ejemplo
 
-El ejemplo sirve una revisión fija de archivo. Establece el ETag fuerte `"revision-1"` antes de seleccionar el archivo para que un cliente pueda enviar esa etiqueta en `If-Range`.
+El ejemplo sirve una revisión fija del archivo. Establece el ETag fuerte `"revision-1"` antes de seleccionar el archivo para que el cliente pueda enviar esa etiqueta en `If-Range`.
 
-Utilice ese literal únicamente para la revisión fija en este ejemplo. Para un archivo cambiante, proporcione una etiqueta fuerte vinculada a la revisión o permita que Shoostr genere los validadores.
+Usa ese valor literal solo para la revisión fija de este ejemplo. Para un archivo que cambia, proporciona una etiqueta fuerte vinculada a la revisión o deja que Shoostr genere los validadores.
 
-Las respuestas de archivo y los [montajes estáticos](../static/) manejan las solicitudes condicionales. Verifique la autorización antes de seleccionar un archivo privado, incluyendo para solicitudes condicionales y de rango.
+Tanto las respuestas de archivo como los [montajes estáticos](../static/) gestionan las solicitudes condicionales. Comprueba la autorización antes de seleccionar un archivo privado, también en las solicitudes condicionales y de rango.
 
 <Code code={application} lang="java" title="FileCachingExample.java" />
 
@@ -44,10 +44,10 @@ Las respuestas de archivo y los [montajes estáticos](../static/) manejan las so
 
 `TestServer` inicia la aplicación desde `FileCachingExample.application(file)` en un puerto libre de la interfaz de bucle local y la detiene al cerrar el entorno de prueba.
 
-Las pruebas utilizan un archivo de diez bytes para verificar los bytes exactos devueltos para un rango seleccionado o una respuesta completa. Verifican que las condiciones de ETag tengan prioridad sobre las condiciones de fecha y que una precondición fallida devuelva `412` antes de la selección de rango.
+Las pruebas usan un archivo de diez bytes para comprobar los bytes exactos que se devuelven para un rango seleccionado o una respuesta completa. Comprueban que las condiciones de ETag tienen prioridad sobre las de fecha y que una condición previa no cumplida devuelve `412` antes de seleccionar el rango.
 
 <Code code={test} lang="java" title="FileCachingExampleTest.java" />
 
 ## Siguiente paso
 
-A continuación, [sirva recursos estáticos](../static/) para montar una colección de directorios o recursos del classpath.
+A continuación, [sirve recursos estáticos](../static/) para montar un directorio o una colección de recursos del classpath.

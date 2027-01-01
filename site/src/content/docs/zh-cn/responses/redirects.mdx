@@ -12,38 +12,38 @@ import test from '../../../../../../examples/06-responses/src/test/java/io/githu
 
 ## 说明
 
-根据目标应接收的内容选择重定向状态。Shoostr 将目标放入 `Location` 响应头中。如果客户端遵循重定向，状态将指导其下一个请求。
+请根据目标端点应收到的请求来选择重定向状态码。Shoostr 通过 `Location` 响应头发送目标地址。如果客户端跟随重定向，状态码会决定它的下一个请求。
 
-| 状态 | 调用 | 如果客户端遵循 |
+| 状态码 | 调用 | 客户端跟随重定向时 |
 | --- | --- | --- |
-| `302 Found` | `redirect(location)` | 客户端可能会将 `POST` 更改为 `GET`。 |
-| `303 See Other` | `redirect(location, HttpStatusCodes.SEE_OTHER)` | 客户端可以使用 `GET` 或 `HEAD` 获取目标。使用它可以在 `POST` 后将客户端引导至回执。 |
-| `307 Temporary Redirect` | `redirect(location, HttpStatusCodes.TEMPORARY_REDIRECT)` | 客户端使用原始方法和正文重复请求。 |
+| `302 Found` | `redirect(location)` | 客户端可能会将 `POST` 改为 `GET`。 |
+| `303 See Other` | `redirect(location, HttpStatusCodes.SEE_OTHER)` | 客户端可以使用 `GET` 或 `HEAD` 获取目标。适合在 `POST` 之后将客户端引导至回执页面。 |
+| `307 Temporary Redirect` | `redirect(location, HttpStatusCodes.TEMPORARY_REDIRECT)` | 客户端使用原来的方法和请求体重新发送请求。 |
 
-查看 [HTTP 重定向语义](https://www.rfc-editor.org/rfc/rfc9110.html#section-15.4) 以获取完整的状态规则。
+完整的状态码规则请参阅 [HTTP 重定向语义](https://www.rfc-editor.org/rfc/rfc9110.html#section-15.4)。
 
-在应用程序代码中选择允许的目标。`redirect(...)` 接受相对引用和非 HTTP 方案。如果查询参数可以暗示目标，请在调用 `redirect(...)` 之前将其映射为应用程序已批准的目标。
+请在应用代码中确定允许的目标地址。`redirect(...)` 接受相对引用和非 HTTP 协议。如果查询参数可以指定目标，请在调用 `redirect(...)` 之前，将其映射到应用已批准的目标。
 
 ## 示例
 
-`/old` 端点重定向到 `/current`。在 `POST /submit` 之后，客户端使用 `GET` 获取 `/receipt`。在 `POST /forward` 之后，它将原始 `POST` 正文发送到 `/receiver`。示例为每个目标使用常量相对路径。测试确认，向查询中添加目标后，`/old` 仍指向 `/current`。
+`/old` 端点重定向到 `/current`。`POST /submit` 之后，客户端使用 `GET` 获取 `/receipt`。`POST /forward` 之后，客户端将原来的 `POST` 请求体发送到 `/receiver`。示例中的每个目标都使用固定的相对路径。测试确认，即使在查询字符串中加入目标地址，`/old` 仍指向 `/current`。
 
-`redirect(...)` 之后的代码仍然运行。重定向会清除暂存的正文和头（如 `Content-Type`），并保留不相关的头。响应保持未提交状态，因此后续代码仍可更改它。从处理器返回以停止该处的处理工作。若要拒绝请求以阻止其处理器运行，请参阅 [请求生命周期钩子](../../lifecycle/hooks/)。
+`redirect(...)` 之后的代码仍会继续执行。重定向会清除已准备的响应体以及 `Content-Type` 等相关响应头，并保留无关的响应头。响应仍未提交，因此之后的代码还可以修改它。要在此处停止处理，请从处理器中返回。如需在处理器运行之前拒绝请求，请参阅[请求生命周期钩子](../../lifecycle/hooks/)。
 
-如果处理器在读取请求体之前响应，HTTP/1 连接可能会关闭。随后进行重定向则需要不同的连接。遵循 `307` 响应的客户端仍会发送原始方法和请求体。
+如果处理器在读取请求体之前就作出响应，HTTP/1 连接可能会关闭。这时，跟随重定向需要使用另一个连接。跟随 `307` 的客户端仍会发送原来的方法和请求体。
 
 <Code code={application} lang="java" title="RedirectExample.java" />
 
 ## 测试
 
-HTTP 测试使用 `RedirectExample.application()` 创建应用。`TestServer` 在可用的回环端口上启动它，并在 fixture 关闭时将其关闭。
+HTTP 测试使用 `RedirectExample.application()` 创建应用。`TestServer` 在环回接口的可用端口上启动应用，并在自身关闭时停止应用。
 
-禁用自动重定向后，测试会检查每个状态码和 `Location` 头。当测试客户端遵循 `303` 时，接收方看到的是 `GET`。当它遵循 `307` 时，接收方看到的是 `POST` 以及原始请求体，包括跨越多个输入缓冲区的负载。
+测试先禁用自动跟随，检查每个状态码和 `Location` 响应头。当测试客户端跟随 `303` 时，回执端点收到 `GET`。当它跟随 `307` 时，接收端点收到 `POST` 和原来的请求体，包括跨越多个输入缓冲区的数据。
 
-目标测试检查查询参数是否将 `Location` 保留在 `/current`。一个仅用于测试的处理器在调用 `redirect(...)` 后添加一个头。最终响应包含该头以及之前设置的无关头，具有空体且没有来自先前分阶段文本的 `Content-Type`。
+目标地址测试确认查询参数不会改变 `Location` 的值 `/current`。一个仅用于测试的处理器在调用 `redirect(...)` 之后添加一个响应头。最终响应包含该响应头和之前设置的无关响应头，响应体为空，也没有此前准备的文本所对应的 `Content-Type`。
 
 <Code code={test} lang="java" title="RedirectExampleTest.java" />
 
 ## 下一步
 
-接下来，[检查客户端地址和请求元数据](../../request/metadata/) 以了解处理器在进行重定向决策时可用的 URL 和 authority 信息。
+接下来，[查看客户端地址和请求元数据](../../request/metadata/)，了解处理器在决定重定向时可以使用的 URL 和 authority 信息。

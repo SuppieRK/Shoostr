@@ -18,13 +18,13 @@ Wähle anhand des Anfrage-Headers `Accept`, in welcher Form du dasselbe Ergebnis
 
 | Anfrage | Ergebnis |
 | --------------------------------------- | -------------------------------------------------------------------- |
-| `Accept` erlaubt ein oder mehrere Angebote | Das Angebot mit der höchsten Qualität gewinnt. Bei Unentschieden folgt die Reihenfolge der Serverpräferenz. |
+| `Accept` erlaubt ein oder mehrere Angebote | Das Angebot mit dem höchsten Qualitätswert gewinnt. Bei Gleichstand gilt die vom Server bevorzugte Reihenfolge. |
 | Kein `Accept`-Header | Shoostr wählt das erste Angebot aus. |
 | `Accept` ist vorhanden, hat aber einen leeren Wert | `406 Not Acceptable` |
 | `Accept` erlaubt keines der Angebote | `406 Not Acceptable` |
 | `Accept` hat eine fehlerhafte Syntax | `400 Bad Request` |
 
-Shoostr fügt `Accept` zu `Vary` hinzu, wenn dies erforderlich ist, damit Caches die Präferenzen des Clients berücksichtigen können. Es bewahrt vorhandene `Vary`-Einträge bei, auch auf einer `406`-Antwort. Ein fehlerhafter `Accept`-Header erzeugt `400`, bevor Shoostr `Accept` zu `Vary` hinzufügt. Für die zugrunde liegenden HTTP-Regeln siehe [Accept](https://www.rfc-editor.org/rfc/rfc9110.html#section-12.5.1) und [Vary](https://www.rfc-editor.org/rfc/rfc9110.html#section-12.5.5).
+Shoostr fügt `Accept` bei Bedarf zu `Vary` hinzu, damit Caches die Präferenzen des Clients berücksichtigen können. Vorhandene `Vary`-Einträge bleiben erhalten, auch bei einer `406`-Antwort. Ein fehlerhafter `Accept`-Header führt zu `400`, bevor Shoostr `Accept` zu `Vary` hinzufügt. Die zugrunde liegenden HTTP-Regeln findest du unter [Accept](https://www.rfc-editor.org/rfc/rfc9110.html#section-12.5.1) und [Vary](https://www.rfc-editor.org/rfc/rfc9110.html#section-12.5.5).
 
 ## Beispiel
 

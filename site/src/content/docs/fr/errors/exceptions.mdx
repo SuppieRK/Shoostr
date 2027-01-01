@@ -3,7 +3,7 @@ title: "Gérer les exceptions de l’application et des groupes de routes"
 description: "Enregistrez des gestionnaires d’exceptions pour l’application et les groupes de routes. Choisissez le plus spécifique et traitez l’échec en toute sécurité avant de valider la réponse."
 head:
   - tag: title
-    content: "Gérer les exceptions d'application et de route | Shoostr"
+    content: "Gérer les exceptions de l’application et des routes | Shoostr"
 next:
   label: "Renvoyer Problem Details au format JSON"
   link: ../problem-details/
@@ -18,56 +18,56 @@ import test from '../../../../../../examples/08-errors/src/test/java/io/github/s
 
 ## Description
 
-Définir une réponse d'erreur une seule fois pour l'application ou un groupe de routes. Dans cet exemple, un `name` manquant obtient `400` à `/input` et `409` à `/group/input`, où le groupe possède son propre rendu. Un rendu reçoit la `Request` et la `Response` originales de l'échange et peut définir le statut, les en-têtes et le corps.
+Définissez une réponse d’erreur une seule fois pour l’application ou pour un groupe de routes. Dans cet exemple, l’absence de `name` donne `400` sur `/input` et `409` sur `/group/input`, car le groupe possède sa propre fonction de rendu. Celle-ci reçoit les objets `Request` et `Response` d’origine de l’échange et peut définir le code d’état, les en-têtes et le corps.
 
-Lancer un sous-type d'`HttpException` tel que `BadRequestException` lorsque vous connaissez le statut HTTP pour une échec. `HttpClientException` et `HttpServerException` portent les statuts `4xx` et `5xx` respectivement. Les autres exceptions non gérées produisent `500`. Le corps par défaut utilise la raison du statut et garde le texte d'exception de diagnostic privé. Les [limites HEAD et de réponse finie](../../responses/bodies/) s'appliquent toujours.
+Levez un sous-type de `HttpException`, comme `BadRequestException`, lorsque vous connaissez le code d’état HTTP correspondant à l’échec. `HttpClientException` et `HttpServerException` portent respectivement les codes `4xx` et `5xx`. Les autres exceptions non gérées produisent `500`. Le corps par défaut reprend le libellé du code d’état et ne divulgue pas le texte de diagnostic de l’exception. Les [limites relatives à HEAD et aux réponses finies](../../responses/bodies/) continuent de s’appliquer.
 
-Pour personnaliser la réponse d'erreur, enregistrez un rendu avec `app.exception(...)` pour l'application ou `routes.exception(...)` pour un périmètre de route et ses descendants.
+Pour personnaliser la réponse d’erreur, enregistrez une fonction de rendu avec `app.exception(...)` pour l’application ou avec `routes.exception(...)` pour une portée de routes et ses descendantes.
 
-- Un rendu correspondant du périmètre de route prend le pas sur un rendu à l'échelle de l'application.
-- Parmi les correspondances propres au périmètre et héritées, la classe d'exception correspondante la plus spécifique l'emporte.
-- Une enfant remplace une correspondance héritée pour la même classe. Une correspondance héritée pour une classe plus spécifique l'emporte toujours sur une correspondance plus large dans l'enfant.
-- Shoostr correspond à l'exception directement lancée et ignore sa chaîne de causes.
+- Une fonction de rendu correspondante dans la portée de routes l’emporte sur une fonction de rendu de l’application.
+- Parmi les associations propres à la portée et celles dont elle hérite, la classe d’exception correspondante la plus spécifique l’emporte.
+- Une portée enfant remplace l’association héritée pour la même classe. Une association héritée pour une classe plus spécifique l’emporte toujours sur une association plus générale de l’enfant.
+- Shoostr ne considère que l’exception directement levée et ignore sa chaîne de causes.
 
-Effectuez l'inscription avant le démarrage. Shoostr rejette un second rendu applicatif pour la même classe d'exception. L'inscription de la même classe à nouveau dans un domaine de route remplace la mappage de ce domaine.
+Terminez l’enregistrement avant le démarrage. Shoostr rejette une seconde fonction de rendu de l’application pour la même classe d’exception. Enregistrer de nouveau la même classe dans une portée de routes remplace l’association de cette portée.
 
-Une mappage de domaine couvre chaque point de terminaison dans le domaine, y compris les points de terminaison inscrits plus tôt dans une chaîne fluide.
+L’association d’une portée s’applique à tous ses points de terminaison, y compris à ceux enregistrés plus tôt dans la même chaîne d’appels.
 
 ## Exemple
 
-Lorsque `/checkout` échoue, Shoostr élimine son corps en attente et son en-tête privé avant que le rendu applicatif n'écrive la réponse d'erreur. Le gestionnaire `/number` permet à `NumberFormatException` d'atteindre son rendu spécifique. Le gestionnaire `/recover` attrape cette exception lui-même. Les routes intégrées et non gérées affichent les réponses d'erreur par défaut.
+Lorsque `/checkout` échoue, Shoostr supprime le corps préparé et l’en-tête privé avant que la fonction de rendu de l’application n’écrive la réponse d’erreur. Le gestionnaire de `/number` laisse `NumberFormatException` atteindre sa fonction de rendu dédiée. Le gestionnaire de `/recover` intercepte lui-même cette exception. Les routes consacrées à l’exception intégrée et à l’exception non gérée montrent les réponses d’erreur par défaut.
 
-L'envoi de l'état et des en-têtes engage la réponse. À partir de ce point, l'état, les en-têtes et les octets de corps déjà envoyés sont définitifs.
+L’envoi du code d’état et des en-têtes engage la réponse. À partir de là, le code d’état, les en-têtes et les octets du corps déjà envoyés sont définitifs.
 
-| Lorsque l'exception s'échappe | Ce que Shoostr fait |
+| Moment où l’exception s’échappe | Action de Shoostr |
 | ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| Le gestionnaire jette avant l'engagement et un rendu correspond | Élimine la sortie applicative en attente et définit l'état d'erreur initial avant d'appeler le rendu. Les métadonnées requises par le framework peuvent rester. |
-| Le rendu jette avant l'engagement | Envoie le basculement sûr `500` et saute tout autre rendu. |
-| Le gestionnaire ou le rendu jette après l'engagement | Annule la réponse. |
+| Le gestionnaire lève une exception avant l’engagement de la réponse et une fonction de rendu correspond | Efface la sortie préparée par l’application et définit le code d’erreur initial avant d’appeler la fonction de rendu. Les métadonnées requises par le framework peuvent subsister. |
+| La fonction de rendu lève une exception avant l’engagement de la réponse | Envoie la réponse de secours `500`, sans risque de divulgation, et n’appelle aucune autre fonction de rendu. |
+| Le gestionnaire ou la fonction de rendu lève une exception après l’engagement de la réponse | Interrompt la réponse. |
 
-Shoostr enregistre les échecs inattendus au niveau `ERROR` avec la trace d'empilement et la méthode HTTP. L'entrée inclut le motif de route lorsqu'une route est active. Shoostr utilise le `System.Logger` nommé `io.github.suppierk.shoostr.Shoostr`. Configurez ce logger pour modifier ou silencer la sortie.
+Shoostr journalise les échecs inattendus au niveau `ERROR`, avec la trace de la pile et la méthode HTTP. L’entrée contient aussi le motif de la route lorsqu’une route est active. Shoostr utilise le `System.Logger` nommé `io.github.suppierk.shoostr.Shoostr`. Configurez ce logger pour modifier ou désactiver la sortie.
 
-| Échec | Enregistré |
+| Échec | Journalisé |
 | --- | --- |
-| Une exception qu'aucun rendu ne gère, avant ou après l'engagement | Oui, sauf s'il s'agit d'une `HttpException` |
-| Une exception qu'un rendu gère | Non. Enregistrez-la dans le rendu si vous avez besoin d'un enregistrement. |
-| Une fonction de rendu qui lance une exception | Oui. Shoostr enregistre également l'exception qu'il a reçue, sauf s'il s'agit d'une `HttpException`. |
-| Une fonction de vidage de réponse qui lance une exception pendant l'envoi d'une réponse d'erreur ou après toute réponse | Oui |
+| Une exception qu’aucune fonction de rendu ne gère, avant ou après l’engagement de la réponse | Oui, sauf s’il s’agit d’une `HttpException` |
+| Une exception gérée par une fonction de rendu | Non. Journalisez-la dans la fonction de rendu si vous voulez en garder une trace. |
+| Une fonction de rendu qui lève une exception | Oui. Shoostr journalise aussi l’exception qu’elle a reçue, sauf s’il s’agit d’une `HttpException`. |
+| Une fonction de rappel de vidage de la réponse qui lève une exception pendant l’envoi d’une réponse d’erreur, ou après n’importe quelle réponse | Oui |
 | Une `Error` | Oui |
-| Une connexion client qui se déconnecte ou arrête de lire une réponse en flux | Non |
+| Un client qui se déconnecte ou cesse de lire une réponse en continu | Non |
 
-La [recette de streaming](../../streaming/output/) couvre le tamponnage, le nettoyage de la source et la durée de vie de l'écrivain possédé par le gestionnaire. Utilisez les [fonctions de rendu de statut](../statuses/) pour les réponses générées `404` et `405`. Utilisez [Problem Details JSON](../problem-details/) pour les erreurs structurées.
+Le [guide sur la diffusion en continu](../../streaming/output/) décrit la mise en mémoire tampon, la libération de la source et la durée de vie de l’objet d’écriture géré par le gestionnaire. Utilisez les [fonctions de rendu par code d’état](../statuses/) pour les réponses `404` et `405` générées. Utilisez [Problem Details au format JSON](../problem-details/) pour les erreurs structurées.
 
 <Code code={application} lang="java" title="ExceptionHandlingExample.java" />
 
 ## Test
 
-`TestServer` lance l'application depuis `ExceptionHandlingExample.application()` sur un port de boucle locale disponible et l'arrête lorsque le dispositif de test se ferme.
+`TestServer` démarre l’application créée par `ExceptionHandlingExample.application()` sur un port disponible de l’interface de bouclage et l’arrête à la fermeture de l’environnement de test.
 
-Les tests HTTP vérifient quel fonction de rendu l'emporte lorsque les étendues héritent ou remplacent les mappages. Ils couvrent la récupération locale, les réponses par défaut sûres et la suppression de la sortie préparée privée. Ils vérifient également la chute par défaut `500` lorsqu'une fonction de rendu lance une exception et confirment qu'une défaillance après l'engagement annule le flux.
+Les tests HTTP vérifient quelle fonction de rendu l’emporte lorsque les portées héritent d’associations ou les remplacent. Ils couvrent la reprise dans le gestionnaire, les réponses par défaut sans risque et la suppression de la sortie privée préparée. Ils vérifient aussi la réponse de secours `500` lorsqu’une fonction de rendu lève une exception et confirment qu’un échec après l’engagement interrompt le flux.
 
 <Code code={test} lang="java" title="ExceptionHandlingExampleTest.java" />
 
 ## Étape suivante
 
-Ensuite, [retournez Problem Details](../problem-details/) pour donner aux erreurs d'API une représentation standard.
+Ensuite, [renvoyez des Problem Details](../problem-details/) pour donner aux erreurs d’API une représentation standard.

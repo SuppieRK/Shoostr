@@ -12,12 +12,12 @@ import test from '../../../../../../examples/12-lifecycle/src/test/java/io/githu
 
 ## Descripción
 
-Un flujo de eventos enviados por el servidor (SSE) mantiene abierta la transacción HTTP mientras el manejador espera eventos o escribe salida. Un hilo virtual en espera puede liberar su portador para ejecutar otras tareas mientras la transacción permanece abierta. Establezca un límite de admisión para controlar cuántos flujos puede servir la aplicación a la vez. Consulte [ejecución de endpoints](../executors/).
+Un flujo de eventos enviados por el servidor (SSE) mantiene abierto su intercambio HTTP mientras el manejador espera eventos o escribe la salida. Un hilo virtual en espera puede liberar su hilo portador para otras tareas mientras el intercambio sigue abierto. Establece un límite de admisión para controlar cuántos flujos atiende la aplicación a la vez. Consulta [ejecución de endpoints](../executors/).
 
-Añada la dependencia `io.github.resilience4j:resilience4j-bulkhead`. Un semáforo bulkhead otorga un permiso por cada transacción admitida.
+Añade la dependencia `io.github.resilience4j:resilience4j-bulkhead`. Un bulkhead basado en semáforos concede un permiso por cada intercambio admitido.
 
-- Establezca `maxConcurrentCalls` al número de flujos que su carga de trabajo puede soportar a la vez.
-- Establezca `maxWaitDuration(Duration.ZERO)` para rechazar inmediatamente cuando todos los permisos estén en uso.
+- Establece `maxConcurrentCalls` en el número de flujos que tu carga de trabajo puede atender a la vez.
+- Establece `maxWaitDuration(Duration.ZERO)` para rechazar de inmediato cuando todos los permisos estén en uso.
 
 La aplicación gestiona el bulkhead, el productor y la respuesta a las solicitudes rechazadas.
 
@@ -25,30 +25,30 @@ La aplicación gestiona el bulkhead, el productor y la respuesta a las solicitud
 
 `/events` envía `ready`, espera a su productor y luego envía el texto del productor. `/health` se ejecuta en el mismo servidor fuera del bulkhead y devuelve `healthy`.
 
-El callback de configuración de la ruta SSE recibe `Lifecycle`, que registra el comportamiento para esa ruta. La fábrica `observe(...)` crea una bandera `AtomicBoolean` y la almacena como un atributo de solicitud para el gancho de admisión. La `RequestObservation` devuelta captura la misma bandera y el bulkhead para su uso en la finalización.
+La función de configuración de la ruta SSE recibe `Lifecycle`, con el que se registra el comportamiento de esa ruta. La fábrica de `observe(...)` crea un indicador `AtomicBoolean` y lo guarda como atributo de la solicitud para el hook de admisión. El `RequestObservation` devuelto conserva el mismo indicador y el bulkhead para usarlos al finalizar.
 
-1. El gancho `beforeRouteHandler(...)` adquiere un permiso y establece la bandera antes de que comience el manejador. Si el bulkhead está lleno, el ejemplo mapea `BulkheadFullException` a `503` y omite el manejador.
-2. El manejador emite datos manteniendo el permiso. El permiso permanece retenido después de que el manejador retorna y cierra el ámbito de invocación de la observación.
-3. Después de la limpieza de la aplicación y la terminación del transporte, incluyendo la escritura final, el callback terminal `complete(...)` libera el permiso si el gancho lo adquirió.
+1. El hook `beforeRouteHandler(...)` adquiere un permiso y activa el indicador antes de que empiece el manejador. Si el bulkhead está lleno, el ejemplo convierte `BulkheadFullException` en `503` y omite el manejador.
+2. El manejador transmite datos mientras mantiene el permiso. El permiso se conserva después de que el manejador termina y se cierra el ámbito de invocación de la observación.
+3. Tras la limpieza de la aplicación y el fin del transporte, incluida la última escritura, el callback final `complete(...)` libera el permiso si el hook adquirió uno.
 
-Vea [ganchos del ciclo de vida de la solicitud](../hooks/).
+Consulta [los hooks del ciclo de vida de la solicitud](../hooks/).
 
-La aplicación decide qué rutas comparten el bulkhead y cómo detienen sus productores.
+La aplicación decide qué rutas comparten el bulkhead y cómo se detienen sus productores.
 
-- El productor se ejecuta en el hilo del manejador. Proporcione una manera para que retorne o coopere con la interrupción durante el apagado.
-- Después de que un cliente se desconecta, el permiso permanece retenido hasta que el manejador termina y el transporte se termina.
-- Este bulkhead cubre `/events` en esta instancia de la aplicación. Configure la política de admisión por separado para los callbacks nativos MCP.
+- El productor se ejecuta en el hilo del manejador. Dale una forma de terminar o de responder a la interrupción durante el cierre.
+- Cuando un cliente se desconecta, el permiso se conserva hasta que el manejador termina y finaliza el transporte.
+- Este bulkhead cubre `/events` en esta instancia de la aplicación. Define por separado la política de admisión de los callbacks nativos de MCP.
 
 <Code code={application} lang="java" title="StreamBulkheadExample.java" />
 
 ## Prueba
 
-`TestServer` inicia la aplicación desde `StreamBulkheadExample.application(...)` en un puerto libre de la interfaz de bucle local y se encarga de detenerla. Una prueba mantiene 40 flujos abiertos con un límite de 32 hilos en el pool de plataforma Jetty. Verifica que `/health` siga respondiendo, el siguiente flujo obtiene `503` y un nuevo flujo puede abrirse después de que los productores terminen.
+`TestServer` inicia la aplicación desde `StreamBulkheadExample.application(...)` en un puerto libre de la interfaz de bucle local y se encarga de detenerla. Una prueba mantiene abiertos 40 flujos con un límite de 32 hilos en el grupo de hilos de plataforma de Jetty. Comprueba que `/health` sigue respondiendo, que el siguiente flujo recibe `503` y que se puede abrir un flujo nuevo cuando terminan los productores.
 
-Las otras pruebas verifican que el permiso permanece retenido hasta la escritura final. También confirman que un permiso vuelve a estar disponible después del fallo de un productor, después de que el productor de un flujo desconectado sale, y cuando la señal de apagado notifica a un productor en espera. Los plazos indican a las pruebas cuánto tiempo esperar estos resultados.
+Las demás pruebas comprueban que el permiso se mantiene hasta la última escritura. También verifican que un permiso vuelve a estar disponible tras el fallo de un productor, cuando termina el productor de un flujo desconectado y cuando el cierre avisa a un productor en espera. Los plazos indican a las pruebas cuánto esperar estos resultados.
 
 <Code code={test} lang="java" title="StreamBulkheadExampleTest.java" />
 
 ## Siguiente paso
 
-A continuación, [cierre la aplicación](../shutdown/) para notificar a los productores en espera antes de liberar sus recursos.
+A continuación, [cierra la aplicación](../shutdown/) para avisar a los productores en espera antes de liberar sus recursos.

@@ -1,6 +1,6 @@
 ---
 title: "Configurar el conector y el servidor de Jetty"
-description: "Configura el listener, el análisis HTTP, el pool de hilos nativo y el apagado mediante los hooks de Jetty. Define el orden de inicio y quién gestiona cada recurso."
+description: "Configura el listener, el análisis HTTP, el grupo de hilos nativo y el apagado mediante los hooks de Jetty. Define el orden de inicio y quién gestiona cada recurso."
 next:
   label: "Configurar la aplicación y los límites de las solicitudes"
   link: ../server-options/
@@ -12,60 +12,60 @@ import test from '../../../../../../examples/02-application/src/test/java/io/git
 
 ## Descripción
 
-Configurar los objetos propios del servidor de Jetty antes de que Shoostr inicie el listener. Para configuraciones rutinarias como la unión del listener, los tiempos de espera, los límites de solicitud y respuesta, la ejecución, HTTP/2 y la compresión, utilice [`Options`](../server-options/). Este ejemplo establece los valores del listener nativo, el analizador HTTP y el pool de hilos para una ruta Shoostr ordinaria.
+Configura los objetos de servidor propios de Jetty antes de que Shoostr inicie el listener. Para los ajustes habituales, como la dirección del listener, los tiempos de espera, los límites de solicitudes y respuestas, la ejecución, HTTP/2 y la compresión, usa [`Options`](../server-options/). Este ejemplo establece valores nativos del listener, del analizador HTTP y del grupo de hilos para una ruta normal de Shoostr.
 
-Registre el callback para el objeto que necesita configurar. Shoostr pasa ese objeto al callback durante el inicio. Utilice la API de Jetty para el objeto proporcionado.
+Registra el callback del objeto que necesites configurar. Shoostr le pasa ese objeto durante el arranque. Usa la API de Jetty para trabajar con él.
 
-| Establecimiento | Gancho nativo y referencia |
+| Ajuste | Hook nativo y referencia |
 |---------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Dirigir la dirección, el puerto y el tiempo de inactividad de la conexión | `ServerConnector` predeterminado en `modifyServer`. Consulte [connectors](https://jetty.org/docs/jetty/12.1/programming-guide/server/http.html#connector) y la [referencia de conectores](https://javadoc.jetty.org/jetty-12.1/org/eclipse/jetty/server/ServerConnector.html). |
-| Cabeceras de solicitud, análisis HTTP y búferes nativos | `HttpConfiguration` en `modifyHttpConfiguration`. Consulte [los ajustes HTTP de Jetty](https://javadoc.jetty.org/jetty-12.1/org/eclipse/jetty/server/HttpConfiguration.html). |
-| Ajustes de la plataforma nativa | `QueuedThreadPool` existente en `modifyServer`. Consulte la [guía de hilos](https://jetty.org/docs/jetty/12.1/programming-guide/arch/threads.html). |
-| Tiempos de espera de apagado nativo | `Server` y `QueuedThreadPool` existente en `modifyServer`. Consulte las [referencias del servidor](https://javadoc.jetty.org/jetty-12.1/org/eclipse/jetty/server/Server.html) y [del pool](https://javadoc.jetty.org/jetty-12.1/org/eclipse/jetty/util/thread/QueuedThreadPool.html). |
+| Dirección de escucha, puerto y tiempo máximo de inactividad de la conexión | `ServerConnector` predeterminado en `modifyServer`. Consulta los [conectores](https://jetty.org/docs/jetty/12.1/programming-guide/server/http.html#connector) y la [referencia de conectores](https://javadoc.jetty.org/jetty-12.1/org/eclipse/jetty/server/ServerConnector.html). |
+| Cabeceras de solicitud, análisis HTTP y búferes nativos | `HttpConfiguration` en `modifyHttpConfiguration`. Consulta los [ajustes HTTP de Jetty](https://javadoc.jetty.org/jetty-12.1/org/eclipse/jetty/server/HttpConfiguration.html). |
+| Ajustes del grupo nativo de hilos de plataforma | `QueuedThreadPool` existente en `modifyServer`. Consulta la [guía de hilos](https://jetty.org/docs/jetty/12.1/programming-guide/arch/threads.html). |
+| Tiempos de espera del cierre nativo | `Server` y `QueuedThreadPool` existente en `modifyServer`. Consulta las referencias del [servidor](https://javadoc.jetty.org/jetty-12.1/org/eclipse/jetty/server/Server.html) y del [grupo de hilos](https://javadoc.jetty.org/jetty-12.1/org/eclipse/jetty/util/thread/QueuedThreadPool.html). |
 
-Elija [ejecución de plataforma o activación opcional de hilos virtuales](../../lifecycle/executors/) para su aplicación. La configuración del pool nativo tiene prioridad.
+Elige [la ejecución en hilos de plataforma o la activación de hilos virtuales](../../lifecycle/executors/) para tu aplicación. La configuración nativa del grupo de hilos tiene prioridad.
 
-Registre los callbacks antes de llamar a `app.start()`. Shoostr los mantiene hasta el inicio, luego los ejecuta en este orden.
+Registra los callbacks antes de llamar a `app.start()`. Shoostr los conserva hasta el arranque y después procede en este orden.
 
-1. Aplicar los callbacks `modifyHttpConfiguration(...)` en orden de registro.
-2. Instale el conector y el manejador de aplicaciones por defecto.
-3. Aplica los callbacks `modifyServer(...)` en orden de registro.
+1. Aplica los callbacks de `modifyHttpConfiguration(...)` en orden de registro.
+2. Instala el conector predeterminado y el manejador de la aplicación.
+3. Aplica los callbacks de `modifyServer(...)` en orden de registro.
 
-La configuración nativa puede sobrescribir los valores iniciales de transporte de `Options`. Los límites de solicitud búfer y respuesta en etapas de Shoostr siguen aplicándose. Shoostr rechista cualquier registro adicional una vez que comienza el inicio o se cierra la aplicación.
+Los ajustes nativos pueden sobrescribir los valores iniciales de transporte de `Options`. Los límites de Shoostr para solicitudes en búfer y respuestas preparadas siguen aplicándose. Shoostr rechaza nuevos registros una vez iniciado el arranque o cerrada la aplicación.
 
-Si los estallidos de conexión rellenan la cola de escucha, usa `modifyServer` para llamar a [`ServerConnector.setAcceptQueueSize(int)`](https://javadoc.jetty.org/jetty-12.1/org/eclipse/jetty/server/ServerConnector.html#setAcceptQueueSize(int)) en el oyente afectado. Shoostr mantiene el valor predeterminado de Jetty a menos que lo cambies. El sistema operativo puede limitar el tamaño de la cola. Una cola más grande permite que más conexiones esperen aceptación. Verifica las caídas de cola y los tiempos de respuesta bajo tu carga esperada antes de elegir un tamaño.
+Si las ráfagas de conexiones llenan la cola de escucha, usa `modifyServer` para llamar a [`ServerConnector.setAcceptQueueSize(int)`](https://javadoc.jetty.org/jetty-12.1/org/eclipse/jetty/server/ServerConnector.html#setAcceptQueueSize(int)) en el listener afectado. Shoostr mantiene el valor predeterminado de Jetty a menos que lo cambies. El sistema operativo puede limitar el tamaño de la cola. Una cola más grande permite que más conexiones esperen a ser aceptadas. Antes de elegir un tamaño, comprueba con la carga prevista las conexiones descartadas y los tiempos de respuesta.
 
 ## Ejemplo
 
-`NativeConfigurationExample.application(int port)` se une a la dirección de bucle y sirve `ready` en `GET /health`. Pasa `0` para permitir que el sistema operativo seleccione un puerto. Léelo con `app.port()` después del inicio. En este ejemplo, el callback del servidor encuentra el conector predeterminado en `server.getConnectors()[0]`.
+`NativeConfigurationExample.application(int port)` escucha en la interfaz de bucle local y sirve `ready` en `GET /health`. Pasa `0` para que el sistema operativo elija un puerto. Consúltalo con `app.port()` después del arranque. En este ejemplo, el callback del servidor encuentra el conector predeterminado en `server.getConnectors()[0]`.
 
-Shoostr normalmente se une a `0.0.0.0:8080` con un tiempo de inactividad de conexión de 30 segundos. El ejemplo establece estos valores para demostrar las APIs nativas.
+De forma predeterminada, Shoostr escucha en `0.0.0.0:8080` con un tiempo máximo de inactividad de la conexión de 30 segundos. El ejemplo establece estos valores para mostrar las API nativas.
 
-- El callback HTTP establece un límite de 1.024 bytes para los encabezados de solicitud.
-- El callback del servidor limita la plataforma a 32 hilos y establece un tiempo de inactividad de conexión de 10 segundos.
-- El callback del servidor establece un tiempo de parada del servidor de un segundo.
+- El callback HTTP establece un límite de 1.024 bytes para las cabeceras de solicitud.
+- El callback del servidor limita a 32 el grupo de hilos de plataforma y establece un tiempo máximo de inactividad de la conexión de 10 segundos.
+- El callback del servidor establece en un segundo el tiempo máximo de cierre del servidor.
 
-El tiempo de inactividad de conexión mide la inactividad. El tiempo de parada del servidor controla el drenaje de Jetty, y la plataforma tiene su propio tiempo de parada. Gestiona los plazos de solicitud por separado. Elige la configuración de la plataforma para tu carga de trabajo. Consulta [la guía de hilos de Jetty](https://jetty.org/docs/jetty/12.1/programming-guide/arch/threads.html).
+El tiempo máximo de inactividad de la conexión mide la falta de actividad. El tiempo máximo de cierre del servidor controla cuánto espera Jetty a que terminen las solicitudes en curso, y el grupo de hilos de plataforma tiene su propio tiempo máximo de cierre. Gestiona por separado los plazos de las solicitudes. Elige los ajustes del grupo según tu carga de trabajo. Consulta la [guía de hilos de Jetty](https://jetty.org/docs/jetty/12.1/programming-guide/arch/threads.html).
 
-Shoostr posee la propiedad nativa de inicio y parada. Mantenga esa propiedad al configurar el servidor.
+Shoostr se encarga del arranque y el cierre de Jetty. Mantén ese reparto de responsabilidades al configurar el servidor.
 
-- Conservar el manejador de aplicaciones y el conector predeterminado de Shoostr. Puede envolver el manejador y agregar conectores. `app.port()` continúa reportando el puerto del conector predeterminado.
-- Deje que Jetty permanezca sin iniciar en el callback y mantenga su gancho de parada de JVM separado deshabilitado. Deje que Shoostr se encargue de la parada del servidor.
-- Mantenga la propiedad de un ejecutor que proporcione a través de un setter nativo a menos que registre su ciclo de vida con Jetty. Shoostr aún cancela su propio trabajo de WebSocket gestionado en ese ejecutor al momento de la parada. Consulte [WebSockets gestionados](../../websockets/managed/).
-- Cierre la aplicación devuelta por la fábrica incluso si nunca la inicia.
+- Conserva el manejador de la aplicación y el conector predeterminado de Shoostr. Puedes envolver el manejador y añadir conectores. `app.port()` sigue devolviendo el puerto del conector predeterminado.
+- No inicies Jetty en el callback y mantén desactivado su gancho de apagado de la JVM. Deja que Shoostr detenga el servidor.
+- Un ejecutor proporcionado mediante un setter nativo sigue siendo responsabilidad tuya, salvo que registres su ciclo de vida en Jetty. Durante el cierre, Shoostr cancela igualmente su propio trabajo de WebSockets gestionados en ese ejecutor. Consulta [WebSockets gestionados](../../websockets/managed/).
+- Cierra la aplicación devuelta por la fábrica aunque nunca la inicies.
 
 <Code code={application} lang="java" title="NativeConfigurationExample.java" />
 
 ## Prueba
 
-La prueba llama a `NativeConfigurationExample.application(0)`, inicia la aplicación directamente y utiliza `HttpClient` de Java en el puerto asignado. Esto ejerce el oyente configurado. `TestServer` sobrescribiría su enlace.
+La prueba llama a `NativeConfigurationExample.application(0)`, inicia la aplicación directamente y usa el `HttpClient` de Java en el puerto asignado. Así se comprueba el listener configurado. `TestServer` sustituiría su dirección y su puerto.
 
-- La prueba verifica el tiempo y el orden de los callbacks, las configuraciones del oyente y la piscina, y el tiempo de espera de parada del servidor.
-- Comprueba una respuesta HTTP/1.1 exitosa de `/health` y una respuesta `431` para encabezados excesivamente grandes.
-- Comprueba que ambos callbacks rechacen cualquier registro adicional después del inicio y después del cierre.
+- La prueba verifica el momento y el orden de los callbacks, los ajustes del listener y del grupo de hilos, y el tiempo máximo de cierre del servidor.
+- Comprueba una respuesta HTTP/1.1 correcta de `/health` y una respuesta `431` ante cabeceras demasiado grandes.
+- Comprueba que ambos callbacks rechazan nuevos registros después del arranque y después del cierre.
 
 <Code code={test} lang="java" title="NativeConfigurationExampleTest.java" />
 
 ## Siguiente paso
 
-A continuación, [configure las configuraciones de la aplicación](../server-options/) para establecer opciones de oyente ordinarias y límites de recursos a través de `Options`.
+A continuación, [configura la aplicación](../server-options/) para definir con `Options` las opciones habituales del listener y los límites de recursos.

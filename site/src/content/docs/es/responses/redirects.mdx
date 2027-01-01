@@ -12,25 +12,25 @@ import test from '../../../../../../examples/06-responses/src/test/java/io/githu
 
 ## Descripción
 
-Elegir el estado de redirección según lo que debería recibir el destino. Shoostr envía el destino en el encabezado de respuesta `Location`. Si el cliente sigue la redirección, el estado guía su siguiente solicitud.
+Elige el código de estado de la redirección según lo que deba recibir el destino. Shoostr envía el destino en la cabecera de respuesta `Location`. Si el cliente sigue la redirección, el código de estado determina su siguiente solicitud.
 
-| Estado | Llamada | Si el cliente sigue |
+| Estado | Llamada | Si el cliente sigue la redirección |
 | --- | --- | --- |
-| `302 Found` | `redirect(location)` | El cliente puede cambiar `POST` a `GET`. |
-| `303 See Other` | `redirect(location, HttpStatusCodes.SEE_OTHER)` | El cliente puede recuperar el destino con `GET` o `HEAD`. Úsalo para enviar a un cliente a un recibo después de un `POST`. |
-| `307 Temporary Redirect` | `redirect(location, HttpStatusCodes.TEMPORARY_REDIRECT)` | El cliente repite la solicitud con el método original y el cuerpo. |
+| `302 Found` | `redirect(location)` | El cliente puede cambiar `POST` por `GET`. |
+| `303 See Other` | `redirect(location, HttpStatusCodes.SEE_OTHER)` | El cliente puede obtener el destino con `GET` o `HEAD`. Úsalo para llevar al cliente a un comprobante después de un `POST`. |
+| `307 Temporary Redirect` | `redirect(location, HttpStatusCodes.TEMPORARY_REDIRECT)` | El cliente repite la solicitud con el método y el cuerpo originales. |
 
-Consulta [semánticas de redirección HTTP](https://www.rfc-editor.org/rfc/rfc9110.html#section-15.4) para las reglas completas de estado.
+Consulta la [semántica de las redirecciones HTTP](https://www.rfc-editor.org/rfc/rfc9110.html#section-15.4) para conocer todas las reglas de los códigos de estado.
 
-Elegir destinos permitidos en el código de la aplicación. `redirect(...)` acepta referencias relativas y esquemas no HTTP. Si un parámetro de consulta puede sugerir un destino, mapearlo a un objetivo que tu aplicación haya aprobado antes de llamar a `redirect(...)`.
+Determina en el código de la aplicación los destinos permitidos. `redirect(...)` acepta referencias relativas y esquemas distintos de HTTP. Si un parámetro de consulta puede sugerir un destino, asócialo a uno que tu aplicación haya aprobado antes de llamar a `redirect(...)`.
 
 ## Ejemplo
 
-El endpoint `/old` redirige a `/current`. Después de `POST /submit`, el cliente recupera `/receipt` con `GET`. Después de `POST /forward`, envía el cuerpo original `POST` a `/receiver`. El ejemplo usa rutas relativas constantes para cada destino. Una prueba confirma que añadir un destino a la consulta deja `/old` apuntando a `/current`.
+El endpoint `/old` redirige a `/current`. Después de `POST /submit`, el cliente obtiene `/receipt` con `GET`. Después de `POST /forward`, envía el cuerpo original del `POST` a `/receiver`. El ejemplo usa rutas relativas constantes para todos los destinos. Una prueba confirma que, aunque se añada un destino a la consulta, `/old` sigue apuntando a `/current`.
 
-El código después de `redirect(...)` sigue ejecutándose. La redirección borra el cuerpo y los encabezados en espera, como `Content-Type`, y mantiene los encabezados no relacionados. La respuesta permanece sin comprometer, por lo que el código posterior aún puede modificarla. Retornar desde el manejador para detener el trabajo allí. Para rechazar una solicitud antes de que se ejecute su manejador, consulta [ganchos del ciclo de vida de la solicitud](../../lifecycle/hooks/).
+El código situado después de `redirect(...)` se sigue ejecutando. La redirección borra el cuerpo preparado y las cabeceras relacionadas con él, como `Content-Type`, y conserva las demás. La respuesta aún no está confirmada, por lo que el código posterior todavía puede cambiarla. Sal del manejador si quieres detener el trabajo en ese punto. Para rechazar una solicitud antes de que se ejecute su manejador, consulta [hooks del ciclo de vida de la solicitud](../../lifecycle/hooks/).
 
-Si un manejador responde antes de leer el cuerpo de la solicitud, la conexión HTTP/1 puede cerrarse. Seguir la redirección entonces requiere una conexión diferente. Un cliente que sigue una `307` sigue enviando el método original y el cuerpo.
+Si un manejador responde antes de leer el cuerpo de la solicitud, la conexión HTTP/1 puede cerrarse. En ese caso, seguir la redirección requiere otra conexión. Un cliente que sigue una redirección `307` envía igualmente el método y el cuerpo originales.
 
 <Code code={application} lang="java" title="RedirectExample.java" />
 
@@ -38,12 +38,12 @@ Si un manejador responde antes de leer el cuerpo de la solicitud, la conexión H
 
 Las pruebas HTTP crean la aplicación con `RedirectExample.application()`. `TestServer` la inicia en un puerto libre de la interfaz de bucle local y la detiene al cerrar el entorno de prueba.
 
-Con el seguimiento automático deshabilitado, las pruebas verifican cada estado y el encabezado `Location`. Cuando el cliente de prueba sigue una `303`, el recibo ve `GET`. Cuando sigue una `307`, el receptor ve `POST` y el cuerpo original, incluyendo una carga útil que abarca múltiples búferes de entrada.
+Con el seguimiento automático desactivado, las pruebas comprueban cada código de estado y la cabecera `Location`. Cuando el cliente de prueba sigue una redirección `303`, el comprobante recibe `GET`. Cuando sigue una `307`, el receptor recibe `POST` y el cuerpo original, incluso con datos que ocupan varios búferes de entrada.
 
-La prueba de destino verifica que un parámetro de consulta deje `Location` en `/current`. Un manejador exclusivo para pruebas agrega un encabezado después de llamar a `redirect(...)`. La respuesta final contiene ese encabezado y el encabezado no relacionado establecido anteriormente, con un cuerpo vacío y sin `Content-Type` del texto previamente programado.
+La prueba del destino comprueba que un parámetro de consulta no cambia el valor `/current` de la cabecera `Location`. Un manejador exclusivo de las pruebas añade una cabecera después de llamar a `redirect(...)`. La respuesta final contiene esa cabecera y otra no relacionada que se estableció antes, con el cuerpo vacío y sin el `Content-Type` del texto preparado anteriormente.
 
 <Code code={test} lang="java" title="RedirectExampleTest.java" />
 
 ## Siguiente paso
 
-A continuación, [inspecciona la dirección del cliente y los metadatos de la solicitud](../../request/metadata/) para comprender la URL y la autoridad disponibles para un manejador que toma una decisión de redirección.
+A continuación, [inspecciona la dirección del cliente y los metadatos de la solicitud](../../request/metadata/) para conocer la URL y la autoridad de las que dispone un manejador al decidir una redirección.

@@ -12,23 +12,23 @@ import test from '../../../../../../examples/06-responses/src/test/java/io/githu
 
 ## Descripción
 
-Establezca una cookie con `response.cookie(cookie)`. Shoostr utiliza el valor, alcance y atributos del objeto `Cookie` para enviar un campo `Set-Cookie`. Codifique los datos de la aplicación para que encajen en la sintaxis de la cookie antes de establecer el valor. Shoostr envía el valor sin codificación URL. En solicitudes posteriores, los [accesores de cookies de solicitud](../../request/headers-cookies/) leen el valor sin decodificación URL.
+Establece una cookie con `response.cookie(cookie)`. Shoostr usa el valor, el ámbito y los atributos del objeto `Cookie` para enviar un campo `Set-Cookie`. Antes de establecer el valor, codifica los datos de la aplicación de acuerdo con la sintaxis de las cookies. Shoostr envía el valor sin codificación de URL. En solicitudes posteriores, los [métodos de acceso a las cookies de la solicitud](../../request/headers-cookies/) leen el valor sin decodificación de URL.
 
-Para eliminar la cookie, reutilice su nombre, ruta y dominio originales. El encabezado `Cookie` entrante lleva nombres y valores sin la ruta o dominio originales. Pase el objeto `Cookie` original a `response.removeCookie(cookie)` para mantener su alcance y atributos de seguridad mientras envía un valor vacío, `Max-Age=0` y una fecha de expiración en el pasado.
+Para eliminar la cookie, usa de nuevo el nombre, la ruta y el dominio originales. La cabecera `Cookie` entrante contiene nombres y valores, pero no la ruta ni el dominio originales. Pasa el objeto `Cookie` original a `response.removeCookie(cookie)` para conservar su ámbito y sus atributos de seguridad y enviar un valor vacío, `Max-Age=0` y una fecha de caducidad pasada.
 
-Vea la [especificación de cookies](https://www.rfc-editor.org/rfc/rfc6265.html#section-4.1.2) para detalles sobre alcance y expiración.
+Consulta la [especificación de cookies](https://www.rfc-editor.org/rfc/rfc6265.html#section-4.1.2) para obtener más información sobre el ámbito y la caducidad.
 
 ## Ejemplo
 
-Los manejadores de `/preferences/theme` establecen, leen y eliminan una preferencia de tema. La cookie es solo del host, se aplica bajo `/preferences` y dura hasta una hora. Trate el valor como una preferencia suministrada por el cliente. Utilice [sesiones del lado del servidor](../../security/sessions/) para el estado de sesión y [protección CSRF](../../security/csrf/) para escritas autenticadas con cookie.
+Los manejadores de `/preferences/theme` establecen, leen y eliminan una preferencia de tema. La cookie solo es válida para el host que la emitió, se aplica a las rutas bajo `/preferences` y dura como máximo una hora. Trata el valor como una preferencia proporcionada por el cliente. Usa [sesiones en el servidor](../../security/sessions/) para el estado de la sesión y [protección contra CSRF](../../security/csrf/) para las operaciones de escritura autenticadas con cookies.
 
-Establecer otra cookie con el mismo nombre, dominio y ruta en la misma respuesta reemplaza el campo programado para ese alcance. Otros alcances mantienen sus propios campos `Set-Cookie`.
+Si en la misma respuesta estableces otra cookie con el mismo nombre, dominio y ruta, se sustituye el campo ya preparado para ese ámbito. Los demás ámbitos conservan sus propios campos `Set-Cookie`.
 
-Los manejadores de `/secure-preference` muestran `Secure`, `HttpOnly` y `SameSite` para su uso sobre HTTPS. Shoostr requiere `Secure` y ruta `/` para una cookie `__Host-`. Deje `Domain` sin establecer.
+Los manejadores de `/secure-preference` muestran cómo usar `Secure`, `HttpOnly` y `SameSite` a través de HTTPS. Shoostr exige `Secure` y la ruta `/` para una cookie `__Host-`. No establezcas `Domain`.
 
-Cree la cookie con `Cookie.secure(...)` antes de llamar a `withSameSite(Cookie.SameSite.NONE)`. Shoostr valida cada copia inmutable inmediatamente y rechaza `SameSite.NONE` a menos que `Secure` ya esté establecido.
+Crea la cookie con `Cookie.secure(...)` antes de llamar a `withSameSite(Cookie.SameSite.NONE)`. Shoostr valida de inmediato cada copia inmutable y rechaza `SameSite.NONE` si `Secure` no está ya establecido.
 
-Cuando tanto `Max-Age` como `Expires` están configurados, los clientes que admiten `Max-Age` lo utilizan para determinar la expiración. Configure cualquier política de caché de respuesta por separado.
+Si se establecen tanto `Max-Age` como `Expires`, los clientes que admiten `Max-Age` lo usan para determinar la caducidad. Configura por separado la política de caché de la respuesta.
 
 <Code code={application} lang="java" title="ResponseCookiesExample.java" />
 
@@ -36,14 +36,14 @@ Cuando tanto `Max-Age` como `Expires` están configurados, los clientes que admi
 
 Las pruebas HTTP crean la aplicación con `ResponseCookiesExample.application()`. `TestServer` la inicia en un puerto libre de la interfaz de bucle local y la detiene al cerrar el entorno de prueba.
 
-El almacén de cookies del cliente devuelve la preferencia de tema bajo `/preferences` hasta que la respuesta de borrado la expira. La prueba también verifica que establecer la preferencia deje `Cache-Control` sin establecer. Una ruta exclusiva para pruebas reemplaza y expira una cookie `theme` de ámbito mientras deja intacta la cookie `theme` de raíz. La prueba de cookie segura verifica que la respuesta de borrado mantenga la ruta original, `Secure`, `HttpOnly` y `SameSite`.
+El almacén de cookies del cliente envía la preferencia de tema bajo `/preferences` hasta que la respuesta de eliminación la hace caducar. La prueba también comprueba que al guardar la preferencia no se establece `Cache-Control`. Una ruta exclusiva de las pruebas sustituye y hace caducar una cookie `theme` limitada a una ruta concreta, sin tocar la cookie `theme` de la raíz. La prueba de la cookie segura comprueba que la respuesta de eliminación conserva la ruta original, `Secure`, `HttpOnly` y `SameSite`.
 
-La prueba de expiración verifica que el encabezado lleve una fecha `Expires` explícita junto con un `Max-Age` positivo. La prueba de copia verifica que el original permanezca sin cambios y que las combinaciones de atributos inválidas lancen `IllegalArgumentException` tan pronto como se realiza una copia.
+La prueba de caducidad comprueba que la cabecera incluye una fecha `Expires` explícita junto con un `Max-Age` positivo. La prueba de copia verifica que el original no cambia y que las combinaciones de atributos no válidas lanzan `IllegalArgumentException` en cuanto se crea la copia.
 
-Las verificaciones de encabezado validan los atributos emitidos. La aplicación de `Secure`, `HttpOnly` y `SameSite` por parte del navegador requiere pruebas de navegador.
+Las comprobaciones de cabeceras verifican los atributos enviados. Para comprobar que el navegador aplica `Secure`, `HttpOnly` y `SameSite`, se necesitan pruebas en un navegador.
 
 <Code code={test} lang="java" title="ResponseCookiesExampleTest.java" />
 
 ## Siguiente paso
 
-A continuación, [mantenga el estado de sesión y renueve los identificadores de sesión](../../security/sessions/) para gestionar el estado en el servidor.
+A continuación, [mantén el estado de la sesión y renueva sus identificadores](../../security/sessions/) para gestionar el estado en el servidor.

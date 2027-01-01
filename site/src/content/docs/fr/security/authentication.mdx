@@ -29,7 +29,7 @@ Utilisez l’[objet `Lifecycle` transmis à la fonction de configuration d’une
 - Appelez `lifecycle.withExtension(authentication)` pour protéger la route ou le groupe. Shoostr configure l’authentificateur lors de sa première sélection et se charge de libérer ses ressources. Les routes enfants héritent du choix du groupe.
 - Pour protéger les routes par défaut, appelez `app.withExtension(authentication)` avant de les enregistrer. Appelez `lifecycle.withoutExtension(authentication)` sur une route ou un groupe public pour exclure cette instance.
 - Appelez `lifecycle.withExtension(authentication)` dans une route ou un groupe descendant pour réactiver la même instance. Après l’exclusion, cette branche ne peut sélectionner que l’instance d’origine de l’authentificateur.
-- Des périmètres distincts peuvent utiliser des authentificateurs différents. Chaque point de terminaison peut exiger au plus une instance. Shoostr rejette les sélections incompatibles lors de l’enregistrement.
+- Des portées distinctes peuvent utiliser des authentificateurs différents. Chaque point de terminaison peut exiger au plus une instance. Shoostr rejette les sélections incompatibles lors de l’enregistrement.
 
 ## Exemple
 

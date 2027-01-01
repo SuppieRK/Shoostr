@@ -37,7 +37,7 @@ L’exemple crée le répertoire de stockage avant le démarrage et l’utilise 
 
 ## Test
 
-Les tests HTTP créent l’application avec `PersistUploadExample.application(directory)`. L’utilitaire `TestServer` la démarre sur un port libre de l’interface de bouclage et l’arrête à sa fermeture.
+Les tests HTTP créent l’application avec `PersistUploadExample.application(directory)`. `TestServer` la démarre sur un port disponible de l’interface de bouclage et l’arrête à la fermeture de l’environnement de test.
 
 Après la fermeture de l’application, les tests relisent un fichier de 4 octets et un autre de 20 000 octets. Deux fichiers envoyés sous le même nom contenant des séquences de traversée de répertoires reçoivent des noms distincts générés par l’application. Le contenu d’un fichier existant reste intact. Les tests utilisent une bibliothèque supplémentaire, Awaitility, pour attendre que le nettoyage ne laisse que les fichiers attendus.
 

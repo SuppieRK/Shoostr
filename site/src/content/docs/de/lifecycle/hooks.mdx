@@ -20,29 +20,29 @@ Das Beispiel verfolgt eine Anfrage vom Eingang der Header bis zum Abschluss.
 
 | Methode | Zeitpunkt |
 |------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------|
-| `onRequestHeaders` | Nachdem Request-Header verfügbar geworden sind, bevor die Verarbeitung der zugeordneten Route beginnt. Nur für die Anwendung, einschließlich Requests ohne zugeordnete Route. |
+| `onRequestHeaders` | Sobald die Anfrage-Header verfügbar sind und bevor die passende Route verarbeitet wird. Nur auf Anwendungsebene, auch für Anfragen ohne passende Route. |
 | `onRouteMatched` | Nach der Routenauswahl, vor der Prüfung einer bekannten Bodylänge und der Zulassungsprüfung. Das zusammengesetzte Routenmuster ist verfügbar. |
 | `beforeRouteHandler` | Nach der Prüfung der bekannten Anfragegröße und vor dem Handler. Wirf eine Ausnahme, um die Anfrage abzulehnen. Das Streamen der Antwort ist hier nicht möglich. |
 | `afterRouteHandler` | Nach erfolgreicher Rückkehr des Handlers der gewählten Route. Entfällt, wenn der Handler eine Ausnahme auslöst. |
-| `beforeResponseFlush` | Sofort vor jedem vom Framework betriebenen Response-Flush. Nur zum Lesen und wiederholbar für Streaming-Ausgaben. |
-| `afterResponseFlush` | Nach jedem vom Framework bestätigten Response-Flush. Nur zum Lesen und wiederholbar für Streaming-Ausgaben. |
+| `beforeResponseFlush` | Unmittelbar vor jedem vom Framework ausgeführten Flush der Antwort. Nur lesend. Kann bei Streaming mehrmals laufen. |
+| `afterResponseFlush` | Nach jedem festgeschriebenen Flush der Antwort durch das Framework. Nur lesend. Kann bei Streaming mehrmals laufen. |
 | `afterRequest` | Nach Abschluss der Anwendungs- und Transportverarbeitung. Der Callback erhält ein eigenständiges `RequestOutcome` ohne Zugriff auf die aktive Anfrage oder Antwort. |
 
-- In jeder passenden Phase laufen lokale Hooks vor den Anwendungshooks. Jeder Bereich behält seine Registrierungsreihenfolge bei.
+- In jeder Phase einer passenden Route laufen lokale Hooks vor den anwendungsweiten Hooks. Jeder Bereich behält seine Registrierungsreihenfolge bei.
 - Anwendungsweite Abschlussbeobachter sehen auch Anfragen ohne passende Route. Lokale Beobachter gelten nur für ausgewählte Endpunkte.
 - Eine Ausnahme unterbricht die normale Verarbeitung der Phase. Die [Ausnahmebehandlung](../../errors/exceptions/) bestimmt, wie ein Fehler vor dem Festschreiben der Antwort dargestellt wird.
 
-Wenn die Antwort eines Handlers normal abgeschlossen wird, können beide Flush-Callbacks den Anforderungskörper lesen. Der erste Lesevorgang kann in `afterResponseFlush` erfolgen.
+Wird die Antwort eines Handlers normal abgeschlossen, können beide Flush-Callbacks den Anfrage-Body lesen. Auch der erste Lesezugriff kann in `afterResponseFlush` stattfinden.
 
 | Situation | Was passiert |
 | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Endliche Antwort ohne `afterResponseFlush` | Shoostr verwirft nach `beforeResponseFlush` und vor dem Festschreiben alle verfügbaren ungelesenen Eingaben. Stehen bei HTTP/1 weitere ungelesene Daten noch aus, kündigt die Antwort mit `Connection: close` das Schließen der Verbindung an. Anschließend wird die Verbindung geschlossen. |
 | Endliche Antwort mit `afterResponseFlush` | Shoostr hält die Eingabe für den Callback verfügbar. Sind bei HTTP/1 noch ungelesene Bytes eines Bodys bekannter Länge vorhanden, setzt Shoostr vor dem Festschreiben den Header `Connection: close`. Bei blockweiser Übertragung mit unbekannter Länge setzt Shoostr denselben Header auch dann, wenn der Handler bereits den gesamten Body gelesen hat. |
-| Anfrage ohne Körper oder vollständig gelesener Körper bekannter Länge | Die HTTP/1-Verbindung kann wiederverwendet werden. |
-| Streaming-Antwort | Der Anforderungskörper bleibt nach einem frühen Flush lesbar. |
+| Anfrage ohne Body oder vollständig gelesener Body bekannter Länge | Die HTTP/1-Verbindung kann wiederverwendet werden. |
+| Streaming-Antwort | Der Anfrage-Body bleibt nach einem frühen Flush lesbar. |
 | HTTP/2 | HTTP/2 verarbeitet Eingaben ohne `Connection`-Header. |
 
-Eine Antwort kann abschließen, bevor der Client seinen gesamten Körper gesendet hat. Nach einer solchen frühen HTTP/1-Antwort verwirft Shoostr späte Eingaben, bis der Client fertig ist oder etwa eine Sekunde pausiert, oder bis [`earlyReplyTimeout`](../../application/server-options/) abgelaufen ist (standardmäßig 30 Sekunden). Dies gilt auch für Streaming-Antworten. Die Verbindung bleibt während dieser Zeit offen, aber `afterRequest` wartet nicht darauf.
+Eine Antwort kann fertig sein, bevor der Client den gesamten Body gesendet hat. Nach einer solchen vorzeitigen HTTP/1-Antwort verwirft Shoostr später eintreffende Daten, bis der Client fertig ist oder etwa eine Sekunde pausiert oder bis [`earlyReplyTimeout`](../../application/server-options/) abläuft (standardmäßig 30 Sekunden). Das gilt auch für Streaming-Antworten. Die Verbindung bleibt währenddessen offen, `afterRequest` wartet aber nicht darauf.
 
 Beim Erzeugen einer Fehlerantwort oder bei einer Ablehnung durch das Framework kann Shoostr verfügbare Eingabedaten vor dem Flush verwerfen, selbst wenn ein Callback für die Zeit danach registriert ist. Verlasse dich bei solchen Antworten nicht darauf, den Body erst in diesem Callback lesen zu können.
 
@@ -51,7 +51,7 @@ Bewahre `RequestOutcome` für Aufgaben auf, die erst nach Abschluss der Anfrage 
 - `statusCode()` liefert den festgeschriebenen Status oder `0`, wenn die Antwort nie festgeschrieben wurde.
 - `applicationFailure()` und `transportFailure()` melden den auslösenden Anwendungsfehler und den abschließenden Transportfehler getrennt.
 - `routePattern()` enthält nur die zusammengesetzte registrierte Pfadvorlage, etwa `/jobs/{id}`. Hat Shoostr keinen Endpunkt ausgewählt, ist der Wert `null`.
-- `method()` protokolliert die ursprüngliche HTTP-Methode.
+- `method()` enthält die ursprüngliche HTTP-Methode.
 
 Verwende `routePattern()` zur Kennzeichnung der Endpunkte in Protokollen und Metriken. Maskiere Sonderzeichen entsprechend dem Ausgabeformat. Fehlerobjekte enthalten unverarbeitete Diagnosedaten. Prüfe sie vor dem Protokollieren und übernimm sie weder in Antwortbodys noch in Metrik-Labels.
 
@@ -65,7 +65,7 @@ Die anwendungsweiten und die lokalen Hooks für `/jobs` melden die Phasen an ein
 
 ## Test
 
-`TestServer` startet die Anwendung von `RequestHooksExample.application(...)` auf einem freien Loopback-Port und beendet sie beim Schließen der Testumgebung.
+`TestServer` startet die Anwendung aus `RequestHooksExample.application(...)` auf einem freien Loopback-Port und beendet sie beim Schließen der Testumgebung.
 
 Die Tests prüfen den vollständigen Ablauf im Erfolgsfall und das zusammengesetzte Routenmuster. Sie prüfen außerdem, dass bei einer Ausnahme die Hooks für eine erfolgreiche Rückkehr entfallen und nur der anwendungsweite Beobachter Anfragen ohne passende Route sieht.
 

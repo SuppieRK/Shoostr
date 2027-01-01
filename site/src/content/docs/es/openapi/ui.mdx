@@ -12,48 +12,48 @@ import test from '../../../../../../examples/16-openapi/src/test/java/io/github/
 
 ## Descripción
 
-Servir la interfaz Swagger localmente para que los lectores puedan explorar su documento OpenAPI en un navegador. Registre la página, los activos y la especificación JSON generada en rutas separadas. Si la descripción de la API es privada, proteja las tres inscripciones.
+Sirve Swagger UI de forma local para que los lectores puedan explorar tu documento OpenAPI en el navegador. Registra la página, los recursos y la especificación JSON generada en rutas separadas. Si la descripción de la API es privada, protege los tres registros.
 
 :::note[Bibliotecas necesarias]
 - `io.github.suppierk:shoostr-openapi` proporciona el documento OpenAPI y el manejador de la interfaz local.
-- `io.github.suppierk:shoostr-pac4j` proporciona el adaptador pac4j para la autenticación de rutas.
-- `org.pac4j:pac4j-http` proporciona el `DirectBasicAuthClient` utilizado para la autenticación básica en este ejemplo.
+- `io.github.suppierk:shoostr-pac4j` proporciona el adaptador de pac4j para la autenticación de rutas.
+- `org.pac4j:pac4j-http` proporciona el `DirectBasicAuthClient` que se usa para la autenticación Basic en este ejemplo.
 
-Vea [Instalación de Maven y Gradle](../../start/libraries/) para las coordenadas publicadas de Shoostr.
+Consulta la [instalación con Maven y Gradle](../../start/libraries/) para conocer las coordenadas publicadas de Shoostr.
 :::
 
-Cree una instancia `OpenApi` y selecciónela con `withExtension(docs)` en las operaciones que desea describir. La primera selección configura la generación del documento. Cree el manejador de la interfaz con `docs.uiHandler("/docs/", "/openapi.json")`, luego agregue estas rutas GET.
+Crea una instancia de `OpenApi` y selecciónala con `withExtension(docs)` en las operaciones que quieras describir. La primera selección configura la generación del documento. Crea el manejador de la interfaz con `docs.uiHandler("/docs/", "/openapi.json")` y añade estas rutas GET.
 
-1. Servir `docs.handler()` en `/openapi.json`.
-2. Servir el manejador de la interfaz en `/docs/`, con la barra final.
-3. Reutilice el manejador de la interfaz en el comodín de activos `/docs/{*asset}`.
+1. Sirve `docs.handler()` en `/openapi.json`.
+2. Sirve el manejador de la interfaz en `/docs/`, con la barra final.
+3. Reutiliza el manejador de la interfaz en la ruta comodín de recursos `/docs/{*asset}`.
 
-El manejador de la interfaz sirve cuatro recursos preparados. Estos son la página HTML en `/docs/`, `swagger-ui.css`, `swagger-ui-bundle.js` y `swagger-initializer.js`. Otras rutas de activos devuelven `404`. Shoostr empaqueta el estilo y el JavaScript localmente y deshabilita el validador de especificación externa.
+El manejador de la interfaz sirve cuatro recursos preparados. Son la página HTML en `/docs/`, `swagger-ui.css`, `swagger-ui-bundle.js` y `swagger-initializer.js`. Las demás rutas de recursos devuelven `404`. Shoostr incluye localmente la hoja de estilos y el JavaScript y desactiva el validador externo de especificaciones.
 
-Este ejemplo selecciona la misma instancia de `Pac4j` en la ruta de especificación y los callbacks de `Lifecycle` del grupo de UI. Shoostr configura el adaptador en la primera selección. La autenticación del grupo se aplica tanto a la página como a la ruta de activos. El cliente Básico configurado verifica las credenciales antes de que Shoostr sirva esos recursos.
+Este ejemplo selecciona la misma instancia de `Pac4j` en las funciones de configuración `Lifecycle` de la ruta de la especificación y del grupo de la interfaz. Shoostr configura el adaptador en la primera selección. La autenticación del grupo se aplica tanto a la página como a la ruta de recursos. El cliente Basic configurado verifica las credenciales antes de que Shoostr sirva esos recursos.
 
-Las credenciales fijas son para pruebas locales. Para el despliegue, utilice un verificador de credenciales real y HTTPS. Consulte la [receta de pac4j](../../security/pac4j/).
+Las credenciales fijas son para pruebas locales. En el despliegue, usa un verificador de credenciales real y HTTPS. Consulta el [ejemplo con pac4j](../../security/pac4j/).
 
 ## Ejemplo
 
-`GET /me` tiene su propia autenticación de ruta. La declaración de seguridad de OpenAPI indica al UI qué credenciales espera la operación.
+`GET /me` tiene su propia autenticación de ruta. La declaración de seguridad de OpenAPI indica a la interfaz qué credenciales espera la operación.
 
-- Utilice **Authorize** para proporcionar las credenciales de API explícitamente. Vuelva a ingresarlas después de recargar la página.
-- La solicitud de especificación de mismo origen puede utilizar el inicio de sesión de la documentación. Las llamadas a API omiten las cookies del navegador y las credenciales HTTP en caché.
-- Utilice un cliente separado para operaciones de API que requieran cookies de sesión del navegador.
+- Usa **Authorize** para proporcionar de forma explícita las credenciales de la API. Introdúcelas de nuevo después de recargar la página.
+- La solicitud de la especificación, al ser del mismo origen, puede usar el inicio de sesión de la documentación. Las llamadas a la API omiten las cookies del navegador y las credenciales HTTP en caché.
+- Usa un cliente independiente para las operaciones de la API que requieran cookies de sesión del navegador.
 
-Utilice rutas literales de mismo origen para la UI y la especificación. Si el grupo de UI hereda los valores predeterminados de la documentación, llame a `hidden()` en su configuración de `OpenApi` para omitir la página y su comodín del documento. Para esquemas y metadatos de operaciones, consulte [describir operaciones HTTP con OpenAPI](../documents/).
+Usa rutas literales del mismo origen para la interfaz y la especificación. Si el grupo de la interfaz hereda los valores predeterminados de documentación, llama a `hidden()` en su configuración de `OpenApi` para omitir del documento la página y su ruta comodín. Para los esquemas y los metadatos de las operaciones, consulta [describir operaciones HTTP con OpenAPI](../documents/).
 
 <Code code={application} lang="java" title="OpenApiUiExample.java" />
 
 ## Prueba
 
-Las pruebas inician `OpenApiUiExample.application()` con `TestServer` en un puerto libre de la interfaz de bucle local. El entorno de prueba se encarga de detener la aplicación. Las pruebas verifican el desafío Básico en la página, cada activo y la especificación, y verifican el rechazo y la aceptación de credenciales en `/me`. Recuperan los activos locales, verifican `404` para un activo desconocido e inspeccionan el inicializador y la declaración de seguridad generada.
+Las pruebas inician `OpenApiUiExample.application()` con `TestServer` en un puerto libre de la interfaz de bucle local. El entorno de prueba se encarga de detener la aplicación. Las pruebas comprueban el desafío Basic en la página, en cada recurso y en la especificación, así como el rechazo y la aceptación de credenciales en `/me`. Obtienen los recursos locales, comprueban que un recurso desconocido devuelve `404` e inspeccionan el inicializador y la declaración de seguridad generada.
 
-El paquete JavaScript excede el límite de respuesta finita predeterminado en `Options`. La prueba lo recupera correctamente con la configuración predeterminada porque el manejador de la interfaz de usuario transmite el activo. Estas comprobaciones cubren las respuestas HTTP y la configuración del inicializador. La ejecución de Swagger UI en el navegador está fuera de su alcance.
+El paquete de JavaScript supera el límite predeterminado de `Options` para respuestas finitas. La prueba lo obtiene correctamente con la configuración predeterminada porque el manejador de la interfaz lo envía mediante streaming. Estas comprobaciones cubren las respuestas HTTP y los ajustes del inicializador. La ejecución de Swagger UI en el navegador queda fuera de su alcance.
 
 <Code code={test} lang="java" title="OpenApiUiExampleTest.java" />
 
 ## Siguiente paso
 
-A continuación, [revisar la política de autenticación](../../security/authentication/) para proteger las especificaciones y activos privados.
+A continuación, [revisa la política de autenticación](../../security/authentication/) para proteger las especificaciones y los recursos privados.

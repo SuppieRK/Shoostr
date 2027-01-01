@@ -12,43 +12,43 @@ import test from '../../../../../../examples/12-lifecycle/src/test/java/io/githu
 
 ## 说明
 
-服务器发送事件（SSE）流在处理器等待事件或写入输出时保持 HTTP 交换（exchange）处于打开状态。等待中的虚拟线程可以释放其载体以运行其他工作，同时交换保持打开。设置准入限制以控制应用程序同时服务的流数量。参见 [端点执行](../executors/)。
+在处理器等待事件或写入输出期间，服务器发送事件（SSE）流会使 HTTP 交互一直保持打开。等待中的虚拟线程可以让出其载体线程去执行其他工作，而交互仍保持打开。请设置准入限制，控制应用同时服务的流数量。请参阅[端点执行](../executors/)。
 
-添加 `io.github.resilience4j:resilience4j-bulkhead` 依赖项。Semaphore Bulkhead 为每个被接受的交换授予一个许可。
+添加 `io.github.resilience4j:resilience4j-bulkhead` 依赖。基于信号量的 bulkhead 为每个获准的交互授予一个许可。
 
-- 将 `maxConcurrentCalls` 设置为您的工作负载能够同时支持的流数量。
-- 将 `maxWaitDuration(Duration.ZERO)` 设置为当所有许可都被使用时立即拒绝请求。
+- 将 `maxConcurrentCalls` 设为你的工作负载能够同时支持的流数量。
+- 设置 `maxWaitDuration(Duration.ZERO)`，当所有许可都被占用时立即拒绝请求。
 
-应用程序拥有 Bulkhead、生产者以及对被拒绝请求的响应。
+bulkhead、生产者以及对被拒绝请求的响应都由应用负责。
 
 ## 示例
 
-`/events` 发送 `ready`，等待其生产者，然后发送生产者的文本。`/health` 在同一服务器外部于 Bulkhead 之外运行，并返回 `healthy`。
+`/events` 先发送 `ready`，等待其生产者，然后发送生产者提供的文本。`/health` 运行在同一服务器上，但不受 bulkhead 限制，返回 `healthy`。
 
-SSE 路由的配置回调接收 `Lifecycle`，该回调注册该路由的行为。`observe(...)` 工厂创建一个 `AtomicBoolean` 标志并将其存储为请求属性以供准入钩子使用。返回的 `RequestObservation` 捕获相同的标志和 Bulkhead，以便在请求完成时使用。
+SSE 路由的配置函数接收 `Lifecycle`，用于为该路由注册行为。工厂方法 `observe(...)` 创建一个 `AtomicBoolean` 标志，并将其存为请求属性，供准入钩子使用。返回的 `RequestObservation` 持有同一个标志和 bulkhead，供请求完成时使用。
 
-1. `beforeRouteHandler(...)` 钩子在处理器启动前获取许可并设置标志。如果 Bulkhead 已满，示例将 `BulkheadFullException` 映射为 `503` 并跳过处理器。
-2. 处理器在持有许可的情况下流式发送响应。处理器返回且观察者的调用作用域关闭后，许可仍不会立即释放。
-3. 在应用清理和传输终止（包括最终写入）之后，如果钩子获取了许可，终端 `complete(...)` 回调将释放该许可。
+1. `beforeRouteHandler(...)` 钩子在处理器启动之前获取许可并设置标志。如果 bulkhead 已满，本示例将 `BulkheadFullException` 映射为 `503`，并跳过处理器。
+2. 处理器在持有许可的情况下流式发送响应。即使处理器已返回且观测的调用作用域已关闭，许可仍会保留。
+3. 在应用清理完毕且传输终止（包括最后一次写入）之后，如果钩子获取过许可，最终的 `complete(...)` 回调会将其释放。
 
 参见 [请求生命周期钩子](../hooks/)。
 
-应用决定哪些路由共享限流器，以及它们的生产者如何停止。
+哪些路由共享同一个 bulkhead，以及它们的生产者如何停止，都由应用决定。
 
-- 生产者在处理器线程上运行。在关闭期间，请为其提供返回或配合中断的方式。
-- 客户端断开连接后，许可将保持持有状态，直到处理器完成且传输终止。
-- 此限流器覆盖本应用实例上的 `/events` 路由。请为原生 MCP 回调单独设置准入策略。
+- 生产者运行在处理器线程上。请确保它在关闭期间能够返回或响应中断。
+- 客户端断开连接后，许可会一直保留，直到处理器结束且传输终止。
+- 这个 bulkhead 只适用于当前应用实例上的 `/events`。请为原生 MCP 回调单独设置准入策略。
 
 <Code code={application} lang="java" title="StreamBulkheadExample.java" />
 
 ## 测试
 
-`TestServer` 从 `StreamBulkheadExample.application(...)` 启动应用，使用可用的回环端口，并拥有其关闭控制权。一个测试会保持 40 个流打开，同时 Jetty 平台池限制为 32 个线程。它会检查 `/health` 是否仍能响应，下一个流是否收到 `503`，以及在生产者完成后是否可以打开新流。
+`TestServer` 使用 `StreamBulkheadExample.application(...)` 创建的应用，在环回接口的可用端口上启动它，并负责将其关闭。其中一个测试在 Jetty 平台线程池上限为 32 个线程的情况下保持 40 个流打开。测试检查 `/health` 仍能响应、下一个流收到 `503`，以及生产者结束之后可以打开新的流。
 
-其他测试检查许可是否通过最终写入保持持有状态。它们还验证在生产者失败后、断开连接的流的生产者退出后以及关闭信号通知等待中的生产者后，许可是否再次可用。截止时间告诉测试需要等待多久才能获得这些结果。
+其他测试检查许可在最后一次写入完成之前一直保留。它们还验证在以下情况下许可会再次可用：生产者发生故障之后、已断开连接的流的生产者退出之后，以及关闭信号唤醒等待中的生产者时。测试中的期限决定等待这些结果的时长。
 
 <Code code={test} lang="java" title="StreamBulkheadExampleTest.java" />
 
 ## 下一步
 
-接下来，[关闭应用](../shutdown/) 以在释放其资源之前通知等待中的生产者。
+接下来，[关闭应用](../shutdown/)，先通知等待中的生产者，再释放它们的资源。

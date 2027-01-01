@@ -23,15 +23,15 @@ Para las rutas ordinarias, `Allow` enumera los métodos registrados en todas las
 
 Personaliza la respuesta generada con un [renderizador de estado](../../errors/statuses/).
 
-Un registro ordinario de `GET` maneja solo `GET`. En el ejemplo, `/read-only` devuelve `405` tanto para `HEAD` como para `OPTIONS`. Registra esos métodos explícitamente donde los necesites.
+Una ruta ordinaria registrada para `GET` solo procesa `GET`. En el ejemplo, `/read-only` devuelve `405` tanto para `HEAD` como para `OPTIONS`. Registra esos métodos explícitamente donde los necesites.
 
-[Montajes de recursos estáticos](../../resources/static/) manejan `HEAD` para archivos existentes. Una [política CORS](../../security/cors/) puede responder directamente con `204` a una preflight permitida.
+Los [puntos de montaje de recursos estáticos](../../resources/static/) procesan `HEAD` para los archivos existentes. Una [política CORS](../../security/cors/) puede responder directamente con `204` a una solicitud preliminar permitida.
 
 Registra la negociación inicial de WebSocket mediante las [API de WebSocket](../../websockets/managed/). Shoostr gestiona el [método `CONNECT` extendido de HTTP/2 para WebSockets](../../websockets/native/) por separado del enrutamiento habitual de `CONNECT`.
 
 ## Ejemplo
 
-El ejemplo registra siete métodos en `/notes` antes del inicio. El manejador de `HEAD` establece `X-Notes-Mode` y devuelve un cuerpo vacío. El manejador de `OPTIONS` devuelve `204` y establece `Allow` a los métodos registrados en `/notes`.
+El ejemplo registra siete métodos en `/notes` antes del inicio. El manejador de `HEAD` establece `X-Notes-Mode` y devuelve un cuerpo vacío. El manejador de `OPTIONS` devuelve `204` e indica en `Allow` los métodos registrados en `/notes`.
 
 Usa `route(...)` para los métodos sin función auxiliar específica. El ejemplo pasa el identificador de método `HttpMethods.PROPFIND` para registrar `/properties`. La sobrecarga que recibe una cadena acepta nombres de métodos reconocidos y distingue mayúsculas de minúsculas. Acepta `"PROPFIND"` y rechaza `"get"` y `"FETCH"` con una `IllegalArgumentException` durante el registro.
 
@@ -41,10 +41,10 @@ Usa `route(...)` para los métodos sin función auxiliar específica. El ejemplo
 
 Las pruebas HTTP crean la aplicación con `MethodsExample.application()`. `TestServer` la inicia en un puerto libre de la interfaz de bucle local y la detiene al cerrar el entorno de prueba.
 
-Las pruebas ejercitan cada método registrado, verifican las respuestas explícitas `HEAD` y `OPTIONS`, y distinguen una ruta desconocida (`404`) de un método no soportado (`405`). Cuando `Allow` lista varios métodos, las pruebas los comparan como un conjunto para que el orden del encabezado no afecte el resultado. Las pruebas de registro separadas aceptan `"PROPFIND"` y rechazan `"get"` y `"FETCH"`.
+Las pruebas envían una solicitud con cada método registrado, comprueban las respuestas explícitas a `HEAD` y `OPTIONS` y distinguen entre una ruta desconocida (`404`) y un método no admitido (`405`). Cuando `Allow` enumera varios métodos, las pruebas los comparan como un conjunto para que el orden en la cabecera no afecte al resultado. Otras pruebas comprueban que el registro acepta `"PROPFIND"` y rechaza `"get"` y `"FETCH"`.
 
 <Code code={test} lang="java" title="MethodsExampleTest.java" />
 
 ## Siguiente paso
 
-A continuación, [emparejar rutas y capturar parámetros](../patterns/) para aceptar valores en la URL.
+A continuación, aprende a [comparar rutas de URL y extraer parámetros](../patterns/) para aceptar valores en la URL.

@@ -15,36 +15,36 @@ import test from '../../../../../../examples/03-routing/src/test/java/io/github/
 
 ## Descripción
 
-Agrupe los endpoints relacionados bajo un prefijo común y configúrelos una sola vez. Las rutas hijas heredan la configuración del grupo.
+Agrupa los endpoints relacionados bajo un prefijo común y configúralos una sola vez. Las rutas hijas heredan la configuración del grupo.
 
-Utilice `path(...)` para crear un grupo. Su callback de registro recibe un valor `Routes` para ese grupo. Pase el mismo método de registro a varios grupos para reutilizar las definiciones de endpoints. Cada prefijo es relativo a su padre, incluso cuando comienza con `/`. Un grupo con el prefijo `/v1` dentro de `/api` registra rutas bajo `/api/v1`.
+Usa `path(...)` para crear un grupo. Su función de registro recibe un objeto `Routes` para ese grupo. Pasa el mismo método de registro a varios grupos para reutilizar las definiciones de los endpoints. Cada prefijo es relativo al del grupo superior, aunque empiece por `/`. Un grupo con el prefijo `/v1` dentro de `/api` registra sus rutas bajo `/api/v1`.
 
 Usa un prefijo vacío para compartir la configuración sin añadir un segmento a la ruta. Para registrar un endpoint en el propio prefijo del grupo, usa `get(handler)`. Usa `get("/", handler)` para registrar por separado el endpoint con barra final.
 
-El callback de configuración recibe un valor `Lifecycle`. Llame a `beforeRouteHandler(...)` en él para agregar un gancho de solicitud que las rutas hijas heredan. El gancho se ejecuta después del emparejamiento de rutas y cualquier autenticación requerida, antes del manejador del punto final. También puede [registrar un renderizador de excepciones](../../errors/exceptions/) para el grupo.
+La función de configuración recibe un objeto `Lifecycle`. Llama a su método `beforeRouteHandler(...)` para añadir un hook de solicitud que heredarán las rutas hijas. El hook se ejecuta después de seleccionar la ruta y de la autenticación, si se requiere, y antes del manejador del endpoint. También puedes [registrar un renderizador de excepciones](../../errors/exceptions/) para el grupo.
 
 ## Ejemplo
 
-El ejemplo utiliza `notes(...)` para registrar los mismos endpoints bajo `/api/v1/notes` y `/api/v2/notes`. Ambos grupos heredan el gancho que establece `X-API`. El grupo `/api/v2/notes` agrega un gancho que establece `X-Version`. El grupo sin ruta establece `X-Group` en `/status`. La ruta `/public` pertenece al ámbito raíz. La ruta anidada de cuenta lee `accountId` de su ruta padre e `id` de su propia ruta.
+El ejemplo usa `notes(...)` para registrar los mismos endpoints bajo `/api/v1/notes` y `/api/v2/notes`. Ambos grupos heredan el hook que establece `X-API`. El grupo `/api/v2/notes` añade un hook que establece `X-Version`. El grupo sin prefijo establece `X-Group` en `/status`. La ruta `/public` pertenece al ámbito raíz. La ruta anidada de la cuenta lee `accountId` de la ruta superior e `id` de la suya propia.
 
-Shoostr ejecuta el callback de configuración de cada grupo antes de su callback de registro. Ambos se ejecutan durante la configuración, antes de iniciar la aplicación. Los ganchos que registran se ejecutan durante el manejo de solicitudes.
+Shoostr ejecuta la función de configuración de cada grupo antes que su función de registro. Ambas se ejecutan durante la preparación, antes de que se inicie la aplicación. Los hooks que registran se ejecutan al procesar las solicitudes.
 
 <Code code={application} lang="java" title="RouteGroupsExample.java" />
 
-Los callbacks de registro y configuración se ejecutan de forma síncrona en el hilo llamador bajo el bloqueo de registro compartido de la aplicación. Las llamadas de registro desde otros hilos esperan hasta que el callback completo retorne, incluyendo sus grupos anidados. Se completa el trabajo de registro en ese hilo; un callback no debe esperar a que otro hilo registre rutas o cierre la misma aplicación.
+Las funciones de registro y configuración se ejecutan de forma síncrona en el hilo que las invoca, bajo el bloqueo de registro compartido de la aplicación. Las llamadas de registro desde otros hilos esperan a que termine la función completa, incluidos sus grupos anidados. Completa el registro en ese mismo hilo. La función no debe esperar a que otro hilo registre rutas o cierre la misma aplicación.
 
-Iniciar la aplicación desde un callback de registro es rechazado. Cerrar desde otro hilo espera a que el callback termine antes de finalizar el registro y comenzar la limpieza.
+Shoostr no permite iniciar la aplicación desde una función de registro. Si otro hilo solicita el cierre, espera a que la función termine antes de finalizar el registro y empezar a liberar los recursos.
 
-El alcance de las rutas comparte el estado de registro propiedad de la aplicación y no tiene una operación de limpieza separada.
+Los ámbitos de rutas comparten el estado de registro que gestiona la aplicación y no tienen una operación de limpieza propia.
 
 ## Prueba
 
 Las pruebas HTTP crean la aplicación con `RouteGroupsExample.application()`. `TestServer` la inicia en un puerto libre de la interfaz de bucle local y la detiene al cerrar el entorno de prueba.
 
-Las pruebas envían solicitudes a ambas versiones de `/notes` y verifican que `/api/v1/notes/` llegue a un manejador separado. Verifican que los encabezados del grupo permanezcan dentro de sus alcances y que la ruta de cuenta lea ambas capturas. Solicitudes como `/v1/notes` retornan `404`, confirmando que Shoostr resuelve `/v1` relativo a `/api`.
+Las pruebas envían solicitudes a ambas versiones de `/notes` y comprueban que `/api/v1/notes/` llega a otro manejador. También verifican que las cabeceras de cada grupo no salen de su ámbito y que la ruta de la cuenta lee los dos parámetros de la ruta. Las solicitudes como `/v1/notes` devuelven `404`, lo que confirma que Shoostr resuelve `/v1` en relación con `/api`.
 
 <Code code={test} lang="java" title="RouteGroupsExampleTest.java" />
 
 ## Siguiente paso
 
-Después, [leer y escribir JSON](../../json/codec/) para usar valores Java en los cuerpos de solicitud y respuesta.
+A continuación, aprende a [leer y escribir JSON](../../json/codec/) para usar valores de Java en los cuerpos de las solicitudes y respuestas.

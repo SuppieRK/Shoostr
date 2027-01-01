@@ -15,13 +15,13 @@ import test from '../../../../../../examples/16-openapi/src/test/java/io/github/
 Veröffentliche ein OpenAPI-Dokument, damit Leser und Tools die Operationen, Parameter und Darstellungen deiner API einsehen können. Deine Anwendung implementiert weiterhin die Operationen, prüft Eingaben, wählt Codecs aus und setzt Zugriffsregeln durch. Jedes Dokument beschreibt die Routen, die seinen Provider auswählen. Richte den Zugriff für die Operationen und für jede Dokument-URL separat ein. Siehe [OpenAPI-Spezifikation 3.1.1](https://spec.openapis.org/oas/v3.1.1.html).
 
 :::note[Benötigte Bibliotheken]
-- `io.github.suppierk:shoostr-openapi` stellt `OpenApi` bereit und zieht die Swagger-Modellklassen mit ein.
-- `tools.jackson.core:jackson-databind` ist die Jackson 3-Bibliothek, die das Beispiel zum Lesen und Schreiben von JSON verwendet. Der Anbieter enthält sie bereits als Abhängigkeit.
+- `io.github.suppierk:shoostr-openapi` stellt `OpenApi` bereit und bindet die Modellklassen von Swagger ein.
+- `tools.jackson.core:jackson-databind` ist die Jackson-3-Bibliothek, mit der das Beispiel JSON liest und schreibt. Der Provider bringt sie bereits als Abhängigkeit mit.
 
-Siehe [Maven- und Gradle-Installation](../../start/libraries/) für veröffentlichte Shoostr-Koordinaten.
+Die veröffentlichten Koordinaten von Shoostr findest du unter [Installation mit Maven und Gradle](../../start/libraries/).
 :::
 
-Der Shoostr-Provider `OpenApi` sammelt die expliziten Beschreibungen der Operationen aus den registrierten Routen. Das Beispiel beschreibt eine Item-API und stellt ihr Dokument zusammen mit einem separaten Dokument für Betriebsfunktionen bereit.
+Der Shoostr-Provider `OpenApi` sammelt die expliziten Beschreibungen der Operationen aus den registrierten Routen. Das Beispiel beschreibt eine API für Elemente und stellt ihr Dokument zusammen mit einem separaten Dokument für Betriebsfunktionen bereit.
 
 1. Erstelle eine `OpenApi`-Instanz und registriere wiederverwendbare Schemata explizit als Swagger-Modelle vom Typ `Schema`.
 2. Wähle die Instanz im Callback der Route oder Gruppe mit `lifecycle.withExtension(docs)` am `Lifecycle`-Objekt aus. Lege die Metadaten der Operation am zurückgegebenen `OpenApiOperation`-Objekt fest. Bei der ersten Auswahl wird der Provider automatisch installiert.
@@ -29,14 +29,14 @@ Der Shoostr-Provider `OpenApi` sammelt die expliziten Beschreibungen der Operati
 
 Der Provider erstellt das Dokument aus den Metadaten der registrierten Routen und deinen expliziten Modellen. Gib Schemata und Medientypen auch dann an, wenn der Handler einen Codec verwendet.
 
-Shoostr prüft die veröffentlichten Operationen während des Starts.
+Shoostr prüft die veröffentlichten Operationen beim Start.
 
 - Deklariere jeden Pfadparameter mit dem exakten Namen aus der Pfadvorlage und markiere ihn als erforderlich.
-- Gib für einen Parameter mit Einschränkungen ein Inline-Schema mit `string` als einzigem Typ an. Shoostr lehnt für solche Parameter Referenzen und inhaltsbasierte Deklarationen ab. Das veröffentlichte Schema verlangt sowohl die Einschränkung der Route als auch die Einhaltung eines bereits im Schema enthaltenen Musters.
-- Der Start scheitert bei einer veröffentlichten Catch-all-Route, einer nicht unterstützten HTTP-Methode, einer fehlenden Pfadparameterdeklaration, einer doppelten Operations-ID oder einem mehrdeutigen Operationspfad.
+- Gib für einen Parameter mit Einschränkungen ein Inline-Schema mit `string` als einzigem Typ an. Referenzen und inhaltsbasierte Deklarationen lehnt Shoostr für solche Parameter ab. Das veröffentlichte Schema verlangt, dass sowohl die Einschränkung der Route als auch ein bereits im Schema enthaltenes Muster erfüllt ist.
+- Der Start scheitert bei einer veröffentlichten Auffangroute, einer nicht unterstützten HTTP-Methode, einer fehlenden Deklaration eines Pfadparameters, einer doppelten Operations-ID oder einem mehrdeutigen Operationspfad.
 - Shoostr prüft bekannte lokale Komponentenreferenzen anhand des Dokuments. Externe Verweise und andere JSON-Schema-Referenzen bleiben unverändert. Verwende zur vollständigen Validierung von JSON-Schemata oder zur Auflösung von Referenzen einen separaten Validator.
 
-Ein Endpunkt beginnt mit seiner eigenen Kopie aller Gruppenvorgaben. Änderungen an dieser Kopie folgen diesen Regeln.
+Ein Endpunkt beginnt mit einer eigenen Kopie der Gruppenvorgaben. Für Änderungen an dieser Kopie gelten folgende Regeln.
 
 | Feld | Wirkung im untergeordneten Bereich |
 | --- | --- |
@@ -50,7 +50,7 @@ Die Konfigurationsmethoden findest du unter [OpenApiOperation](https://github.co
 
 ## Beispiel
 
-Die Item-API verwendet das Schema `Item` für JSON-Anfragen und -Antworten. Die GET-Route deklariert ihren numerischen Parameter `id`. `POST /api/items` prüft die Eingabe selbst und gibt `400` zurück, wenn das JSON ungültig ist, der Name fehlt, leer oder keine Zeichenkette ist oder weitere JSON-Werte folgen. `GET /operations/status` wählt eine zweite `OpenApi`-Instanz aus und erscheint nur im Dokument unter `/internal-openapi.json`. Die Item-Operationen stehen in `/openapi.json`.
+Die API für Elemente verwendet das Schema `Item` für JSON-Anfragen und -Antworten. Die GET-Route deklariert ihren numerischen Parameter `id`. `POST /api/items` prüft die Eingabe selbst und gibt `400` zurück, wenn das JSON ungültig ist, der Name fehlt, leer oder keine Zeichenkette ist oder weitere JSON-Werte folgen. `GET /operations/status` wählt eine zweite `OpenApi`-Instanz aus und erscheint nur im Dokument unter `/internal-openapi.json`. Die Operationen für Elemente stehen in `/openapi.json`.
 
 Vor dem Start des Listeners erzeugt Shoostr das Dokument aus den Routenmetadaten. Der Dokument-Handler liefert danach immer dieselben JSON-Bytes. Erst bei echten Anfragen werden Handler ausgeführt und Verfügbarkeitsbedingungen geprüft. Bedingte Routen bleiben auch bei Nichtverfügbarkeit dokumentiert. Mit `hidden()` schließt du eine ausgewählte Route oder Gruppe aus.
 

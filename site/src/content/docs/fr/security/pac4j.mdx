@@ -12,54 +12,54 @@ import test from '../../../../../../examples/14-security/src/test/java/io/github
 
 ## Description
 
-Utilisez l'adaptateur `Pac4j` de Shoostr lorsque chaque requête protégée transporte ses propres identifiants. Un `DirectClient` pac4j lit ces identifiants depuis la requête actuelle et les valide pour obtenir un profil utilisateur. Les flux de connexion navigateur avec redirections et retours utilisent des clients indirects et nécessitent une intégration séparée.
+Utilisez l’adaptateur `Pac4j` de Shoostr lorsque chaque requête protégée contient ses propres identifiants. Un `DirectClient` de pac4j lit ces identifiants dans la requête en cours et les valide pour obtenir un profil utilisateur. Les parcours de connexion dans un navigateur avec redirections et rappels utilisent des clients indirects et nécessitent une intégration distincte.
 
 :::note[Bibliothèques requises]
-- `io.github.suppierk:shoostr-pac4j` — l'adaptateur pac4j de Shoostr.
+- `io.github.suppierk:shoostr-pac4j` — l’adaptateur pac4j de Shoostr.
 - `org.pac4j:pac4j-http` — le `DirectBasicAuthClient` utilisé dans cet exemple.
 
-Voir [installation Maven et Gradle](../../start/libraries/) pour les coordonnées Shoostr publiées.
+Consultez la page d’[installation avec Maven et Gradle](../../start/libraries/) pour connaître les coordonnées publiées de Shoostr.
 :::
 
-1. Configurez l'authentificateur du client direct. Pour les types de clients et les formats d'identifiants, consultez la [référence du client HTTP pac4j 6.6](https://www.pac4j.org/6.6.x/docs/clients/http.html).
-2. Créez `Pac4j` avec le client configuré et un défi `WWW-Authenticate`. Cet exemple transmet également un autoriseur pour la vérification des rôles. Gardez la configuration du client fixe pendant que l'application sert les requêtes.
-3. Appellez `lifecycle.withExtension(authentication)` sur le `Lifecycle` fourni au callback de configuration de route ou de groupe. Shoostr configure l'adaptateur lors du premier choix. Pour l'héritage et les exclusions, consultez [l'authentification de route](../authentication/).
+1. Configurez l’authentificateur du client direct. Pour les types de clients et les formats d’identifiants, consultez la [référence des clients HTTP de pac4j 6.6](https://www.pac4j.org/6.6.x/docs/clients/http.html).
+2. Créez `Pac4j` avec le client configuré et un défi `WWW-Authenticate`. Cet exemple transmet aussi un composant d’autorisation pour vérifier le rôle. Ne modifiez pas la configuration du client pendant que l’application traite des requêtes.
+3. Appelez `lifecycle.withExtension(authentication)` sur l’objet `Lifecycle` transmis à la fonction de configuration de la route ou du groupe. Shoostr configure l’adaptateur lors de la première sélection. Pour l’héritage et les exclusions, consultez [l’authentification des routes](../authentication/).
 
-L'adaptateur rejette les champs `Authorization` dupliqués avant d'appeler le client. Pour les requêtes qui passent ce contrôle, il effectue les étapes suivantes dans l'ordre.
+L’adaptateur rejette les champs `Authorization` en double avant d’appeler le client. Pour les requêtes qui passent ce contrôle, il effectue les étapes suivantes dans l’ordre.
 
-1. Demandez au client direct d'extraire et de valider les identifiants.
-2. Obtenez un profil à partir des identifiants validés et vérifiez qu'il n'est pas expiré.
-3. Attachez le principal du profil à la requête.
-4. Passez le profil à l'autoriseur configuré.
+1. Il demande au client direct d’extraire et de valider les identifiants.
+2. Il obtient un profil à partir des identifiants validés et vérifie qu’il n’a pas expiré.
+3. Il associe le principal du profil à la requête.
+4. Il transmet le profil au composant d’autorisation configuré.
 
-Les identifiants manquants ou rejetés, ainsi que les profils manquants ou expirés, reçoivent un code `401` avec le défi configuré. Un autorisateur qui refuse un profil vérifié déclenche un `403`.
+Si les identifiants sont absents ou refusés, ou si le profil est absent ou expiré, la réponse est `401` avec le défi configuré. Si un composant d’autorisation refuse un profil vérifié, la réponse est `403`.
 
 ## Exemple
 
-L'exemple sélectionne un adaptateur pour le groupe `/accounts`. L'authentificateur vérifie les comptes locaux et attribue le rôle `administrator` à `admin`.
+L’exemple sélectionne un adaptateur pour le groupe `/accounts`. L’authentificateur vérifie les comptes locaux et attribue à `admin` le rôle `administrator`.
 
 | Route | Résultat |
 | --- | --- |
-| `/accounts/me` | Retourne le nom de l'appelant authentifié. |
-| `/accounts/admin` | Retourne `permitted` pour un appelant disposant du rôle `administrator`. |
+| `/accounts/me` | Renvoie le nom de l’appelant authentifié. |
+| `/accounts/admin` | Renvoie `permitted` pour un appelant ayant le rôle `administrator`. |
 
-Les mots de passe fixes sont destinés aux tests locaux. Remplacez le fixture par la validation des identifiants de votre application. Utilisez HTTPS pour les identifiants HTTP Basic en dehors d'un test local contrôlé. Consultez les [considérations de sécurité HTTP Basic](https://www.rfc-editor.org/rfc/rfc7617.html#section-4).
+Les mots de passe fixes sont réservés aux tests locaux. Remplacez la vérification de test par la validation des identifiants de votre application. Utilisez HTTPS pour les identifiants HTTP Basic en dehors d’un test local contrôlé. Consultez les [considérations de sécurité de HTTP Basic](https://www.rfc-editor.org/rfc/rfc7617.html#section-4).
 
-Les paramètres de session et de proxy appartiennent à l'application.
+Les paramètres de session et de proxy relèvent de l’application.
 
-- L'adaptateur authentifie chaque requête protégée sans créer de session ni stocker un profil dans celle-ci, même lorsque l'application active les sessions.
-- Le contexte de sécurité pac4j utilise `request.isEffectivelySecure()`. Il utilise le protocole de transfert de confiance lorsque celui-ci est disponible et vérifie le TLS direct dans le cas contraire. Si un proxy termine le TLS, configurez la confiance explicitement avant de vous fier au schéma transféré. Consultez [la confiance du proxy](../proxies/).
+- L’adaptateur authentifie chaque requête protégée sans créer de session ni y stocker de profil, même lorsque l’application active les sessions.
+- Le contexte de sécurité de pac4j utilise `request.isEffectivelySecure()`. Si un protocole transmis par un proxy de confiance est disponible, il l’utilise. Sinon, il vérifie si la connexion directe utilise TLS. Si un proxy termine TLS, configurez explicitement la confiance avant de vous fier au schéma transmis. Consultez [les proxys de confiance](../proxies/).
 
 <Code code={application} lang="java" title="Pac4jAuthenticationExample.java" />
 
 ## Test
 
-Les tests lancent `Pac4jAuthenticationExample.application()` avec `TestServer` sur un port de boucle disponible. Le fixture gère l'arrêt de l'application.
+Les tests démarrent `Pac4jAuthenticationExample.application()` avec `TestServer` sur un port disponible de l’interface de bouclage. L’environnement de test se charge d’arrêter l’application.
 
-Les tests envoient des identifiants HTTP Basic et vérifient le principal résultant ainsi que la décision de rôle. Les requêtes avec des identifiants manquants, rejetés ou dupliqués reçoivent un `401`. Un lecteur vérifié reçoit un `403` sur `/accounts/admin`, tandis qu'un admin vérifié réussit. Avec les sessions activées, les tests vérifient que l'authentification ne définit aucun cookie de session et qu'une requête ultérieure ne possède toujours aucune session.
+Les tests envoient des identifiants HTTP Basic et vérifient le principal obtenu ainsi que la décision liée au rôle. Les requêtes dont les identifiants sont absents, refusés ou en double reçoivent `401`. Sur `/accounts/admin`, un lecteur authentifié reçoit `403` et un administrateur authentifié obtient l’accès. Lorsque les sessions sont activées, les tests vérifient que l’authentification ne définit aucun cookie de session et qu’une requête ultérieure n’a toujours pas de session.
 
 <Code code={test} lang="java" title="Pac4jAuthenticationExampleTest.java" />
 
 ## Étape suivante
 
-Ensuite, [utilisez des sessions HTTP natives](../sessions/) pour conserver l'état de l'application entre les requêtes du navigateur.
+Ensuite, [utilisez des sessions HTTP natives](../sessions/) pour conserver l’état de l’application entre les requêtes du navigateur.

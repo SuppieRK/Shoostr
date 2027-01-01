@@ -12,43 +12,43 @@ import test from '../../../../../../examples/06-responses/src/test/java/io/githu
 
 ## 说明
 
-使用 `setHeader(...)` 替换字段的值，使用 `addHeader(...)` 追加独立的字段。当读取回值时，每个字段保持独立，字段内的逗号也保留为其值的一部分。
+使用 `setHeader(...)` 替换某个字段的值，使用 `addHeader(...)` 追加一个单独的字段。读取这些值时，各个字段保持独立，字段内的逗号仍是值的一部分。
 
-字段名称不区分大小写，包括在快照中。直接传递字符串，或使用 `HttpHeaders` 常量通过 `value()` 获取线协议名称。
+字段名不区分大小写，快照中也是如此。可以直接传入字符串，也可以通过 `HttpHeaders` 常量的 `value()` 获取实际传输的字段名。
 
 | 操作 | 用法 |
 | --- | --- |
 | 用一个值替换所有现有值 | `setHeader(name, value)` |
 | 追加一个独立的字段 | `addHeader(name, value)` |
 | 移除所有同名字段 | `removeHeader(name)` |
-| 读取第一个值 | `header(name)` 在字段缺失时返回 `null`。 |
-| 按顺序读取所有值 | `headers(name)` 在字段缺失时返回空列表。 |
+| 读取第一个值 | 字段不存在时，`header(name)` 返回 `null`。 |
+| 按顺序读取所有值 | 字段不存在时，`headers(name)` 返回空列表。 |
 | 获取所有字段的快照 | `headerMap()` |
 
-`headers(name)` 和 `headerMap()` 返回不可变快照。后续对响应的更改不会改变它们。
+`headers(name)` 和 `headerMap()` 返回不可变快照。之后对响应的修改不会影响它们。
 
-Shoostr 将 `Content-Length` 和 `Transfer-Encoding` 作为 HTTP 分帧的一部分进行管理。通过响应头 API 设置、追加或删除任一字段都会抛出 `IllegalArgumentException`。
+`Content-Length` 和 `Transfer-Encoding` 属于 HTTP 消息分帧，由 Shoostr 管理。通过响应头 API 设置、追加或移除其中任何一个字段，都会抛出 `IllegalArgumentException`。
 
 ## 示例
 
-`/headers` 端点会在追加另一个字段之前，以快照形式捕获两个 `Link` 字段，同时替换模式字段并移除临时字段。其正文返回当前值以及未更改的快照值。`HttpHeaders` 提供标准名称，并且通过 `HttpHeaders.of(...)` 也支持显式的自定义名称。
+`/headers` 端点先用快照保存两个 `Link` 字段，然后再追加一个同名字段、替换模式字段并移除临时字段。响应体同时返回当前值和快照中未变的值。`HttpHeaders` 提供标准名称，也可以通过 `HttpHeaders.of(...)` 显式使用自定义名称。
 
-在响应提交之前设置头部。仅在响应所属线程上并在请求处理生命周期内访问实时 `Response`。有关接收方如何解释重复字段，请参阅 [HTTP 字段行](https://www.rfc-editor.org/rfc/rfc9110.html#section-5.2)。
+请在响应提交之前设置响应头。只能在所属线程上、且在请求处理期间访问当前的 `Response` 对象。有关接收方如何解释重复字段，请参阅 [HTTP 字段行](https://www.rfc-editor.org/rfc/rfc9110.html#section-5.2)。
 
 <Code code={application} lang="java" title="ResponseHeadersExample.java" />
 
-`HttpHeaders.of(name)` 验证自定义名称并保留其拼写，而不进行注册。`HttpHeaders.httpHeader(name)` 不区分大小写地查找内置的线协议名称，对于未知名称返回空的 `Optional`。查找过程包含历史条目和保留条目。保留的 `CLOSE` 名称标识连接选项，请勿将其放入响应字段中。
+`HttpHeaders.of(name)` 会验证自定义名称并保留其写法，但不会注册该名称。`HttpHeaders.httpHeader(name)` 按实际传输的名称查找内置条目，不区分大小写，名称未知时返回空的 `Optional`。查找范围包括历史条目和保留条目。保留名称 `CLOSE` 表示连接选项，请勿将其用作响应字段。
 
 ## 测试
 
-HTTP 测试使用 `ResponseHeadersExample.application()` 创建应用。`TestServer` 在可用的回环端口上启动它，并在夹具关闭时将其关闭。
+HTTP 测试使用 `ResponseHeadersExample.application()` 创建应用。`TestServer` 在环回接口的可用端口上启动应用，并在自身关闭时停止应用。
 
-客户端接收三个独立的 `Link` 字段。第一个字段在一个值中保留两个逗号分隔的成员。`X-Mode` 变为 `ready`，`X-Temporary` 被移除，而之前的快照仍持有 `draft` 和两个 `Link` 字段。
+客户端收到三个独立的 `Link` 字段。第一个字段的单个值中保留了以逗号分隔的两个成员。`X-Mode` 变为 `ready`，`X-Temporary` 被移除，而之前的快照中仍是 `draft` 和两个 `Link` 字段。
 
-快照测试检查不区分大小写的查找、缺失字段以及映射及其列表的不可变性。框架测试检查所有三种突变方法均拒绝 `Content-Length` 和 `Transfer-Encoding`，并抛出 `IllegalArgumentException`。Shoostr 仍为测试响应发送 `Content-Length: 7`。
+快照测试检查不区分大小写的查找、缺失的字段，以及 Map 及其列表的不可变性。分帧测试确认三个修改方法都会拒绝 `Content-Length` 和 `Transfer-Encoding`，并抛出 `IllegalArgumentException`。Shoostr 仍会为测试响应发送 `Content-Length: 7`。
 
 <Code code={test} lang="java" title="ResponseHeadersExampleTest.java" />
 
 ## 下一步
 
-接下来，[重定向请求](../redirects/) 以选择目标地址和重定向状态码。
+接下来，[重定向请求](../redirects/)，选择目标地址和重定向状态码。

@@ -1,6 +1,6 @@
 ---
 title: "Exécuter les hooks du cycle de vie et suivre la fin des requêtes"
-description: "Ajoutez des points d’accroche globaux et locaux aux requêtes. Consultez les routes enregistrées et conservez le bilan des requêtes réussies, en échec ou sans route correspondante."
+description: "Ajoutez aux requêtes des hooks globaux et locaux. Consultez les routes enregistrées et conservez le bilan des requêtes réussies, en échec ou sans route correspondante."
 next:
   label: "Choisir le mode d’exécution d’un point de terminaison"
   link: ../executors/
@@ -12,65 +12,65 @@ import test from '../../../../../../examples/12-lifecycle/src/test/java/io/githu
 
 ## Description
 
-Exécuter votre code à des points spécifiques du traitement HTTP. Chaque hook de requête s'exécute lors d'une phase nommée, telle que après la correspondance de route ou avant le gestionnaire. La phase détermine si le callback peut lire ou modifier une requête ou une réponse en cours d'exécution.
+Exécutez votre code à des moments précis du traitement HTTP. Chaque hook de requête s’exécute pendant une phase nommée, par exemple après la correspondance d’une route ou avant le gestionnaire. La phase détermine si la fonction de rappel peut lire ou modifier la requête ou la réponse en cours.
 
-Enregistrer les hooks d'application sur `Shoostr` avant le démarrage. Pour une route ou un groupe, enregistrer les hooks locaux directement sur le `Lifecycle` intégré fourni pour cet étendue. Un observateur terminal reçoit un `RequestOutcome`, un résumé détaché disponible après la finalisation de l'application et la terminaison du transport.
+Enregistrez les hooks de l’application sur `Shoostr` avant le démarrage. Pour une route ou un groupe, enregistrez les hooks locaux directement sur l’objet intégré `Lifecycle` fourni pour cette portée. Un observateur de fin reçoit `RequestOutcome`, un résumé indépendant de la requête, disponible une fois terminés le traitement par l’application et le transport.
 
-L'exemple suit une requête de la réception des en-têtes jusqu'à son achèvement.
+L’exemple suit une requête depuis la réception des en-têtes jusqu’à la fin du traitement.
 
-| Méthode | Lorsqu'il s'exécute |
+| Méthode | Moment d’exécution |
 |------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------|
-| `onRequestHeaders` | Après que les en-têtes de requête soient disponibles, avant le traitement de la route correspondante. Application uniquement, y compris les requêtes sans route correspondante. |
-| `onRouteMatched` | Après qu'une route corresponde, avant la vérification de la longueur du corps connue et les portes d'admission. Le motif de route composé est disponible. |
-| `beforeRouteHandler` | Après la vérification de la taille de requête connue, avant le gestionnaire. Lancer pour rejeter la requête ; le streaming de réponse n'est pas disponible. |
-| `afterRouteHandler` | Après que le gestionnaire correspondant ait retourné avec succès ; ignoré lorsqu'il lance une exception. |
-| `beforeResponseFlush` | Immédiatement avant chaque flush de réponse possédé par le framework. Lecture seule et répétable pour la sortie de streaming. |
-| `afterResponseFlush` | Après chaque flush de réponse possédé par le framework et engagé. Lecture seule et répétable pour la sortie de streaming. |
-| `afterRequest` | Après la finalisation de l'application et la terminaison du transport. Reçoit un `RequestOutcome` détaché, pas une requête ou une réponse en cours d'exécution. |
+| `onRequestHeaders` | Dès que les en-têtes de requête sont disponibles, avant le traitement de la route correspondante. Uniquement au niveau de l’application, y compris pour les requêtes sans route correspondante. |
+| `onRouteMatched` | Après la correspondance d’une route, avant le contrôle de la longueur connue du corps et les contrôles d’admission. Le motif de route complet est disponible. |
+| `beforeRouteHandler` | Après le contrôle de la taille connue de la requête, avant le gestionnaire. Levez une exception pour rejeter la requête. La diffusion de la réponse en continu n’est pas disponible à ce stade. |
+| `afterRouteHandler` | Après l’exécution réussie du gestionnaire de la route. Ignoré si le gestionnaire lève une exception. |
+| `beforeResponseFlush` | Juste avant chaque vidage de la réponse effectué par le framework. Lecture seule. Peut se répéter lors d’une diffusion en continu. |
+| `afterResponseFlush` | Après chaque vidage de la réponse engagé par le framework. Lecture seule. Peut se répéter lors d’une diffusion en continu. |
+| `afterRequest` | Une fois terminés le traitement par l’application et le transport. Reçoit un `RequestOutcome` indépendant, et non la requête ou la réponse en cours. |
 
-- Dans chaque phase correspondante, les hooks locaux s'exécutent avant les hooks d'application. Chaque portée conserve son ordre d'enregistrement.
-- Les observateurs terminaux d'application voient également les requêtes non correspondantes. Les observateurs locaux s'appliquent uniquement aux points de terminaison sélectionnés.
-- Une exception arrête la phase ordinaire. [Gestion des exceptions](../../errors/exceptions/) détermine comment rendre une erreur avant que la réponse ne soit engagée.
+- Dans chaque phase d’une route correspondante, les hooks locaux s’exécutent avant ceux de l’application. Chaque portée conserve son ordre d’enregistrement.
+- Les observateurs de fin de l’application voient aussi les requêtes sans route correspondante. Les observateurs locaux ne s’appliquent qu’aux points de terminaison sélectionnés.
+- Une exception interrompt la phase normale. La [gestion des exceptions](../../errors/exceptions/) détermine comment représenter un échec avant l’engagement de la réponse.
 
-Lorsque la réponse d'un gestionnaire se termine normalement, les deux callbacks de vidage peuvent lire le corps de la requête. La première lecture peut se produire dans `afterResponseFlush`.
+Lorsque la réponse d’un gestionnaire se termine normalement, les deux fonctions de rappel de vidage peuvent lire le corps de la requête. La première lecture peut avoir lieu dans `afterResponseFlush`.
 
-| Situation | Quel est le résultat |
+| Situation | Ce qui se passe |
 | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Réponse finie sans `afterResponseFlush` | Shoostr élimine les entrées non lues disponibles après `beforeResponseFlush` et avant l'engagement. Si l'entrée non lue est toujours indisponible sur HTTP/1, la réponse annonce `Connection: close` et la connexion se ferme. |
-| Réponse finie avec `afterResponseFlush` | Shoostr conserve l'entrée disponible pour le callback. Sur HTTP/1, il annonce `Connection: close` avant l'engagement si le transport possède des octets non lus provenant d'un corps de longueur connue. Un corps chunké de longueur inconnue déclenche le même en-tête même si le gestionnaire l'a lu en entier. |
+| Réponse finie sans `afterResponseFlush` | Shoostr supprime les données d’entrée disponibles et non lues après `beforeResponseFlush` et avant l’engagement. Si, en HTTP/1, des données non lues ne sont pas encore arrivées, la réponse annonce `Connection: close` et la connexion se ferme. |
+| Réponse finie avec `afterResponseFlush` | Shoostr garde les données d’entrée disponibles pour la fonction de rappel. En HTTP/1, il annonce `Connection: close` avant l’engagement s’il reste au transport des octets non lus d’un corps de longueur connue. Un corps de longueur inconnue envoyé par blocs entraîne le même en-tête, même si le gestionnaire l’a entièrement lu. |
 | Requête sans corps ou corps de longueur connue entièrement lu | La connexion HTTP/1 peut être réutilisée. |
-| Réponse en flux | Le corps de la requête reste lisible après un vidage précoce. |
-| HTTP/2 | HTTP/2 gère l'entrée sans en-tête `Connection`. |
+| Réponse en continu | Le corps de la requête reste lisible après un vidage précoce. |
+| HTTP/2 | HTTP/2 gère l’entrée sans en-tête `Connection`. |
 
-Une réponse peut se terminer avant que le client n'ait envoyé son corps entier. Après une telle réponse HTTP/1 précoce, Shoostr élimine les entrées tardives jusqu'à ce que le client termine ou pause pendant environ une seconde, ou jusqu'à ce que [`earlyReplyTimeout`](../../application/server-options/) expire (30 secondes par défaut). Cela s'applique également aux réponses en flux. La connexion reste ouverte pendant cette période, mais `afterRequest` n'attend pas sa fin.
+Une réponse peut se terminer avant que le client ait envoyé tout son corps. Après une telle réponse HTTP/1 anticipée, Shoostr supprime les données tardives jusqu’à ce que le client termine ou s’interrompe pendant environ une seconde, ou jusqu’à l’expiration de [`earlyReplyTimeout`](../../application/server-options/) (30 secondes par défaut). Cela vaut aussi pour les réponses en continu. La connexion reste ouverte pendant ce temps, mais `afterRequest` ne l’attend pas.
 
-L'erreur de rendu et les rejets générés par le framework peuvent éliminer les données d'entrée de la requête disponibles avant le flush, même si un callback post-flush est enregistré. Pour ces réponses, évitez de vous fier à une première lecture du corps dans ce callback.
+Le rendu des erreurs et les rejets générés par le framework peuvent supprimer les données d’entrée disponibles avant le vidage, même si une fonction de rappel est enregistrée pour après le vidage. Pour ces réponses, ne comptez pas sur une première lecture du corps dans cette fonction.
 
-Conservez `RequestOutcome` pour les opérations après l'achèvement de la requête.
+Conservez `RequestOutcome` pour les traitements qui suivent la fin de la requête.
 
-- `statusCode()` fournit le statut engagé, ou `0` si la réponse n'a jamais été engagée.
-- `applicationFailure()` et `transportFailure()` signalent séparément l'échec d'application initiateur et l'échec de transport terminal.
-- `routePattern()` ne contient que le modèle enregistré composé, tel que `/jobs/{id}`. Il est `null` si Shoostr n'a sélectionné aucun point d'extrémité.
-- `method()` enregistre la méthode HTTP originale.
+- `statusCode()` donne le code d’état engagé, ou `0` si la réponse n’a jamais été engagée.
+- `applicationFailure()` et `transportFailure()` signalent séparément l’échec initial de l’application et l’échec final du transport.
+- `routePattern()` contient uniquement le modèle enregistré complet, comme `/jobs/{id}`. Sa valeur est `null` si Shoostr n’a sélectionné aucun point de terminaison.
+- `method()` contient la méthode HTTP d’origine.
 
-Utilisez `routePattern()` pour identifier les points d'extrémité dans les journaux et les métriques, en appliquant toute évasion que le format de sortie nécessite. Les objets d'échec contiennent des diagnostics bruts. Examinez-les avant de les journaliser, et gardez-les hors des corps de réponse et des étiquettes de métriques.
+Utilisez `routePattern()` pour identifier les points de terminaison dans les journaux et les métriques, avec l’échappement requis par le format de sortie. Les objets d’échec contiennent des diagnostics bruts. Examinez-les avant de les journaliser et ne les incluez ni dans les corps de réponse ni dans les étiquettes de métriques.
 
-Les callbacks terminaux peuvent s'exécuter sur des threads de transport où l'état local du thread du gestionnaire peut être absent. Gardez les callbacks non bloquants. Shoostr continue avec les observateurs terminaux ultérieurs si l'un d'eux lance une exception runtime.
+Les fonctions de rappel de fin peuvent s’exécuter sur des threads de transport où l’état local au thread du gestionnaire peut être absent. Elles ne doivent pas bloquer. Si un observateur lève une exception à l’exécution, Shoostr appelle quand même les suivants.
 
 ## Exemple
 
-Les crochets d'application et les crochets locaux pour `/jobs` signalent les phases vers un puits thread-safe et non bloquant. L'observateur d'application envoie les résumés terminaux vers un puits séparé. Les requêtes vers `/jobs/{id}` retournent l'ID du travail. Le gestionnaire à `/jobs/failure` lance une exception, de sorte que les crochets de retour réussi sont ignorés.
+Les hooks de l’application et les hooks locaux de `/jobs` signalent les phases à un récepteur non bloquant et utilisable par plusieurs threads. L’observateur de l’application envoie les résumés de fin à un autre récepteur. Les requêtes vers `/jobs/{id}` renvoient l’identifiant de la tâche. Le gestionnaire de `/jobs/failure` lève une exception, donc les hooks de réussite ne sont pas exécutés.
 
 <Code code={application} lang="java" title="RequestHooksExample.java" />
 
 ## Test
 
-`TestServer` démarre l'application depuis `RequestHooksExample.application(...)` sur un port de boucle locale disponible et l'arrête lorsque le fixture se ferme.
+`TestServer` démarre l’application créée par `RequestHooksExample.application(...)` sur un port disponible de l’interface de bouclage et l’arrête à la fermeture de l’environnement de test.
 
-Les tests vérifient la séquence de succès complète et le modèle de route composé. Ils vérifient également qu'une erreur jetée saute les hooks de retour réussi et que seul l'observateur de l'application voit une requête non appariée.
+Les tests vérifient la séquence complète en cas de succès et le modèle de route complet. Ils confirment aussi qu’une exception empêche l’exécution des hooks de réussite et que seul l’observateur de l’application voit une requête sans route correspondante.
 
 <Code code={test} lang="java" title="RequestHooksExampleTest.java" />
 
 ## Étape suivante
 
-Ensuite, [sélectionnez l'exécution de l'endpoint](../executors/) pour suivre le contexte de la requête à travers un transfert de travailleur.
+Ensuite, [choisissez le mode d’exécution d’un point de terminaison](../executors/) pour suivre le contexte de la requête lors du passage à un thread de travail.

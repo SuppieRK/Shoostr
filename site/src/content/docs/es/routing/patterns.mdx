@@ -20,19 +20,19 @@ En cada segmento, un literal tiene prioridad sobre los parámetros con o sin res
 | Patrón | Coincidencia |
 |----------------------|--------------------------------|
 | `/items/latest` | La ruta literal |
-| `/items/{id:[0-9]+}` | Un segmento que contiene dígitos |
-| `/items/{name}` | Un único segmento no vacío |
+| `/items/{id:[0-9]+}` | Un segmento formado por dígitos |
+| `/items/{name}` | Cualquier segmento no vacío |
 | `/items/{*tail}` | Uno o más segmentos restantes |
 
 Si dos restricciones del mismo segmento se solapan, decide el orden de registro. Ambas rutas deben coincidir con el método solicitado y la ruta completa. `/codes/7` cumple ambas restricciones, así que se elige la ruta de un solo dígito, registrada primero. `/codes/12` solo cumple la restricción de uno a tres dígitos.
 
-Un parámetro con nombre captura un segmento para el manejador. La solicitud expone las capturas de la ruta seleccionada.
+Un parámetro con nombre captura un segmento para el manejador. El objeto de la solicitud da acceso a los valores capturados por la ruta seleccionada.
 
 Si un patrón más específico no coincide con el método o el final de la ruta, el enrutador puede probar una ruta menos específica. Si la ruta seleccionada incumple una [condición de disponibilidad](../conditions/), la selección termina con `404`.
 
 Las capturas deben ocupar segmentos completos. Coloca el comodín al final y asegúrate de que tenga al menos un segmento que capturar. Cada restricción admite una clase de caracteres ASCII con repetición limitada.
 
-Shoostr rechaza patrones inválidos y formas equivalentes para el mismo método cuando se registran. Por ejemplo, renombrar `{name}` a `{other}` no hace que `/items/{name}` sea una forma diferente.
+Al registrarlos, Shoostr rechaza los patrones no válidos y los que tienen una estructura equivalente para el mismo método. Por ejemplo, cambiar `{name}` por `{other}` no altera la estructura de `/items/{name}`.
 
 ## Ejemplo
 
@@ -46,14 +46,14 @@ Trata el valor capturado por un comodín como un dato de la solicitud. Valídalo
 
 ## Prueba
 
-Las pruebas de HTTP crean la aplicación con `PathPatternsExample.application()`. `TestServer` la inicia en un puerto libre de la interfaz de bucle local y la detiene al cerrar el entorno de prueba.
+Las pruebas HTTP crean la aplicación con `PathPatternsExample.application()`. `TestServer` la inicia en un puerto libre de la interfaz de bucle local y la detiene al cerrar el entorno de prueba.
 
-Las pruebas cubren la precedencia, el orden de registro para restricciones superpuestas y la recuperación tras una discrepancia de método o sufijo. `DELETE /items/latest` devuelve `405` con tanto `GET` como `POST` en `Allow`.
+Las pruebas cubren la prioridad, el orden de registro cuando las restricciones se solapan y el paso a otra ruta cuando no coinciden el método o el final de la ruta. `DELETE /items/latest` devuelve `405` con `GET` y `POST` en `Allow`.
 
-Las pruebas también verifican capturas decodificadas, mayúsculas y barras inclinadas finales, y el rechazo de barras inclinadas codificadas. Las pruebas de registro separadas verifican que los patrones inválidos y las formas equivalentes sean rechazados.
+Las pruebas también comprueban la decodificación de los valores capturados, la distinción entre mayúsculas y minúsculas y de la barra final, y el rechazo de las barras codificadas. Otras pruebas de registro comprueban que se rechazan los patrones no válidos y los de estructura equivalente.
 
 <Code code={test} lang="java" title="PathPatternsExampleTest.java" />
 
 ## Siguiente paso
 
-A continuación, [lea los parámetros de solicitud](../../request/parameters/) para utilizar los valores proporcionados por una solicitud coincidente.
+A continuación, [lee los parámetros de la solicitud](../../request/parameters/) para usar los valores que proporciona.

@@ -16,11 +16,11 @@ Lege fest, wo deine Handler laufen. Nutze Jettys Plattformthreads, aktiviere vir
 
 | Auswahl | Konfiguration | Was dort ausgeführt wird |
 | --- | --- | --- |
-| Plattform-Threads | Verwende die Standardeinstellungen. | Reguläre Handler und verwaltete WebSocket-Callbacks laufen in Jettys Pool für Plattformthreads. |
+| Plattformthreads | Verwende die Standardoptionen. | Reguläre Handler und verwaltete WebSocket-Callbacks laufen in Jettys Pool für Plattformthreads. |
 | Virtuelle Threads | Rufe `options.setVirtualThreads(true)` auf, bevor du die Optionen an den `Shoostr`-Konstruktor übergibst. | Reguläre Handler und verwaltete WebSocket-Callbacks laufen auf virtuellen Threads. |
 | Endpunkt-Executor | Übergib einen `ExecutorService` an die entsprechende Überladung der Routenmethode. | Die diesem Endpunkt zugeordneten Aufgaben laufen in beiden Anwendungsmodi auf dem bereitgestellten Executor. |
 
-Jetty behält seinen Plattform-Thread-Pool für Transportaufgaben in beiden Anwendungsmodi bei. Native Callbacks können die initiale Wahl durch [Jetty-Pool-Konfiguration](../../application/native-configuration/) überschreiben.
+Jetty nutzt seinen Pool für Plattformthreads in beiden Anwendungsmodi für Transportaufgaben. Native Callbacks können die anfängliche Auswahl über die [Konfiguration des Jetty-Pools](../../application/native-configuration/) überschreiben.
 
 Miss deine Arbeitslast, bevor du den Ausführungsmodus wechselst. Virtuelle Threads können helfen, wenn Aufgaben auf Ressourcen warten, die noch freie Kapazitäten haben. CPU, Datenbankverbindungen und nachgelagerte Dienste haben weiterhin eigene Grenzen. Siehe [Webtides Analyse der Arbeitslast](https://webtide.com/if-virtual-threads-are-the-solution-what-is-the-problem/) und [Jettys Leitfaden zu Threads](https://jetty.org/docs/jetty/12.1/programming-guide/arch/threads.html).
 
@@ -33,7 +33,7 @@ Beim Threadwechsel geht der exklusive Zugriff auf die aktuelle Anfrage und Antwo
 
 ## Beispiel
 
-`/default` meldet, ob sein Handler auf einem virtuellen Thread ausgeführt wird. `/selected` verwendet den bereitgestellten Executor in beiden Anwendungsmodi und liest die Anforderungs-ID aus dem angehängten Kontext aus. Das Beispiel behandelt die vom Client bereitgestellte ID als diagnostische Daten.
+`/default` meldet, ob der Handler auf einem virtuellen Thread läuft. `/selected` verwendet in beiden Anwendungsmodi den übergebenen Executor und liest die Anfrage-ID aus dem gebundenen Kontext. Das Beispiel behandelt die vom Client gesendete ID als Diagnosewert.
 
 - Lehnt der Executor die Aufgabe ab, bindet Shoostr den Beobachtungskontext wieder an den ursprünglichen Thread. Das Beispiel antwortet mit `503` und der Anfrage-ID. Der Endpunkt-Handler wird übersprungen.
 - Die Methode `close()` der Beobachtung stellt den ursprünglichen Aufrufkontext wieder her. `complete(...)` erhält das endgültige Ergebnis nach Abschluss der Anwendungs- und Transportverarbeitung.

@@ -12,44 +12,44 @@ import test from '../../../../../../examples/08-errors/src/test/java/io/github/s
 
 ## 说明
 
-自定义 Shoostr 在调用端点处理器之前生成的 `404`、`405` 和 `501` 响应。本示例使用状态渲染器为 `404` 和 `405` 提供自定义文本。相同的注册方式也适用于 `501`。
+自定义 Shoostr 在调用端点处理器之前生成的 `404`、`405` 和 `501` 响应。本示例使用状态渲染器为 `404` 和 `405` 提供自己的文本。`501` 也可以用同样的方式注册。
 
-| 状态是如何产生的 | 谁提供响应 |
+| 状态码的来源 | 由谁提供响应 |
 | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------- |
-| Shoostr 无法识别任何路径上的请求方法（`501`）。 | 如果已注册应用程序状态渲染器。 |
-| 对于已识别的方法，没有路径匹配（`404`）或路径不支持该方法（`405`）。 | 如果已注册应用程序状态渲染器。 |
-| `when(...)` 条件使选定的端点不可用（`404`）。 | 如果配置了本地状态渲染器，则使用本地状态渲染器，应用程序状态渲染器作为后备。 |
-| 处理器抛出 `NotFoundException`（`404`）。 | An [异常渲染器](../exceptions/) 如果已注册，或 Shoostr 的默认错误响应。 |
-| 处理器通过 `response.status(...)` 设置 `404`。 | 处理器提供响应。 |
+| 无论路径如何，Shoostr 都无法识别该请求方法（`501`）。 | 已注册的应用级状态渲染器（如有）。 |
+| 方法可以识别，但没有匹配的路径（`404`），或者路径不支持该方法（`405`）。 | 已注册的应用级状态渲染器（如有）。 |
+| `when(...)` 条件使选中的端点不可用（`404`）。 | 已配置的局部状态渲染器。如果没有，则使用应用级状态渲染器。 |
+| 处理器抛出 `NotFoundException`（`404`）。 | 已注册的[异常渲染器](../exceptions/)（如有），否则为 Shoostr 的默认错误响应。 |
+| 处理器使用 `response.status(...)` 设置 `404`。 | 由处理器提供响应。 |
 
-在启动之前，使用 `app.status(status, handler)` 注册应用程序渲染器。本示例使用 `HttpStatusCodes.NOT_FOUND.value()` 用于 `404`，使用 `HttpStatusCodes.METHOD_NOT_ALLOWED.value()` 用于 `405`。Shoostr 在调用渲染器之前设置状态，并在 `405` 上保留必需的 `Allow` 头。它拒绝为同一状态注册第二个应用程序渲染器。[方法路由指南](../../routing/methods/) 解释了 Shoostr 如何在这些状态之间进行选择。
+请在启动之前使用 `app.status(status, handler)` 注册应用级渲染器。本示例对 `404` 使用 `HttpStatusCodes.NOT_FOUND.value()`，对 `405` 使用 `HttpStatusCodes.METHOD_NOT_ALLOWED.value()`。Shoostr 会在调用渲染器之前设置状态码，并为 `405` 保留必需的 `Allow` 响应头。对于同一状态码，Shoostr 会拒绝注册第二个应用级渲染器。有关 Shoostr 如何在这些状态码之间进行选择，请参阅[方法路由指南](../../routing/methods/)。
 
 ## 示例
 
-`path(...)` 调用将端点分组在 `/reports` 下。其配置回调接收 `Lifecycle`，这是 Shoostr 内置的路由和组配置对象。在其上调用 `status(...)` 以注册该组的 `404` 渲染器。
+`path(...)` 调用将端点归入 `/reports` 组。它的配置函数接收 `Lifecycle`，即 Shoostr 内置的路由和路由组配置对象。对该对象调用 `status(...)`，即可注册该组的 `404` 渲染器。
 
-`when(() -> false, ...)` 使得 `/reports/daily` 在选中后不可用。生成的 `404` 保持 `Cache-Control: no-store`。[条件路由指南](../../routing/conditions/) 解释了 Shoostr 何时评估这些条件。
+`when(() -> false, ...)` 使 `/reports/daily` 在被选中后不可用。生成的 `404` 保留 `Cache-Control: no-store`。有关 Shoostr 何时计算这些条件，请参阅[条件路由指南](../../routing/conditions/)。
 
-本地状态配置遵循选定的端点。在本例中，路由未命中时使用应用程序渲染器，即使 URL 以 `/reports` 开头。
+局部状态配置只对选中的端点生效。在本示例中，如果没有匹配的路由，即使 URL 以 `/reports` 开头，也会使用应用级渲染器。
 
 | 请求 | 结果 |
 | ---------------------- | ----------------------------------------------------------------------------------- |
-| `GET /reports/daily` | 来自组渲染器的 `404`，内容为 `Report unavailable`。 |
-| `GET /reports/missing` | 来自应用程序渲染器的 `404`，内容为 `Route not found`。 |
-| `POST /reports/daily` | 来自应用程序渲染器的 `405`，内容为 `Method unavailable`。`Allow` 列出 `GET`。 |
-| `GET /thrown` | 具有异常默认 `Not Found` 体的 `404`。 |
-| `GET /manual` | `404`，正文为 `Chosen by the handler`。 |
+| `GET /reports/daily` | `404`，由路由组的渲染器返回 `Report unavailable`。 |
+| `GET /reports/missing` | `404`，由应用级渲染器返回 `Route not found`。 |
+| `POST /reports/daily` | `405`，由应用级渲染器返回 `Method unavailable`。`Allow` 中列出 `GET`。 |
+| `GET /thrown` | `404`，响应体为该异常默认的 `Not Found`。 |
+| `GET /manual` | `404`，响应体为 `Chosen by the handler`。 |
 
 <Code code={application} lang="java" title="GeneratedStatusExample.java" />
 
 ## 测试
 
-`TestServer` 从 `GeneratedStatusExample.application()` 启动应用程序，使用可用的回环端口，并在夹具关闭时将其关闭。
+`TestServer` 使用 `GeneratedStatusExample.application()` 创建的应用，在环回接口的可用端口上启动它，并在自身关闭时停止应用。
 
-HTTP 测试区分路由器生成的响应与处理器抛出的异常和状态。它们检查不可用端点使用本地渲染器并保持 `Cache-Control: no-store`，以及 `405` 响应保持 `Allow` 中的允许方法。
+HTTP 测试将路由器生成的响应与抛出的异常以及处理器设置的状态码区分开来。测试检查不可用的端点使用局部渲染器并保留 `Cache-Control: no-store`，以及 `405` 响应在 `Allow` 中保留允许的方法。
 
 <Code code={test} lang="java" title="GeneratedStatusExampleTest.java" />
 
 ## 下一步
 
-接下来，[控制路由可用性](../../routing/conditions/) 以区分条件匹配与处理器失败。
+接下来，[控制路由的可用性](../../routing/conditions/)，区分条件匹配与处理器故障。

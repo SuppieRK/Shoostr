@@ -12,17 +12,17 @@ import test from '../../../../../../examples/09-resources/src/test/java/io/githu
 
 ## Descripción
 
-Enviar un archivo seleccionado por la aplicación sin cargar todo el archivo en la memoria. Use `response.file(...)` para salida en línea o `response.attachment(...)` para sugerir un nombre de archivo de descarga en `Content-Disposition`. Ambos envían los bytes existentes del archivo.
+Envía un archivo elegido por la aplicación sin cargarlo entero en memoria. Usa `response.file(...)` para mostrarlo en línea o `response.attachment(...)` para sugerir un nombre de descarga en `Content-Disposition`. Ambos envían los bytes del archivo tal como están.
 
-- Proporcionar un tipo de medio que describa el archivo, incluyendo su conjunto de caracteres cuando sea aplicable.
-- Shoostr envía el nombre de adjunto sugerido en dos formas, un `filename` ASCII y un `filename*` UTF-8.
-- Utilizar un nombre de adjunto no vacío. Shoostr rechaza caracteres de control ASCII y separadores de ruta.
+- Indica un tipo de medio que describa el archivo e incluye su juego de caracteres cuando corresponda.
+- Shoostr envía el nombre sugerido para el adjunto en dos formas: `filename` en ASCII y `filename*` en UTF-8.
+- Usa un nombre de adjunto que no esté vacío. Shoostr rechaza los caracteres de control ASCII y los separadores de ruta.
 
-Seleccionar la ruta en el código de la aplicación. Validar cualquier entrada de solicitud que influya en la ruta antes de pasarla al sistema de archivos. La salida de archivos funciona con archivos regulares legibles en el sistema de archivos predeterminado. Elija un modo de salida para la respuesta, ya que las transferencias de archivos, los cuerpos finitos y el streaming son modos separados. Use [recursos estáticos](../static/) para montar un directorio.
+Elige la ruta en el código de la aplicación. Valida cualquier dato de la solicitud que influya en la ruta antes de pasarlo al sistema de archivos. La salida de archivos funciona con archivos normales legibles del sistema de archivos predeterminado. Elige un solo modo de salida para la respuesta, ya que las transferencias de archivos, los cuerpos finitos y el streaming son modos distintos. Usa [recursos estáticos](../static/) para montar un directorio.
 
 ## Ejemplo
 
-El punto de conexión `/file` envía un informe CSV en línea. El punto de conexión `/download` presenta los mismos bytes como `résumé.csv`. Ambos puntos de conexión registran `HEAD` explícitamente para que los clientes puedan inspeccionar solo los encabezados de representación.
+El endpoint `/file` envía un informe CSV en línea. El endpoint `/download` ofrece los mismos bytes como `résumé.csv`. Ambos registran `HEAD` de forma explícita para que los clientes puedan consultar solo las cabeceras de la representación.
 
 Mantén el archivo disponible para lectura y su contenido estable hasta que termine la transferencia. Shoostr prepara el envío mientras se ejecuta el manejador y lo inicia cuando este termina. El bloque `finally` del manejador se ejecuta antes del envío. Espera a que termine la transferencia para eliminar un archivo temporal.
 
@@ -34,10 +34,10 @@ Una transferencia ya preparada todavía puede fallar. Solo se puede [sustituir l
 
 `TestServer` inicia la aplicación desde `DownloadExample.application(report)` en un puerto libre de la interfaz de bucle local y la detiene al cerrar el entorno de prueba.
 
-La prueba de descarga guarda la respuesta HTTP en un archivo separado con `BodyHandlers.ofFile(...)` de Java y verifica ambas formas de nombre de archivo. Verifica la copia guardada después de que el servidor se cierre. Las otras comprobaciones distinguen la salida en línea de un adjunto y ejercitan tanto las rutas `HEAD` explícitas. También leen el informe original después del apagado, confirmando que su almacenamiento pertenece al llamador.
+La prueba de descarga guarda la respuesta HTTP en un archivo aparte con `BodyHandlers.ofFile(...)` de Java y comprueba las dos formas del nombre de archivo. Verifica la copia guardada después de cerrar el servidor. Las demás comprobaciones distinguen la salida en línea de un adjunto y usan las dos rutas `HEAD` explícitas. También leen el informe original después del cierre, lo que confirma que su almacenamiento pertenece a quien llama.
 
 <Code code={test} lang="java" title="DownloadExampleTest.java" />
 
 ## Siguiente paso
 
-A continuación, [manejar solicitudes de archivo condicionales](../caching/) para soportar validadores y un rango de bytes seleccionado.
+A continuación, [gestiona solicitudes condicionales de archivos](../caching/) para admitir validadores y un rango de bytes seleccionado.

@@ -53,7 +53,7 @@ Jetty の `ForwardedRequestCustomizer` を [`modifyHttpConfiguration(...)`](../.
 
 ## テスト
 
-テストでは `TrustedProxyExample.application(trustedPeers, family)` で作成したアプリケーションを `TestServer` でループバックアドレスの空きポートに起動します。停止はテストフィクスチャが担当します。
+テストでは、`TrustedProxyExample.application(trustedPeers, family)` で作成したアプリケーションを、`TestServer` を使ってループバックインターフェースの空きポートで起動します。停止はテストフィクスチャが担当します。
 
 - 両方の形式が存在しても、選択した形式のクライアントアドレスと URL が使われます。
 - 信頼するアドレスの探索は、信頼できない最初のホップで止まります。直接の接続元が信頼できない場合は転送情報を無視します。

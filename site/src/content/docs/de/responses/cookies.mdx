@@ -16,7 +16,7 @@ Setze ein Cookie mit `response.cookie(cookie)`. Shoostr erstellt aus Wert, Geltu
 
 Verwende zum Löschen des Cookies den ursprünglichen Namen, Pfad und die ursprüngliche Domain. Der eingehende Header `Cookie` enthält nur Namen und Werte, keine ursprünglichen Pfad- oder Domainangaben. Übergib das ursprüngliche `Cookie`-Objekt an `response.removeCookie(cookie)`. So bleiben Geltungsbereich und Sicherheitsattribute erhalten und Shoostr sendet einen leeren Wert, `Max-Age=0` und ein Ablaufdatum in der Vergangenheit.
 
-Siehe die [Cookie-Spezifikation](https://www.rfc-editor.org/rfc/rfc6265.html#section-4.1.2) für Details zu Bereich und Ablaufdatum.
+Einzelheiten zu Geltungsbereich und Ablauf findest du in der [Cookie-Spezifikation](https://www.rfc-editor.org/rfc/rfc6265.html#section-4.1.2).
 
 ## Beispiel
 
@@ -38,7 +38,7 @@ Die HTTP-Tests erstellen die Anwendung mit `ResponseCookiesExample.application()
 
 Der Client sendet die gespeicherte Einstellung unter `/preferences` zurück, bis die Löschantwort sie ungültig macht. Der Test prüft auch, dass beim Setzen der Einstellung `Cache-Control` ungesetzt bleibt. Eine Testroute ersetzt und löscht ein auf einen bestimmten Pfad beschränktes Cookie namens `theme`. Das Cookie `theme` für den Stammpfad bleibt erhalten. Der Sicherheitstest prüft, dass die Löschantwort den ursprünglichen Pfad sowie `Secure`, `HttpOnly` und `SameSite` beibehält.
 
-Der Ablaufzeit-Test überprüft, dass der Header ein explizites `Expires`-Datum neben einem positiven `Max-Age` enthält. Der Kopie-Test verifiziert, dass das Original unverändert bleibt und ungültige Attributkombinationen sofort beim Erstellen einer Kopie eine `IllegalArgumentException` werfen.
+Der Ablauftest prüft, dass der Header neben einem positiven `Max-Age` ein explizites `Expires`-Datum enthält. Der Kopiertest prüft, dass das Original unverändert bleibt und ungültige Attributkombinationen sofort beim Erstellen einer Kopie eine `IllegalArgumentException` auslösen.
 
 Die Header-Tests prüfen die gesendeten Attribute. Wie Browser `Secure`, `HttpOnly` und `SameSite` durchsetzen, lässt sich nur mit Browsertests prüfen.
 

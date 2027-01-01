@@ -12,60 +12,60 @@ import test from '../../../../../../examples/02-application/src/test/java/io/git
 
 ## 説明
 
-Shoostr がリスナーを起動する前に、Jetty のサーバーオブジェクトを構成する。リスナーのバインド、タイムアウト、リクエストとレスポンスの制限、実行、HTTP/2、圧縮などの一般的な設定には [`Options`](../server-options/) を使用します。この例では、通常の Shoostr ルートのためにネイティブリスナー、HTTP パーサー、スレッドプールの値を設定しています。
+Shoostr がリスナーを起動する前に、Jetty 自体のサーバーオブジェクトを設定します。リスナーのバインド、タイムアウト、リクエストとレスポンスの上限、実行方法、HTTP/2、圧縮といった通常の設定には [`Options`](../server-options/) を使ってください。この例では、ごく普通の Shoostr ルートに対して、リスナー、HTTP パーサー、スレッドプールのネイティブ設定を行います。
 
-構成する必要があるオブジェクトのコールバックを登録する。Shoostr は起動時にそのオブジェクトをコールバックに渡します。提供されたオブジェクトには Jetty の API を使用します。
+設定したいオブジェクトに対応するコールバックを登録します。Shoostr は、起動時にそのオブジェクトをコールバックに渡します。渡されたオブジェクトには Jetty の API を使ってください。
 
-| 設定 | ネイティブフックと参照 |
+| 設定 | ネイティブフックとリファレンス |
 |---------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| バインドアドレス、ポート、接続アイドルタイムアウト | `modifyServer` 内のデフォルト `ServerConnector`。[コネクタ](https://jetty.org/docs/jetty/12.1/programming-guide/server/http.html#connector) と [コネクタ参照](https://javadoc.jetty.org/jetty-12.1/org/eclipse/jetty/server/ServerConnector.html) を参照してください。 |
-| リクエストヘッダー、HTTP パース、ネイティブバッファ | `modifyHttpConfiguration` 内の `HttpConfiguration`。[Jetty の HTTP 設定](https://javadoc.jetty.org/jetty-12.1/org/eclipse/jetty/server/HttpConfiguration.html) を参照してください。 |
-| ネイティブプラットフォームプール設定 | `modifyServer` 内の既存の `QueuedThreadPool`。[スレッドガイド](https://jetty.org/docs/jetty/12.1/programming-guide/arch/threads.html) を参照してください。 |
-| ネイティブシャットダウンタイムアウト | `modifyServer` 内の `Server` と既存の `QueuedThreadPool`。[サーバー](https://javadoc.jetty.org/jetty-12.1/org/eclipse/jetty/server/Server.html) と [プール参照](https://javadoc.jetty.org/jetty-12.1/org/eclipse/jetty/util/thread/QueuedThreadPool.html) を参照してください。 |
+| バインドアドレス、ポート、接続のアイドルタイムアウト | `modifyServer` でのデフォルトの `ServerConnector`。[コネクター](https://jetty.org/docs/jetty/12.1/programming-guide/server/http.html#connector)と[コネクターのリファレンス](https://javadoc.jetty.org/jetty-12.1/org/eclipse/jetty/server/ServerConnector.html)を参照してください。 |
+| リクエストヘッダー、HTTP の解析、ネイティブバッファー | `modifyHttpConfiguration` での `HttpConfiguration`。[Jetty の HTTP 設定](https://javadoc.jetty.org/jetty-12.1/org/eclipse/jetty/server/HttpConfiguration.html)を参照してください。 |
+| ネイティブのプラットフォームスレッドプールの設定 | `modifyServer` での既存の `QueuedThreadPool`。[スレッドのガイド](https://jetty.org/docs/jetty/12.1/programming-guide/arch/threads.html)を参照してください。 |
+| ネイティブのシャットダウンタイムアウト | `modifyServer` での `Server` と既存の `QueuedThreadPool`。[サーバー](https://javadoc.jetty.org/jetty-12.1/org/eclipse/jetty/server/Server.html)と[プールのリファレンス](https://javadoc.jetty.org/jetty-12.1/org/eclipse/jetty/util/thread/QueuedThreadPool.html)を参照してください。 |
 
-アプリケーション用に [プラットフォーム実行または仮想スレッドのオプトイン](../../lifecycle/executors/) を選択します。ネイティブプール設定が優先されます。
+アプリケーションに合わせて、[プラットフォームスレッドでの実行、または仮想スレッドの利用](../../lifecycle/executors/)を選んでください。ネイティブのプール設定が優先されます。
 
-`app.start()` を呼び出す前にコールバックを登録します。Shoostr はそれらを起動まで保持し、その後この順序で実行します。
+コールバックは `app.start()` を呼び出す前に登録します。Shoostr は起動までコールバックを保持し、次の順序で実行します。
 
-1. 登録順序で `modifyHttpConfiguration(...)` コールバックを適用します。
-2. デフォルトコネクタとアプリケーションハンドラをインストールします。
-3. 登録順序に従って `modifyServer(...)` コールバックを適用します。
+1. `modifyHttpConfiguration(...)` のコールバックを登録順に適用します。
+2. デフォルトのコネクターとアプリケーションのハンドラーを組み込みます。
+3. `modifyServer(...)` のコールバックを登録順に適用します。
 
-ネイティブ設定は `Options` から指定された初期トランスポート値を上書きできます。Shoostr のバッファ付きリクエストおよびステージ済みレスポンスの制限は引き続き適用されます。起動が開始された後またはアプリケーションが閉じられた後には、追加の登録は拒否されます。
+ネイティブ設定では、`Options` による初期のトランスポート設定を上書きできます。バッファリングするリクエストとステージングしたレスポンスに対する Shoostr の上限は、引き続き適用されます。起動が始まった後やアプリケーションを閉じた後の登録は拒否されます。
 
-接続のバーストがリスニングのバックログを埋め尽くす場合は、影響を受けるリスナーに対して `modifyServer` を使用して [`ServerConnector.setAcceptQueueSize(int)`](https://javadoc.jetty.org/jetty-12.1/org/eclipse/jetty/server/ServerConnector.html#setAcceptQueueSize(int)) を呼び出してください。Shoostr は変更がない限り Jetty のデフォルト値を維持します。オペレーティングシステムはキューサイズを制限できます。より大きなキューは、より多くの接続が受け入れ待ちを許容します。サイズを選択する前に、想定される負荷下でのキューのドロップとレスポンス時間を確認してください。
+接続が急増してリッスンバックログがいっぱいになる場合は、`modifyServer` を使って、該当するリスナーの [`ServerConnector.setAcceptQueueSize(int)`](https://javadoc.jetty.org/jetty-12.1/org/eclipse/jetty/server/ServerConnector.html#setAcceptQueueSize(int)) を呼び出します。変更しない限り、Shoostr は Jetty のデフォルト値を維持します。オペレーティングシステムがキューのサイズを制限することもあります。キューを大きくすると、より多くの接続が受け付けを待てます。サイズを決める前に、想定される負荷でキューからの破棄数とレスポンス時間を確認してください。
 
 ## 実装例
 
-`NativeConfigurationExample.application(int port)` はループバックアドレスにバインドし、`GET /health` で `ready` を提供します。オペレーティングシステムがポートを選択できるようにするには `0` を渡します。起動後に `app.port()` で読み取ります。この例では、サーバーコールバックが `server.getConnectors()[0]` でデフォルトのコンネクターを検出します。
+`NativeConfigurationExample.application(int port)` はループバックアドレスにバインドし、`GET /health` に対して `ready` を返します。`0` を渡すと、オペレーティングシステムがポートを選びます。選ばれたポートは、起動後に `app.port()` で取得します。この例では、サーバーのコールバックが `server.getConnectors()[0]` からデフォルトのコネクターを取得します。
 
-Shoostr は通常、30 秒の接続アイドルタイムアウトとともに `0.0.0.0:8080` にバインドします。この例では、ネイティブ API を示すためにこれらの値を設定しています。
+Shoostr は通常、`0.0.0.0:8080` にバインドし、接続のアイドルタイムアウトは 30 秒です。この例では、ネイティブ API の使い方を示すために次の値を設定します。
 
-- HTTP コールバックは、1,024 バイトのリクエストヘッダー制限を設定します。
-- サーバーコールバックは、プラットフォームプールを 32 スレッドに制限し、10 秒の接続アイドルタイムアウトを設定します。
-- サーバーコールバックは、1 秒のサーバー停止タイムアウトを設定します。
+- HTTP のコールバックは、リクエストヘッダーの上限を 1,024 バイトに設定します。
+- サーバーのコールバックは、プラットフォームスレッドプールを最大 32 スレッドに制限し、接続のアイドルタイムアウトを 10 秒に設定します。
+- サーバーのコールバックは、サーバーの停止タイムアウトを 1 秒に設定します。
 
-接続アイドルタイムアウトは不活性時間を測定します。サーバー停止タイムアウトは Jetty のドレインを制御し、プラットフォームプールには独自のシャットダウンタイムアウトがあります。リクエストの期限は別途管理してください。ワークロードに合わせてプール設定を選択してください。[Jetty のスレッドガイド](https://jetty.org/docs/jetty/12.1/programming-guide/arch/threads.html) を参照してください。
+接続のアイドルタイムアウトは、通信のない時間を測ります。サーバーの停止タイムアウトは、処理中のリクエストの完了を Jetty が待つ時間を決めます。プラットフォームスレッドプールには独自のシャットダウンタイムアウトがあります。リクエストの期限は別に管理してください。プールの設定はワークロードに合わせて選びます。[Jetty のスレッドのガイド](https://jetty.org/docs/jetty/12.1/programming-guide/arch/threads.html)を参照してください。
 
 Jetty の起動と停止は Shoostr が管理します。サーバーを設定する際も、この役割分担を変えないでください。
 
-- Shoostr のアプリケーションハンドラとデフォルトのコンネクターを保持します。ハンドラをラップしてコンネクターを追加できます。`app.port()` は引き続きデフォルトコンネクターのポートを報告します。
-- コールバック内で Jetty を未起動のままにし、その独立した JVM シャットダウンフックを無効にします。サーバーの停止は Shoostr に委ねてください。
-- ネイティブのセッターで渡したエグゼキューターは、ライフサイクルを Jetty に登録しない限り、呼び出し側で管理してください。停止時には、そのエグゼキューター上で実行される WebSocket タスクのうち、Shoostr が管理するものを Shoostr がキャンセルします。[管理対象の WebSocket](../../websockets/managed/) を参照してください。
-- ファクトリから返されたアプリケーションは、起動しなくても閉じてください。
+- Shoostr のアプリケーションハンドラーとデフォルトのコネクターは残してください。ハンドラーをラップしたり、コネクターを追加したりすることはできます。`app.port()` は引き続きデフォルトのコネクターのポートを返します。
+- コールバックの中で Jetty を起動せず、Jetty 独自の JVM シャットダウンフックは無効のままにします。サーバーの停止は Shoostr に任せてください。
+- ネイティブのセッターで渡したエグゼキューターは、ライフサイクルを Jetty に登録しない限り、呼び出し側で管理してください。停止時には、そのエグゼキューター上で実行される WebSocket タスクのうち、Shoostr が管理するものを Shoostr がキャンセルします。[マネージド WebSocket](../../websockets/managed/) を参照してください。
+- ファクトリーから返されたアプリケーションは、起動しなかった場合でも閉じてください。
 
 <Code code={application} lang="java" title="NativeConfigurationExample.java" />
 
 ## テスト
 
-テストは `NativeConfigurationExample.application(0)` を呼び出し、アプリケーションを直接起動し、割り当てられたポートで Java の `HttpClient` を使用します。これは構成されたリスナーを実行します。`TestServer` はそのバインディングを上書きします。
+テストでは、`NativeConfigurationExample.application(0)` を呼び出してアプリケーションを直接起動し、割り当てられたポートに Java の `HttpClient` でアクセスします。これにより、設定したリスナーを検証できます。`TestServer` を使うとバインドが上書きされてしまいます。
 
-- テストはコールバックのタイミングと順序、リスナーとプールの設定、およびサーバー停止タイムアウトを検証します。
-- `/health` からの成功した HTTP/1.1 レスポンスと、 oversized ヘッダーに対する `431` レスポンスを検証します。
-- 両方のコールバックが起動後と閉鎖後にさらに登録を拒否することを検証します。
+- コールバックのタイミングと順序、リスナーとプールの設定、サーバーの停止タイムアウトを検証します。
+- `/health` から HTTP/1.1 の成功レスポンスが返ることと、大きすぎるヘッダーに `431` が返ることを確認します。
+- 起動後と終了後に、どちらのコールバックも追加の登録を拒否することを確認します。
 
 <Code code={test} lang="java" title="NativeConfigurationExampleTest.java" />
 
 ## 次のステップ
 
-次に、`Options` を通じて通常のリスナー選択とリソース制限を設定するために [アプリケーション設定を構成](../server-options/) します。
+次に、[アプリケーションの設定](../server-options/)に進み、`Options` で通常のリスナー設定とリソースの上限を指定します。

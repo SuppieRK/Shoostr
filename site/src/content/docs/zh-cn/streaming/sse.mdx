@@ -12,46 +12,46 @@ import test from '../../../../../../examples/10-streaming/sse/src/test/java/io/g
 
 ## 说明
 
-服务器发送事件（SSE）允许服务器通过开放的 HTTP 响应发送文本事件。`SseEvent` 携带数据，并可包含名称、ID 和重试提示。本示例发送事件帧，并展示如何从客户端重连时发送的游标恢复馈送。
+服务器发送事件（SSE）让服务器能够通过保持打开的 HTTP 响应发送文本事件。`SseEvent` 携带数据，还可以包含名称、ID 和重试提示。本示例发送事件帧，并展示如何从客户端重新连接时发送的游标处恢复事件源。
 
 1. 使用 `routes.sse(...)` 注册 GET 路由。
 2. 验证请求，然后调用 `startEventStream()` 提交响应。
-3. 仅发送数据时调用 `send(String)`，或包含可选字段时调用 `send(SseEvent)`。多行数据的每一行都成为同一事件中的单独 `data:` 字段。
+3. 只发送数据时调用 `send(String)`，需要包含可选字段时调用 `send(SseEvent)`。多行数据中的每一行都会成为同一事件中单独的 `data:` 字段。
 
-负载为 UTF-8 文本。若要使用编解码器编码 Java 对象，请使用 [对象事件](../sse-objects/)。
+负载是 UTF-8 文本。如需使用编解码器编码 Java 对象，请使用[对象事件](../sse-objects/)。
 
-处理器自行决定何时调用 `comment(...)` 和 `heartbeat()`。每次调用都会刷新其帧，而客户端在分发事件时会忽略两者。保持处理器活跃以继续写入。当处理器返回时，Shoostr 完成流。请参阅 [流生命周期和背压规则](../output/)。
+何时调用 `comment(...)` 和 `heartbeat()` 由处理器决定。每次调用都会刷新对应的帧，客户端在分发事件时会忽略这两种帧。需要继续写入时，请让处理器保持运行。处理器返回时，Shoostr 会结束流。请参阅[流的生命周期和背压规则](../output/)。
 
-开放的馈送占用其处理器任务。对于长生命周期馈送，请选择 [执行模式](../../lifecycle/executors/) 并考虑 [并发流限制](../../lifecycle/stream-admission/)。
+打开的事件流会一直占用其处理器任务。对于长时间运行的事件流，请选择合适的[执行模式](../../lifecycle/executors/)，并考虑[限制并发流的数量](../../lifecycle/stream-admission/)。
 
-- 将事件名称和 ID 保持在同一行，并省略 NUL 字符。
-- 设置非负重试持续时间。Shoostr 以毫秒为单位发送它。
-- ID 为文本。本示例将其解释为馈送中的整数位置。
+- 事件名称和 ID 必须写在一行内，并且不能包含 NUL 字符。
+- 重试时长不能为负数。Shoostr 以毫秒为单位发送该值。
+- ID 是文本。本示例将其解释为事件源中的整数位置。
 
-当客户端重新连接时，从 `Request` 中读取其 `Last-Event-ID` 头字段。使用它来查找应用程序历史记录中的下一个条目。应用程序决定接受哪些游标以及重放什么内容。
+客户端重新连接时，请从 `Request` 中读取 `Last-Event-ID` 请求头，并据此在应用保存的历史记录中找到下一个条目。接受哪些游标、重放哪些内容，都由应用决定。
 
 ## 示例
 
-- `/events` 发送数据、注释、心跳以及带有 ID 和重试提示的命名事件。处理器在每个请求中发送相同的演示帧，因此重新连接的浏览器可以再次接收它们。
-- `/replay` 使用 `Last-Event-ID` 作为游标进入固定的三个条目馈送。
+- `/events` 发送数据、注释、心跳，以及带有 ID 和重试提示的命名事件。处理器对每个请求都发送相同的演示帧，因此重新连接的浏览器可能会再次收到它们。
+- `/replay` 将 `Last-Event-ID` 用作游标，定位固定的三条目事件源中的位置。
 
 | `/replay` 的游标 | 结果 |
 | --- | --- |
-| 缺失或解析为 `0` | 发送所有三个条目。 |
-| 解析为 `1` 或 `2` | 仅发送该 ID 之后的条目。 |
-| 解析为 `3`，即最终条目 | 返回 `204 No Content`，且不打开事件流。 |
-| 无法解析为整数或超出 `0` 到 `3` 的范围 | 返回 `400 Bad Request`。处理器在打开流之前抛出 `BadRequestException`。 |
+| 缺失，或解析为 `0` | 发送全部三个条目。 |
+| 解析为 `1` 或 `2` | 只发送该 ID 之后的条目。 |
+| 解析为 `3`，即最后一个条目 | 返回 `204 No Content`，不打开事件流。 |
+| 无法解析为整数，或超出 `0` 到 `3` 的范围 | 返回 `400 Bad Request`。处理器在打开流之前抛出 `BadRequestException`。 |
 
-`204` 指示 `EventSource` 停止重新连接。请参阅 [HTML 标准](https://html.spec.whatwg.org/multipage/server-sent-events.html)。持久化历史和重复处理属于应用程序。提交后，传输故障会中止流。请参阅 [异常恢复](../../errors/exceptions/)。
+状态码 `204` 告知 `EventSource` 停止重新连接。请参阅 [HTML 标准](https://html.spec.whatwg.org/multipage/server-sent-events.html)。历史记录的持久保存和重复事件的处理由应用负责。响应提交之后，传输故障会中止流。请参阅[异常处理](../../errors/exceptions/)。
 
 <Code code={application} lang="java" title="SseFeedExample.java" />
 
 ## 测试
 
-`TestServer` 从 `SseFeedExample.application()` 启动应用程序，使用可用的回环端口，并负责将其关闭。测试比较在线路上传输的完整帧，检查缺失的游标从第一个条目开始，并验证游标 `1` 从条目 `2` 恢复。它们还检查无效输入时的 `400` 以及最后一个条目后没有正文或 `Content-Type` 的 `204`。
+`TestServer` 使用 `SseFeedExample.application()` 创建的应用，在环回接口的可用端口上启动它，并负责将其关闭。测试比较实际传输的完整帧，检查没有游标时从第一个条目开始，并验证游标为 `1` 时从条目 `2` 恢复。测试还检查无效输入返回 `400`，以及最后一个条目之后返回没有响应体和 `Content-Type` 的 `204`。
 
 <Code code={test} lang="java" title="SseFeedExampleTest.java" />
 
 ## 下一步
 
-接下来，[发送对象事件](../sse-objects/) 以对事件负载应用编解码器。
+接下来，[发送对象事件](../sse-objects/)，将编解码器应用于事件负载。

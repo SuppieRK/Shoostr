@@ -12,44 +12,44 @@ import test from '../../../../../../examples/11-websockets/src/test/java/io/gith
 
 ## Descripción
 
-Decodifique mensajes binarios completos de WebSocket en valores Java y codifique valores Java como respuestas. Un `Codec` proporciona ambas conversiones. Su aplicación define el formato de la carga útil y decide qué valores aceptar. Este ejemplo utiliza un codificador para intercambiar valores de contador a través de un [WebSocket gestionado](../managed/).
+Decodifica mensajes binarios completos de WebSocket en valores Java y codifica valores Java como respuestas. Un `Codec` proporciona ambas conversiones. Tu aplicación define el formato de los datos y decide qué valores aceptar. Este ejemplo usa un códec para intercambiar valores de un contador a través de un [WebSocket gestionado](../managed/).
 
-1. Llame a `app.codec(codec)` antes del inicio. Devuelve una vista `Shoostr.Typed` para registrar rutas en la misma aplicación. Consulte [configurar un codificador](../../json/codec/).
-2. Registre `routes.websocket(...)` a través de esa vista. Su configuración `WebSocket.Typed` proporciona `onObject(Class<T>, handler)` para recibir valores decodificados.
-3. Responda con `sendObject(value)` en el `WebSocketConnection.Typed` pasado al callback.
+1. Llama a `app.codec(codec)` antes del arranque. Devuelve una vista `Shoostr.Typed` para registrar rutas en la misma aplicación. Consulta [cómo configurar un códec](../../json/codec/).
+2. Registra `routes.websocket(...)` mediante esa vista. Su configuración `WebSocket.Typed` ofrece `onObject(Class<T>, handler)` para recibir valores decodificados.
+3. Responde con `sendObject(value)` sobre el `WebSocketConnection.Typed` que recibe el callback.
 
-Ambas direcciones utilizan el mismo codificador. Los envíos de texto y arrays de bytes ordinarios lo omiten.
+Ambas direcciones usan el mismo códec. Los envíos normales de texto y arrays de bytes no pasan por él.
 
-:::note[Los mensajes de objeto son binarios]
-- Las operaciones de objeto utilizan mensajes binarios completos, incluso cuando el codificador produce JSON.
-- Acuerde el formato de la carga útil con el cliente antes de intercambiar objetos.
-- `onObject(...)` y `onBinary(...)` comparten una ranura de callback. El registro posterior reemplaza al anterior. `onText(...)` tiene su propia ranura para mensajes de texto ordinarios.
+:::note[Los mensajes de objetos son binarios]
+- Las operaciones con objetos usan mensajes binarios completos, incluso cuando el códec produce JSON.
+- Acuerda el formato de los datos con el cliente antes de intercambiar objetos.
+- `onObject(...)` y `onBinary(...)` comparten un único callback. El último registro reemplaza al anterior. `onText(...)` tiene su propio callback para mensajes de texto normales.
 :::
 
-- Los callbacks tipificados siguen las reglas de admisión gestionada, ciclo de vida y entrega secuencial.
-- Un envío espera a que el transporte finalice la escritura. El par puede recibir el mensaje más tarde.
-- Shoostr decodifica el mensaje antes de llamar al manejador de objetos. Para capturar errores de decodificación de mensajes individuales, regístrese `onBinary(...)` y decodifique dentro de ese callback.
-- Las excepciones de conversión no controladas siguen el manejo de fallos gestionados. Por ejemplo, si el codec rechaza una carga útil inválida con `IllegalArgumentException`, Shoostr cierra con `1011` y reporta el fallo a `onError(...)`.
+- Los callbacks tipados siguen las reglas de admisión, ciclo de vida y entrega secuencial de los WebSockets gestionados.
+- Un envío espera a que el transporte termine la escritura. La otra parte puede recibir el mensaje más tarde.
+- Shoostr decodifica el mensaje antes de llamar al manejador de objetos. Para capturar los errores de decodificación de mensajes concretos, registra `onBinary(...)` y decodifica dentro de ese callback.
+- Las excepciones de conversión no capturadas siguen la gestión de fallos de los WebSockets gestionados. Por ejemplo, si el códec rechaza datos no válidos con `IllegalArgumentException`, Shoostr cierra la conexión con `1011` y notifica el fallo a `onError(...)`.
 
 ## Ejemplo
 
-El endpoint `/counter` utiliza enteros firmados de cuatro bytes con el byte más significativo primero. En este intercambio, incrementa el valor de la solicitud y responde en el mismo formato.
+El endpoint `/counter` usa enteros con signo de cuatro bytes, con el byte más significativo primero. En este intercambio, incrementa el valor recibido y responde en el mismo formato.
 
 | Mensaje | Bytes | Valor |
 |---------|---------------|-------|
 | Solicitud | `00 00 00 29` | `41` |
 | Respuesta | `00 00 00 2a` | `42` |
 
-El callback de texto responde a `hello` con `text: hello` y omite el codec.
+El callback de texto responde a `hello` con `text: hello` sin pasar por el códec.
 
 <Code code={application} lang="java" title="TypedWebSocketExample.java" />
 
 ## Prueba
 
-`TestServer` inicia la aplicación desde `TypedWebSocketExample.application()` en un puerto libre de la interfaz de bucle local. La prueba se conecta con `openWebSocket(...)`, envía el contador en dos fragmentos y lee la respuesta completa de cuatro bytes con `receiveBinary(...)`. Luego, intercambia un mensaje de texto independiente.
+`TestServer` inicia la aplicación desde `TypedWebSocketExample.application()` en un puerto libre de la interfaz de bucle local. La prueba se conecta con `openWebSocket(...)`, envía el contador en dos fragmentos y lee la respuesta completa de cuatro bytes con `receiveBinary(...)`. Después intercambia un mensaje de texto independiente.
 
 <Code code={test} lang="java" title="TypedWebSocketExampleTest.java" />
 
 ## Siguiente paso
 
-A continuación, [configure la demanda de WebSocket nativo](../native/) para tomar el control de la entrega del listener de Jetty cuando sea necesario.
+A continuación, [configura la demanda nativa de WebSocket](../native/) para controlar, cuando lo necesites, la entrega de eventos al listener de Jetty.

@@ -14,7 +14,7 @@ import test from '../../../../../../examples/06-responses/src/test/java/io/githu
 
 Wähle den Statuscode der Weiterleitung danach aus, welche Anfrage das Ziel erhalten soll. Shoostr übermittelt das Ziel im Antwort-Header `Location`. Folgt der Client der Weiterleitung, richtet sich seine nächste Anfrage nach dem Statuscode.
 
-| Status | Aufruf | Wenn der Client der Umleitung folgt |
+| Status | Aufruf | Wenn der Client der Weiterleitung folgt |
 | --- | --- | --- |
 | `302 Found` | `redirect(location)` | Der Client kann `POST` in `GET` ändern. |
 | `303 See Other` | `redirect(location, HttpStatusCodes.SEE_OTHER)` | Der Client kann das Ziel mit `GET` oder `HEAD` abrufen. So kannst du ihn nach einem `POST` zu einer Bestätigungsseite weiterleiten. |
@@ -36,7 +36,7 @@ Wenn der Handler antwortet, bevor er den Anfragebody liest, kann sich die HTTP/1
 
 ## Test
 
-Die HTTP-Tests erstellen die Anwendung mit `RedirectExample.application()`. `TestServer` startet sie auf einem freien Port der Loopback-Schnittstelle und beendet sie beim Schließen der Testumgebung.
+Die HTTP-Tests erstellen die Anwendung mit `RedirectExample.application()`. `TestServer` startet sie auf einem freien Loopback-Port und beendet sie beim Schließen der Testumgebung.
 
 Zunächst folgt der Testclient Weiterleitungen nicht automatisch. Die Tests prüfen jeweils den Statuscode und den Header `Location`. Folgt der Client einer Weiterleitung mit `303`, erhält die Bestätigungsseite eine `GET`-Anfrage. Bei `307` erhält der Empfänger `POST` und den ursprünglichen Body, selbst wenn sich die Nutzdaten über mehrere Eingabepuffer erstrecken.
 

@@ -19,7 +19,7 @@ Shoostr hält Pfadparameter, Abfragewerte und URL-kodierte Formularfelder auch b
 
 Der Handler liest die Werte der einzelnen Quellen aus dem `Request`-Objekt. Wähle die Zugriffsmethode nach der Herkunft und der benötigten Anzahl der Werte aus.
 
-| Quelle | Erster Wert nach Name | Alle Werte für einen Namen in Ankunftsreihenfolge | Alle Einträge |
+| Quelle | Erster Wert zu einem Namen | Alle Werte zu einem Namen in Ankunftsreihenfolge | Alle Einträge |
 |--------|---------------------|-------------------------------------------|-------------------|
 | Pfad | `pathParam(...)` | Ein erfasster Wert pro Name | `pathParamMap()` |
 | Abfrage | `queryParam(...)` | `queryParams(...)` | `queryParamMap()` |
@@ -27,9 +27,9 @@ Der Handler liest die Werte der einzelnen Quellen aus dem `Request`-Objekt. Wäh
 
 Die Groß- und Kleinschreibung der Namen ist relevant. Ein übermittelter leerer Wert gilt als vorhanden. Bei einem fehlenden Namen erhältst du ein leeres `Optional` oder eine leere Liste.
 
-Abfragen und URL-kodierte Formularfelder verwenden UTF-8 und dekodieren `+` als Leerzeichen. Pfadangaben behalten ein wörtliches `+` bei. Dekodierung erfolgt einmalig. Ein Abfragewert von `%2520` wird zum wörtlichen Text `%20`. Der Standardtransport lehnt diese doppelt kodierte Schreibweise in einem Pfad ab.
+Abfragen und URL-kodierte Formulare verwenden UTF-8 und dekodieren `+` als Leerzeichen. Erfasste Pfadwerte behalten ein wörtliches `+` bei. Dekodiert wird nur einmal. Aus dem Abfragewert `%2520` wird der wörtliche Text `%20`. Im Pfad lehnt der Standardtransport diese doppelt kodierte Schreibweise ab.
 
-Die Mustersyntax und die Routenauswahl erklärt der [Pfadabgleich](../../routing/patterns/). Hinweise zu Rohtext oder Bytes findest du unter [Anfragebody](../../bodies/buffered/), Hinweise zum Hochladen von Dateien unter [Multipart-Felder und Dateien](../../bodies/multipart/).
+Die Mustersyntax und die Routenauswahl erklärt der [Pfadabgleich](../../routing/patterns/). Wie du Rohtext oder Bytes liest, erfährst du unter [Anfragebody](../../bodies/buffered/). Verwende für Datei-Uploads [Multipart-Felder und Dateien](../../bodies/multipart/).
 
 ## Beispiel
 
@@ -51,4 +51,4 @@ Die Tests prüfen, ob ein einziger fehlerhafter Wert die gesamte Abfrage oder da
 
 ## Nächster Schritt
 
-[Sende als Nächstes Text, Bytes oder eine HEAD-Antwort](../../responses/bodies/) aus einem Handler.
+[Sende als Nächstes Text, Bytes oder eine Antwort auf HEAD](../../responses/bodies/) aus einem Handler.

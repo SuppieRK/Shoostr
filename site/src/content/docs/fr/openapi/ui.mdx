@@ -12,48 +12,48 @@ import test from '../../../../../../examples/16-openapi/src/test/java/io/github/
 
 ## Description
 
-Servir Swagger UI localement afin que les lecteurs puissent explorer votre document OpenAPI dans un navigateur. Enregistrez la page, les ressources et la spécification JSON générée sur des routes distinctes. Si la description de l'API est privée, protégez les trois enregistrements.
+Servez Swagger UI localement pour permettre aux lecteurs d’explorer votre document OpenAPI dans un navigateur. Enregistrez la page, les ressources et la spécification JSON générée sur des routes distinctes. Si la description de l’API est privée, protégez ces trois routes.
 
 :::note[Bibliothèques requises]
-- `io.github.suppierk:shoostr-openapi` fournit le document OpenAPI et le gestionnaire d'interface locale.
-- `io.github.suppierk:shoostr-pac4j` fournit l'adaptateur pac4j pour l'authentification des routes.
-- `org.pac4j:pac4j-http` fournit le `DirectBasicAuthClient` utilisé pour l'authentification de base dans cet exemple.
+- `io.github.suppierk:shoostr-openapi` fournit le document OpenAPI et le gestionnaire de l’interface locale.
+- `io.github.suppierk:shoostr-pac4j` fournit l’adaptateur pac4j pour l’authentification des routes.
+- `org.pac4j:pac4j-http` fournit le `DirectBasicAuthClient` utilisé pour l’authentification Basic dans cet exemple.
 
-Voir [installation Maven et Gradle](../../start/libraries/) pour les coordonnées Shoostr publiées.
+Consultez la page d’[installation avec Maven et Gradle](../../start/libraries/) pour connaître les coordonnées publiées de Shoostr.
 :::
 
-Créer une instance `OpenApi` et la sélectionner avec `withExtension(docs)` sur les opérations que vous souhaitez décrire. La première sélection configure la génération du document. Créer le gestionnaire d'interface avec `docs.uiHandler("/docs/", "/openapi.json")`, puis ajouter ces routes GET.
+Créez une instance d’`OpenApi` et sélectionnez-la avec `withExtension(docs)` sur les opérations que vous souhaitez décrire. La première sélection met en place la génération du document. Créez le gestionnaire de l’interface avec `docs.uiHandler("/docs/", "/openapi.json")`, puis ajoutez ces routes GET.
 
-1. Servir `docs.handler()` sur `/openapi.json`.
-2. Servir le gestionnaire d'interface sur `/docs/`, avec la barre oblique finale.
-3. Réutiliser le gestionnaire d'interface sur le piège de ressources `/docs/{*asset}`.
+1. Servez `docs.handler()` sur `/openapi.json`.
+2. Servez le gestionnaire de l’interface sur `/docs/`, avec la barre oblique finale.
+3. Réutilisez le gestionnaire de l’interface sur la route générique des ressources `/docs/{*asset}`.
 
-Le gestionnaire d'interface sert quatre ressources préparées. Il s'agit de la page HTML sur `/docs/`, `swagger-ui.css`, `swagger-ui-bundle.js` et `swagger-initializer.js`. D'autres chemins de ressources retournent `404`. Shoostr regroupe le feuille de style et le JavaScript localement et désactive le validateur de spécification externe.
+Le gestionnaire de l’interface sert quatre ressources préparées. Il s’agit de la page HTML sur `/docs/`, de `swagger-ui.css`, de `swagger-ui-bundle.js` et de `swagger-initializer.js`. Les autres chemins de ressources renvoient `404`. Shoostr intègre localement la feuille de style et le JavaScript et désactive le validateur de spécification externe.
 
-Cet exemple sélectionne la même instance `Pac4j` dans la route de spécification et les callbacks de `Lifecycle` du groupe UI. Shoostr configure l'adaptateur lors de la première sélection. L'authentification du groupe s'applique à la fois à la page et à la route des ressources. Le client Basic configuré vérifie les identifiants avant que Shoostr ne serve ces ressources.
+Cet exemple sélectionne la même instance de `Pac4j` dans les fonctions de configuration `Lifecycle` de la route de la spécification et du groupe de l’interface. Shoostr configure l’adaptateur lors de la première sélection. L’authentification du groupe s’applique à la page et à la route des ressources. Le client Basic configuré vérifie les identifiants avant que Shoostr ne serve ces ressources.
 
-Les identifiants fixes sont destinés aux tests locaux. Pour le déploiement, utilisez un vérificateur d'identifiants réel et HTTPS. Consultez la [recette pac4j](../../security/pac4j/).
+Les identifiants fixes sont réservés aux tests locaux. Pour le déploiement, utilisez un véritable vérificateur d’identifiants et HTTPS. Consultez l’[exemple avec pac4j](../../security/pac4j/).
 
 ## Exemple
 
-La route `GET /me` possède sa propre authentification de route. La déclaration de sécurité OpenAPI indique à l'UI quels identifiants l'opération attend.
+`GET /me` possède sa propre authentification de route. La déclaration de sécurité OpenAPI indique à l’interface quels identifiants l’opération attend.
 
-- Utilisez **Authorize** pour fournir explicitement les identifiants API. Les saisissez à nouveau après avoir rechargé la page.
-- La requête de spécification de même origine peut utiliser la connexion de documentation. Les appels API omettent les cookies du navigateur et les identifiants HTTP en cache.
-- Utilisez un client séparé pour les opérations API nécessitant les cookies de session du navigateur.
+- Utilisez **Authorize** pour fournir explicitement les identifiants de l’API. Saisissez-les de nouveau après avoir rechargé la page.
+- La requête de même origine qui charge la spécification peut utiliser la connexion à la documentation. Les appels à l’API omettent les cookies du navigateur et les identifiants HTTP en cache.
+- Utilisez un client distinct pour les opérations de l’API qui nécessitent les cookies de session du navigateur.
 
-Utilisez des chemins littéraux de même origine pour l'UI et la spécification. Si le groupe UI hérite des paramètres par défaut de la documentation, appelez `hidden()` dans sa configuration `OpenApi` pour omettre la page et son catch-all du document. Pour les schémas et les métadonnées d'opération, consultez [décrire les opérations HTTP avec OpenAPI](../documents/).
+Utilisez des chemins littéraux de même origine pour l’interface et la spécification. Si le groupe de l’interface hérite des valeurs par défaut de la documentation, appelez `hidden()` dans sa configuration `OpenApi` pour omettre du document la page et sa route générique. Pour les schémas et les métadonnées des opérations, consultez [Décrire les opérations HTTP avec OpenAPI](../documents/).
 
 <Code code={application} lang="java" title="OpenApiUiExample.java" />
 
 ## Test
 
-Les tests lancent `OpenApiUiExample.application()` avec `TestServer` sur un port de boucle disponible. Le fixture gère l'arrêt de l'application. Les tests vérifient le défi Basic sur la page, chaque ressource et la spécification, et vérifient le rejet et l'acceptation des identifiants sur `/me`. Ils récupèrent les ressources locales, vérifient le `404` pour une ressource inconnue, et inspectent l'initialiseur et la déclaration de sécurité générée.
+Les tests démarrent `OpenApiUiExample.application()` avec `TestServer` sur un port disponible de l’interface de bouclage. L’environnement de test se charge d’arrêter l’application. Les tests vérifient le défi Basic sur la page, chaque ressource et la spécification, ainsi que le refus et l’acceptation des identifiants sur `/me`. Ils récupèrent les ressources locales, vérifient la réponse `404` pour une ressource inconnue et inspectent le script d’initialisation ainsi que la déclaration de sécurité générée.
 
-Le bundle JavaScript dépasse la limite de réponse finie par défaut dans `Options`. Le test le récupère avec succès grâce aux paramètres par défaut car le gestionnaire d'interface utilisateur diffuse l'actif. Ces vérifications couvrent les réponses HTTP et les paramètres d'initialisation. L'exécution de Swagger UI dans le navigateur est hors de leur portée.
+Le bundle JavaScript dépasse la limite par défaut des réponses finies dans `Options`. Le test le récupère malgré tout avec les paramètres par défaut, car le gestionnaire de l’interface diffuse cette ressource en continu. Ces vérifications portent sur les réponses HTTP et les paramètres du script d’initialisation. L’exécution de Swagger UI dans un navigateur n’en fait pas partie.
 
 <Code code={test} lang="java" title="OpenApiUiExampleTest.java" />
 
 ## Étape suivante
 
-Ensuite, [examinez la politique d'authentification](../../security/authentication/) pour protéger les spécifications et les actifs privés.
+Ensuite, [examinez la politique d’authentification](../../security/authentication/) pour protéger les spécifications et les ressources privées.

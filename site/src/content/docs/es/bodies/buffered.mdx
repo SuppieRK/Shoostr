@@ -15,51 +15,51 @@ import test from '../../../../../../examples/05-bodies/src/test/java/io/github/s
 
 ## Descripción
 
-Lectura del mismo cuerpo de solicitud como bytes o como texto. Shoostr almacena en caché la entrada hasta el límite de bytes establecido en `Options` y reutiliza los bytes en caché para lecturas posteriores en la misma solicitud.
+Lee el mismo cuerpo de solicitud como bytes o como texto. Shoostr almacena la entrada en un búfer hasta el límite de bytes establecido en `Options` y reutiliza los bytes en caché en las lecturas posteriores de la misma solicitud.
 
 Llama a `bodyBytes()` para obtener un array de bytes independiente en cada lectura o a `bodyText()` para obtener texto en UTF-8.
 
-Usar `bodyText(Charset)` para decodificar con otro conjunto de caracteres. Los bytes en caché y el límite de bytes permanecen iguales. Los métodos de texto no seleccionan un conjunto de caracteres desde `Content-Type`.
+Usa `bodyText(Charset)` para decodificar con otro juego de caracteres. Los bytes en caché y el límite de bytes no cambian. Los métodos de texto no eligen el juego de caracteres a partir de `Content-Type`.
 
-La decodificación de texto reemplaza la entrada malformada según el conjunto de caracteres seleccionado. Las lecturas de formularios codificados en URL requieren UTF-8 estricto. Para leer un cuerpo en un objeto Java, use un [codec JSON](../../json/codec/).
+Al decodificar texto, las entradas mal formadas se sustituyen según el juego de caracteres elegido. La lectura de formularios codificados en URL exige UTF-8 estrictamente válido. Para convertir un cuerpo en un objeto de Java, usa un [códec JSON](../../json/codec/).
 
 Elige un modo de lectura del cuerpo para cada solicitud.
 
-| Modo | Accesores | Comportamiento de lectura |
+| Modo | Métodos de acceso | Comportamiento de lectura |
 |-----------|---------------------------------------------------------------------------|---------------------------------------------------|
 | Almacenado en búfer | `bodyText()`, `bodyText(Charset)`, `bodyBytes()`, campos de formulario codificados en URL | Los datos en caché se pueden leer varias veces |
-| Streaming | `input()` | Un flujo acotado avanza a medida que se consumen los bytes |
-| Multipart | Métodos de acceso a campos y archivos multiparte | Las partes analizadas permanecen limitadas al ámbito de la solicitud |
+| Streaming | `input()` | Un único flujo de tamaño limitado avanza a medida que se consumen los bytes |
+| Multipart | Métodos de acceso a campos y archivos multipart | Las partes analizadas solo son válidas durante la solicitud |
 
-Los formularios codificados en URL usan el mismo cuerpo almacenado en memoria que los métodos de lectura de texto y bytes. Buscar un archivo en una solicitud que no sea multiparte devuelve un resultado vacío y deja la entrada disponible para otros modos de lectura.
+Los formularios codificados en URL usan el mismo cuerpo almacenado en búfer que los métodos de lectura de texto y bytes. Buscar un archivo en una solicitud que no sea multipart devuelve un resultado vacío y deja la entrada disponible para otros modos de lectura.
 
 ## Ejemplo
 
-El endpoint `/text` lee UTF-8, `/latin1` selecciona ISO-8859-1 explícitamente y `/bytes` devuelve los bytes de entrada. El endpoint `/form` lee el texto original y los campos de formulario decodificados del mismo cuerpo almacenado en búfer. Consulte [parámetros de solicitud](../../request/parameters/) para el acceso ordinario a consultas y formularios.
+El endpoint `/text` lee UTF-8, `/latin1` selecciona ISO-8859-1 explícitamente y `/bytes` devuelve los bytes recibidos. El endpoint `/form` lee el texto original y los campos de formulario decodificados del mismo cuerpo almacenado en búfer. Consulta [parámetros de solicitud](../../request/parameters/) para el acceso habitual a la consulta y a los formularios.
 
-Este ejemplo establece un límite de solicitud de 64 bytes y un límite de cuatro pares en `Options`. El límite de pares se aplica por separado a la consulta y a un formulario codificado en URL. Cada ocurrencia de un nombre repetido cuenta como su propio par.
+Este ejemplo establece en `Options` un límite de 64 bytes por solicitud y de cuatro pares nombre-valor. El límite de pares se aplica por separado a la consulta y al formulario codificado en URL. Cada aparición de un nombre repetido cuenta como un par independiente.
 
 | Situación | Resultado |
 | --- | --- |
-| La longitud declarada del cuerpo excede 64 bytes | Shoostr rechaza la solicitud con `413` antes de que el manejador se ejecute. |
-| La longitud del cuerpo es desconocida y una lectura con búfer excede 64 bytes | La lectura falla y Shoostr devuelve `413`. |
-| El cliente deja de enviar antes de que el cuerpo esté completo | La lectura falla y Shoostr devuelve `400`. |
-| La consulta o el formulario codificado en URL tienen más de cuatro pares | Shoostr devuelve `400` cuando el manejador lee los parámetros. |
+| La longitud declarada del cuerpo supera los 64 bytes | Shoostr rechaza la solicitud con `413` antes de que se ejecute el manejador. |
+| Se desconoce la longitud del cuerpo y una lectura en búfer supera los 64 bytes | La lectura falla y Shoostr devuelve `413`. |
+| El cliente deja de enviar antes de completar el cuerpo | La lectura falla y Shoostr devuelve `400`. |
+| La consulta o el formulario codificado en URL tiene más de cuatro pares | Shoostr devuelve `400` cuando el manejador lee los parámetros. |
 
 <Code code={application} lang="java" title="BufferedBodyExample.java" />
 
 ## Prueba
 
-Las pruebas de HTTP crean la aplicación con `BufferedBodyExample.application()`. `TestServer` la inicia en un puerto libre de la interfaz de bucle local y la detiene al cerrar el entorno de prueba.
+Las pruebas HTTP crean la aplicación con `BufferedBodyExample.application()`. `TestServer` la inicia en un puerto libre de la interfaz de bucle local y la detiene al cerrar el entorno de prueba.
 
-Las pruebas verifican que la entrada binaria regrese byte a byte, el texto usa UTF-8 por defecto o el charset ISO-8859-1 explícito, y cada matriz de bytes devuelta es independiente. Leen texto crudo y campos de formulario decodificados del mismo cuerpo. Una lectura de texto reemplaza UTF-8 malformado. Una lectura de formulario lo rechaza con `400`.
+Las pruebas comprueban que la entrada binaria se devuelve byte por byte, que el texto usa UTF-8 de forma predeterminada o el juego de caracteres ISO-8859-1 indicado explícitamente y que cada array de bytes devuelto es independiente. Leen el texto sin procesar y los campos de formulario decodificados del mismo cuerpo. La lectura como texto sustituye las secuencias UTF-8 mal formadas. La lectura como formulario las rechaza con `400`.
 
-Las pruebas aceptan 64 bytes y rechazan 65 con `413`, incluso en una ruta que deja un cuerpo declarado sin leer. Una entrada de múltiples bytes confirma que el límite cuenta bytes. Cuatro pares en la consulta y cuatro en el formulario pasan juntos. Agregar un quinto par a cualquiera de las fuentes devuelve `400`.
+Las pruebas aceptan 64 bytes y rechazan 65 con `413`, incluso en una ruta que no lee el cuerpo declarado. Una entrada con caracteres de varios bytes confirma que el límite se cuenta en bytes. Cuatro pares en la consulta y cuatro en el formulario se aceptan a la vez. Añadir un quinto par a cualquiera de los dos devuelve `400`.
 
-Las pruebas de modo de cuerpo verifican que cambiar a acceso de streaming o multipart después del búfer falla, y que una búsqueda de archivo en una solicitud no multipart deja el cuerpo disponible para leer.
+Las pruebas de los modos de lectura verifican que, tras almacenar el cuerpo en búfer, falla el cambio a la lectura en streaming o multipart, y que buscar un archivo en una solicitud que no es multipart deja el cuerpo disponible para su lectura.
 
 <Code code={test} lang="java" title="BufferedBodyExampleTest.java" />
 
 ## Siguiente paso
 
-A continuación, [agrupar y reutilizar rutas](../../routing/groups/) para compartir un prefijo y comportamiento local entre endpoints.
+A continuación, [agrupa y reutiliza rutas](../../routing/groups/) para que varios endpoints compartan un prefijo y un comportamiento local.

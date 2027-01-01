@@ -25,13 +25,13 @@ Bei Feldnamen spielt die Groß- und Kleinschreibung auch in Momentaufnahmen kein
 | Alle Werte der Reihe nach lesen | `headers(name)` gibt eine leere Liste zurück, wenn das Feld fehlt. |
 | Eine Momentaufnahme aller Felder erstellen | `headerMap()` |
 
-`headers(name)` und `headerMap()` geben unveränderliche Schnappschüsse zurück. Spätere Änderungen an der Antwort lassen sie intakt.
+`headers(name)` und `headerMap()` geben unveränderliche Momentaufnahmen zurück. Spätere Änderungen an der Antwort wirken sich nicht auf sie aus.
 
-Shoostr verwaltet `Content-Length` und `Transfer-Encoding` als Teil der HTTP-Rahmung. Das Setzen, Anhängen oder Entfernen eines dieser Felder über die Antwort-Header-API wirft `IllegalArgumentException`.
+Shoostr verwaltet `Content-Length` und `Transfer-Encoding` als Teil des HTTP-Framings. Wenn du eines dieser Felder über die API für Antwort-Header setzt, ergänzt oder entfernst, wird eine `IllegalArgumentException` ausgelöst.
 
 ## Beispiel
 
-Der Endpunkt `/headers` erfasst zwei `Link`-Felder in einer Momentaufnahme, bevor er ein weiteres hinzufügt. Er ersetzt ein Modusfeld und entfernt ein temporäres Feld. Der Body enthält die aktuellen Werte und die unveränderten Werte der Momentaufnahme. `HttpHeaders` stellt Standardnamen bereit und unterstützt eigene Namen über `HttpHeaders.of(...)`.
+Der Endpunkt `/headers` erfasst zwei `Link`-Felder in einer Momentaufnahme. Danach fügt er ein weiteres hinzu, ersetzt ein Modusfeld und entfernt ein temporäres Feld. Der Body enthält die aktuellen Werte und die unveränderten Werte der Momentaufnahme. `HttpHeaders` stellt Standardnamen bereit und unterstützt eigene Namen über `HttpHeaders.of(...)`.
 
 Setze die Header, bevor die Antwort festgeschrieben wird. Greife nur während der Anfrageverarbeitung und nur vom zuständigen Thread auf das aktive `Response`-Objekt zu. Unter [HTTP-Feldzeilen](https://www.rfc-editor.org/rfc/rfc9110.html#section-5.2) erfährst du, wie Empfänger wiederholte Felder auswerten.
 
@@ -43,7 +43,7 @@ Setze die Header, bevor die Antwort festgeschrieben wird. Greife nur während de
 
 Die HTTP-Tests erstellen die Anwendung mit `ResponseHeadersExample.application()`. `TestServer` startet sie auf einem freien Loopback-Port und beendet sie beim Schließen der Testumgebung.
 
-Der Client empfängt drei separate `Link`-Felder. Das erste hält beide durch Komma getrennten Mitglieder in einem einzigen Wert. `X-Mode` ändert sich zu `ready` und `X-Temporary` wird entfernt, während der frühere Snapshot noch `draft` und zwei `Link`-Felder enthält.
+Der Client empfängt drei separate `Link`-Felder. Das erste behält beide durch Komma getrennten Einträge in einem Wert. `X-Mode` ändert sich zu `ready` und `X-Temporary` wird entfernt. Die frühere Momentaufnahme enthält weiterhin `draft` und zwei `Link`-Felder.
 
 Der Test für Momentaufnahmen prüft die Suche ohne Beachtung der Groß- und Kleinschreibung, ein fehlendes Feld und die Unveränderlichkeit der Map und ihrer Listen. Der Framing-Test stellt sicher, dass alle drei Änderungsmethoden `Content-Length` und `Transfer-Encoding` mit einer `IllegalArgumentException` ablehnen. Shoostr sendet in der Testantwort dennoch `Content-Length: 7`.
 

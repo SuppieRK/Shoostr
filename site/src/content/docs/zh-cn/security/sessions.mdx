@@ -51,11 +51,11 @@ import test from '../../../../../../examples/14-security/src/test/java/io/github
 
 ## 测试
 
-测试通过 `SessionExample.application(directory)` 创建应用，用 `TestServer` 在回环地址的可用端口上启动应用。测试夹具负责关闭应用。
+测试使用 `SessionExample.application(directory)` 创建应用，并通过 `TestServer` 在环回接口的可用端口上启动它。测试服务器负责关闭应用。
 
 测试检查 Cookie 属性，并确认未携带 Cookie 的请求读不到已保存的偏好设置。标识符更新后，新标识符下保留原有状态。更新标识符或使会话失效后，旧 Cookie 无法再访问该状态。没有会话时尝试更新会返回 `404`，而存储路径无效会导致应用在启动前失败。第二个应用使用同一临时目录时可以恢复偏好设置。
 
-为验证服务器行为，测试通过回环地址上的 HTTP 显式发送 Cookie。在部署的应用中，浏览器需要通过 HTTPS 才能发送带有 `Secure` 标记的 Cookie。
+为验证服务器行为，测试通过环回接口上的 HTTP 显式发送 Cookie。在部署的应用中，浏览器需要通过 HTTPS 才能发送带有 `Secure` 标记的 Cookie。
 
 <Code code={test} lang="java" title="SessionExampleTest.java" />
 

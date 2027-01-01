@@ -12,7 +12,7 @@ import test from '../../../../../../examples/10-streaming/sse/src/test/java/io/g
 
 ## Beschreibung
 
-Server-Sent Events (SSE) ermöglichen es dem Server, Text-Events über eine offene HTTP-Antwort zu senden. Ein `SseEvent` trägt Daten und kann einen Namen, eine ID und einen Retry-Hinweis enthalten. Dieses Beispiel sendet Event-Frames und zeigt, wie ein Feed fortgesetzt werden kann, ausgehend vom Cursor, den ein Client sendet, wenn er sich neu verbindet.
+Mit Server-Sent Events (SSE) sendet der Server Textereignisse über eine offene HTTP-Antwort. Ein `SseEvent` enthält Daten und optional einen Namen, eine ID und einen Hinweis zum Wiederholungsintervall. Dieses Beispiel sendet Ereignisframes und zeigt, wie du einen Feed ab dem Cursor fortsetzt, den der Client beim erneuten Verbindungsaufbau sendet.
 
 1. Registriere die GET-Route mit `routes.sse(...)`.
 2. Prüfe die Anfrage und rufe anschließend `startEventStream()` auf, um die Antwort festzuschreiben.
@@ -40,7 +40,7 @@ Lies beim erneuten Verbindungsaufbau den Header `Last-Event-ID` aus dem `Request
 | Fehlt oder wird als `0` interpretiert | Sendet alle drei Einträge. |
 | Wird als `1` oder `2` interpretiert | Sendet nur die Einträge nach dieser ID. |
 | Ergibt beim Einlesen die ID `3` des letzten Eintrags | Gibt `204 No Content` zurück, ohne einen Event-Stream zu öffnen. |
-| Kann nicht als Integer interpretiert werden oder liegt außerhalb des Bereichs `0` bis `3` | Gibt `400 Bad Request` zurück. Der Handler wirft eine `BadRequestException`, bevor der Stream geöffnet wird. |
+| Kann nicht als Ganzzahl interpretiert werden oder liegt außerhalb des Bereichs `0` bis `3` | Gibt `400 Bad Request` zurück. Der Handler wirft eine `BadRequestException`, bevor der Stream geöffnet wird. |
 
 Der Status `204` signalisiert `EventSource`, keine weiteren Verbindungsversuche zu unternehmen. Siehe [HTML-Standard](https://html.spec.whatwg.org/multipage/server-sent-events.html). Deine Anwendung verwaltet den dauerhaften Verlauf und behandelt Duplikate. Nach dem Festschreiben der Antwort bricht ein Transportfehler den Stream ab. Siehe [Ausnahmebehandlung](../../errors/exceptions/).
 
@@ -48,7 +48,7 @@ Der Status `204` signalisiert `EventSource`, keine weiteren Verbindungsversuche 
 
 ## Test
 
-`TestServer` startet die von `SseFeedExample.application()` erstellte Anwendung auf einem freien Loopback-Port und übernimmt das Herunterfahren. Die Tests vergleichen die vollständig übertragenen Frames. Ohne Cursor beginnt die Übertragung beim ersten Eintrag, nach Cursor `1` geht sie bei Eintrag `2` weiter. Die Tests erwarten `400` bei ungültigen Eingaben und nach dem letzten Eintrag `204` ohne Body und ohne `Content-Type`.
+`TestServer` startet die Anwendung aus `SseFeedExample.application()` auf einem freien Loopback-Port und übernimmt das Herunterfahren. Die Tests vergleichen die vollständig übertragenen Frames. Ohne Cursor beginnt die Übertragung beim ersten Eintrag, mit Cursor `1` geht sie bei Eintrag `2` weiter. Die Tests erwarten `400` bei ungültigen Eingaben und nach dem letzten Eintrag `204` ohne Body und ohne `Content-Type`.
 
 <Code code={test} lang="java" title="SseFeedExampleTest.java" />
 

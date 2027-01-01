@@ -18,14 +18,14 @@ Verwende den `Pac4j`-Adapter von Shoostr, wenn jede geschützte Anfrage eigene Z
 - `io.github.suppierk:shoostr-pac4j` — Shoostrs pac4j-Adapter.
 - `org.pac4j:pac4j-http` — der `DirectBasicAuthClient`, der in diesem Beispiel verwendet wird.
 
-Siehe [Maven- und Gradle-Installation](../../start/libraries/) für veröffentlichte Shoostr-Koordinaten.
+Die veröffentlichten Koordinaten von Shoostr findest du unter [Installation mit Maven und Gradle](../../start/libraries/).
 :::
 
 1. Konfiguriere den Authentifikator des direkten Clients. Die [HTTP-Client-Referenz für pac4j 6.6](https://www.pac4j.org/6.6.x/docs/clients/http.html) beschreibt die Clienttypen und die Formate der Zugangsdaten.
 2. Erstelle `Pac4j` mit dem konfigurierten Client und einer Challenge für `WWW-Authenticate`. Das Beispiel übergibt außerdem einen Authorizer für die Rollenprüfung. Ändere die Clientkonfiguration nicht, solange die Anwendung Anfragen verarbeitet.
 3. Rufe `lifecycle.withExtension(authentication)` am `Lifecycle`-Objekt auf, das der Konfigurations-Callback der Route oder Gruppe erhält. Shoostr richtet den Adapter bei der ersten Auswahl ein. Vererbung und Ausnahmen beschreibt der Abschnitt [Authentifizierung für Routen](../authentication/).
 
-Der Adapter lehnt doppelte `Authorization`-Felder ab, bevor er den Client aufruft. Für Requests, die diese Prüfung bestehen, führt er folgende Schritte in dieser Reihenfolge aus.
+Doppelte `Authorization`-Felder lehnt der Adapter ab, bevor er den Client aufruft. Bei Anfragen, die diese Prüfung bestehen, führt er die folgenden Schritte nacheinander aus.
 
 1. Der direkte Client liest die Zugangsdaten aus und prüft sie.
 2. Der Adapter ermittelt anhand der geprüften Zugangsdaten ein Profil und prüft, ob es noch gültig ist.
@@ -36,16 +36,16 @@ Fehlende oder abgelehnte Zugangsdaten sowie fehlende oder abgelaufene Profile f�
 
 ## Beispiel
 
-Das Beispiel wählt einen Adapter für die `/accounts`-Gruppe aus. Der Authenticator verifiziert die lokalen Konten und verleiht `admin` die Rolle `administrator`.
+Das Beispiel wählt für die Gruppe `/accounts` einen Adapter aus. Der Authentifikator prüft die lokalen Konten und weist `admin` die Rolle `administrator` zu.
 
 | Route | Ergebnis |
 | --- | --- |
 | `/accounts/me` | Gibt den Namen des authentifizierten Aufrufers zurück. |
-| `/accounts/admin` | Gibt `permitted` für einen Aufrufer mit der Rolle `administrator` zurück. |
+| `/accounts/admin` | Gibt `permitted` zurück, wenn der Aufrufer die Rolle `administrator` hat. |
 
 Die festen Passwörter dienen lokalen Tests. Ersetze die Testkonfiguration durch die Zugangsdatenprüfung deiner Anwendung. Verwende für HTTP Basic außerhalb kontrollierter lokaler Tests HTTPS. Siehe [Sicherheitshinweise zu HTTP Basic](https://www.rfc-editor.org/rfc/rfc7617.html#section-4).
 
-Sitzungs- und Proxy-Einstellungen gehören zur Anwendung.
+Sitzungen und Proxys konfigurierst du auf Anwendungsebene.
 
 - Der Adapter authentifiziert jede geschützte Anfrage, ohne eine Sitzung zu erstellen oder ein Profil darin zu speichern, auch wenn die Anwendung Sitzungen aktiviert hat.
 - Der Sicherheitskontext von pac4j verwendet `request.isEffectivelySecure()`. Liegt eine vertrauenswürdige Angabe zum weitergeleiteten Protokoll vor, gilt diese. Andernfalls prüft der Adapter die direkte TLS-Verbindung. Wenn ein Proxy TLS terminiert, konfiguriere ihn explizit als vertrauenswürdig, bevor du das weitergeleitete Schema verwendest. Siehe [Vertrauenswürdige Proxys](../proxies/).

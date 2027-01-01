@@ -21,12 +21,12 @@ Pour chaque segment du chemin, une valeur littérale est prioritaire sur un para
 |----------------------|--------------------------------|
 | `/items/latest` | Le chemin littéral |
 | `/items/{id:[0-9]+}` | Un segment composé de chiffres |
-| `/items/{name}` | Tout segment unique non vide |
+| `/items/{name}` | N’importe quel segment unique non vide |
 | `/items/{*tail}` | Un ou plusieurs segments restants |
 
 Si plusieurs contraintes sur le même segment sont satisfaites, l’ordre d’enregistrement les départage. Les deux routes doivent correspondre à la méthode demandée et au chemin complet. Comme `/codes/7` satisfait les deux contraintes, la route à un seul chiffre, enregistrée en premier, l’emporte. Seule la contrainte d’un à trois chiffres accepte `/codes/12`.
 
-Un paramètre nommé capture un segment pour le gestionnaire. La requête expose les captures issues de la route sélectionnée.
+Un paramètre nommé capture un segment pour le gestionnaire. L’objet de requête donne accès aux valeurs capturées par la route sélectionnée.
 
 Si un motif plus spécifique ne correspond pas à la méthode ou à la fin du chemin, le routeur peut essayer une route moins spécifique. Si la route sélectionnée ne satisfait pas une [condition de disponibilité](../conditions/), la sélection s’arrête avec le code `404`.
 
@@ -46,11 +46,11 @@ La fin du chemin capturée par un motif générique provient de la requête. Val
 
 ## Test
 
-Les tests HTTP créent l’application avec `PathPatternsExample.application()`. L’utilitaire `TestServer` la démarre sur un port libre de l’interface de bouclage et l’arrête à sa fermeture.
+Les tests HTTP créent l’application avec `PathPatternsExample.application()`. `TestServer` la démarre sur un port disponible de l’interface de bouclage et l’arrête à la fermeture de l’environnement de test.
 
 Les tests vérifient les règles de priorité, l’ordre d’enregistrement lorsque plusieurs contraintes sont satisfaites et le recours à une autre route si la méthode ou le suffixe ne correspond pas. La requête `DELETE /items/latest` renvoie `405` avec `GET` et `POST` dans l’en-tête `Allow`.
 
-Les tests vérifient également les captures décodées, la casse et les barres obliques finales, ainsi que le rejet des barres obliques encodées. Des tests d'enregistrement séparés vérifient que les motifs invalides et les formes équivalentes sont rejetés.
+Les tests vérifient également le décodage des valeurs capturées, la prise en compte de la casse et de la barre oblique finale, ainsi que le rejet des barres obliques encodées. Des tests d’enregistrement distincts vérifient que les motifs incorrects et ceux de structure équivalente sont rejetés.
 
 <Code code={test} lang="java" title="PathPatternsExampleTest.java" />
 

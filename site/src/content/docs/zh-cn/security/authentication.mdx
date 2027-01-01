@@ -53,7 +53,7 @@ Shoostr 提供了不可重写的 `configure(...)` 实现。身份验证器结合
 
 测试在环回接口的可用端口上启动 `RouteAuthenticationExample.application()`，使用的测试工具 `TestServer` 也负责关闭应用。
 
-在两条私有路由上，凭据缺失、无效或重复的 HTTP 请求都会收到要求身份验证的 `401` 响应。有效令牌可在 `/private/me` 标识调用方。在 `/private/admin` 上，已验证的读者会收到 `403`，已验证的管理员则能成功访问。即使凭据无效，公开端点也会响应请求。测试还覆盖了 `Bearer` 大小写混用以及认证方案与令牌间有多个空格的情况。
+在两条私有路由上，凭据缺失、无效或重复的 HTTP 请求都会收到要求身份验证的 `401` 响应。有效令牌可在 `/private/me` 标识调用方。在 `/private/admin` 上，已验证的读者会收到 `403`，已验证的管理员则能成功访问。即使凭据无效，公开端点也会响应请求。测试还覆盖了 `Bearer` 大小写混用以及身份验证方案与令牌间有多个空格的情况。
 
 <Code code={test} lang="java" title="RouteAuthenticationExampleTest.java" />
 

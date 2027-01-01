@@ -12,38 +12,38 @@ import test from '../../../../../../examples/06-responses/src/test/java/io/githu
 
 ## 설명
 
-목적지가 수신해야 할 내용에 따라 리디렉션 상태를 선택합니다. Shoostr는 `Location` 응답 헤더에 목적지를 전송합니다. 클라이언트가 리디렉션을 따를 경우, 해당 상태는 다음 요청을 안내합니다.
+목적지가 어떤 요청을 받아야 하는지에 따라 리디렉션 상태 코드를 선택하세요. Shoostr는 `Location` 응답 헤더로 목적지를 전송합니다. 클라이언트가 리디렉션을 따르면 상태 코드에 따라 다음 요청이 결정됩니다.
 
-| 상태 | 호출 | 클라이언트가 리디렉션을 따를 경우 |
+| 상태 코드 | 호출 | 클라이언트가 리디렉션을 따르면 |
 | --- | --- | --- |
-| `302 Found` | `redirect(location)` | 클라이언트는 `POST`를 `GET`으로 변경할 수 있습니다. |
-| `303 See Other` | `redirect(location, HttpStatusCodes.SEE_OTHER)` | 클라이언트는 `GET` 또는 `HEAD`를 사용하여 목적지를 가져올 수 있습니다. `POST` 후 클라이언트를 리셉트 페이지로 보내는 데 이를 사용하세요. |
-| `307 Temporary Redirect` | `redirect(location, HttpStatusCodes.TEMPORARY_REDIRECT)` | 클라이언트는 원래 메서드 및 바디를 포함하여 요청을 반복합니다. |
+| `302 Found` | `redirect(location)` | 클라이언트가 `POST`를 `GET`으로 바꿀 수 있습니다. |
+| `303 See Other` | `redirect(location, HttpStatusCodes.SEE_OTHER)` | 클라이언트는 `GET` 또는 `HEAD`로 목적지를 가져올 수 있습니다. `POST` 이후 클라이언트를 접수 확인 페이지로 보낼 때 사용하세요. |
+| `307 Temporary Redirect` | `redirect(location, HttpStatusCodes.TEMPORARY_REDIRECT)` | 클라이언트는 원래 메서드와 본문으로 요청을 다시 보냅니다. |
 
-전체 상태 규칙은 [HTTP 리디렉션 의미](https://www.rfc-editor.org/rfc/rfc9110.html#section-15.4)를 참조하세요.
+전체 상태 코드 규칙은 [HTTP 리디렉션 의미 체계](https://www.rfc-editor.org/rfc/rfc9110.html#section-15.4)를 참고하세요.
 
-애플리케이션 코드에서 허용된 목적지를 선택합니다. `redirect(...)`는 상대 참조와 비 HTTP 스키마를 허용합니다. 쿼리 파라미터가 목적지를 제안할 수 있다면, `redirect(...)` 호출 전에 애플리케이션이 승인한 타겟으로 매핑하세요.
+허용할 목적지는 애플리케이션 코드에서 정하세요. `redirect(...)`는 상대 참조와 HTTP가 아닌 스킴도 허용합니다. 쿼리 매개변수로 목적지를 제안할 수 있다면 `redirect(...)`를 호출하기 전에 애플리케이션이 승인한 대상으로 매핑하세요.
 
 ## 예제
 
-`/old` 엔드포인트는 `/current`로 리디렉션합니다. `POST /submit` 후 클라이언트는 `GET`으로 `/receipt`를 가져옵니다. `POST /forward` 후에는 원래 `POST` 바디를 `/receiver`로 전송합니다. 이 예제는 모든 목적지에 대해 상수 상대 경로를 사용합니다. 쿼리에 목적지를 추가하면 `/old`가 `/current`를 가리키는지 확인하는 테스트가 있습니다.
+`/old` 엔드포인트는 `/current`로 리디렉션합니다. `POST /submit` 이후 클라이언트는 `GET`으로 `/receipt`를 가져옵니다. `POST /forward` 이후에는 원래 `POST` 본문을 `/receiver`로 전송합니다. 이 예제는 모든 목적지에 고정된 상대 경로를 사용합니다. 테스트는 쿼리에 목적지를 추가해도 `/old`가 여전히 `/current`를 가리키는지 확인합니다.
 
-`redirect(...)` 이후의 코드는 여전히 실행됩니다. 리디렉션은 `Content-Type`과 같은 스테이지된 바디와 헤더를 지우고 관련 없는 헤더는 유지합니다. 응답은 커밋되지 않으므로 후속 코드가 여전히 변경할 수 있습니다. 핸들러에서 반환하여 해당 작업이 중단되도록 하세요. 요청이 핸들러 실행 전에 거부하려면 [요청 라이프사이클 훅](../../lifecycle/hooks/)을 참조하세요.
+`redirect(...)` 이후의 코드도 계속 실행됩니다. 리디렉션은 준비된 본문과 `Content-Type` 같은 관련 헤더를 지우고, 관련 없는 헤더는 유지합니다. 응답은 아직 커밋되지 않았으므로 이후 코드에서 변경할 수 있습니다. 여기서 작업을 끝내려면 핸들러에서 반환하세요. 핸들러가 실행되기 전에 요청을 거부하는 방법은 [요청 수명 주기 훅](../../lifecycle/hooks/)을 참고하세요.
 
-만약 핸들러가 요청 바디를 읽기 전에 응답하면 HTTP/1 연결이 닫힐 수 있습니다. 리디렉션을 따르려면 다른 연결이 필요합니다. `307`을 따르는 클라이언트는 여전히 원래 메서드와 바디를 보냅니다.
+핸들러가 요청 본문을 읽기 전에 응답하면 HTTP/1 연결이 닫힐 수 있습니다. 그러면 리디렉션을 따를 때 다른 연결이 필요합니다. `307`을 따르는 클라이언트는 이때도 원래 메서드와 본문을 보냅니다.
 
 <Code code={application} lang="java" title="RedirectExample.java" />
 
 ## 테스트
 
-HTTP 테스트는 `RedirectExample.application()`으로 애플리케이션을 생성합니다. `TestServer`는 사용 가능한 루프백 포트에서 이를 시작하고, 테스트 픽스처가 닫힐 때 종료합니다.
+HTTP 테스트에서는 `RedirectExample.application()`로 애플리케이션을 생성합니다. `TestServer`는 루프백 인터페이스에서 사용 가능한 포트로 애플리케이션을 시작하고, 픽스처를 닫을 때 애플리케이션도 종료합니다.
 
-자동 추적을 비활성화하면 테스트는 각 상태 코드와 `Location` 헤더를 확인합니다. 테스트 클라이언트가 `303`을 추적하면 수신기는 `GET`을 확인합니다. `307`을 추적하면 수신기는 `POST`와 원래 바디, 다중 입력 버퍼를 가로지르는 페이로드를 확인합니다.
+자동 추적을 끈 상태에서 각 상태 코드와 `Location` 헤더를 확인합니다. 테스트 클라이언트가 `303`을 따르면 접수 확인 엔드포인트는 `GET`을 받습니다. `307`을 따르면 수신 엔드포인트는 `POST`와 원래 본문을 받으며, 여러 입력 버퍼에 걸친 본문도 확인합니다.
 
-대상 테스트는 쿼리 파라미터가 `Location`을 `/current`로 유지하는지 확인합니다. 테스트 전용 핸들러는 `redirect(...)` 호출 후 헤더를 추가합니다. 최종 응답에는 해당 헤더와 이전에 설정된 관련 없는 헤더가 포함되며, 바디는 비어 있고 이전에 단계화된 텍스트에서 `Content-Type`은 없습니다.
+목적지 테스트는 쿼리 매개변수가 있어도 `Location`이 `/current`로 유지되는지 확인합니다. 테스트 전용 핸들러는 `redirect(...)`를 호출한 뒤 헤더를 추가합니다. 최종 응답에는 이 헤더와 앞서 설정한 관련 없는 헤더가 포함됩니다. 본문은 비어 있고, 이전에 준비한 텍스트의 `Content-Type`은 남지 않습니다.
 
 <Code code={test} lang="java" title="RedirectExampleTest.java" />
 
 ## 다음 단계
 
-다음으로 [클라이언트 주소 및 요청 메타데이터를 확인](../../request/metadata/)하여 리디렉션 결정을 내리는 핸들러에 이용 가능한 URL 및 호스트를 이해합니다.
+다음으로 [클라이언트 주소와 요청 메타데이터를 확인](../../request/metadata/)하여 핸들러가 리디렉션을 결정할 때 사용할 수 있는 URL과 authority를 알아보세요.

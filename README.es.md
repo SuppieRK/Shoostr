@@ -60,7 +60,7 @@ La [guía de la primera solicitud](https://suppierk.github.io/Shoostr/es/start/f
 
 - **API HTTP**. Agrupa [rutas](https://suppierk.github.io/Shoostr/es/routing/groups/), lee [parámetros de las solicitudes](https://suppierk.github.io/Shoostr/es/request/parameters/),
   procesa [JSON](https://suppierk.github.io/Shoostr/es/json/codec/) con la biblioteca que prefieras y configura [respuestas de error](https://suppierk.github.io/Shoostr/es/errors/exceptions/) para cada grupo.
-- **Servicios de archivos**. Recibe archivos mediante [formularios multiparte](https://suppierk.github.io/Shoostr/es/bodies/multipart/), ofrece [descargas](https://suppierk.github.io/Shoostr/es/resources/downloads/)
+- **Servicios de archivos**. Recibe archivos mediante [formularios multipart](https://suppierk.github.io/Shoostr/es/bodies/multipart/), ofrece [descargas](https://suppierk.github.io/Shoostr/es/resources/downloads/)
   y sirve [archivos estáticos](https://suppierk.github.io/Shoostr/es/resources/static/).
 - **Aplicaciones en tiempo real**. Usa [respuestas en streaming](https://suppierk.github.io/Shoostr/es/streaming/output/), [eventos enviados por el servidor (SSE)](https://suppierk.github.io/Shoostr/es/streaming/sse/)
   y [WebSockets](https://suppierk.github.io/Shoostr/es/websockets/managed/).

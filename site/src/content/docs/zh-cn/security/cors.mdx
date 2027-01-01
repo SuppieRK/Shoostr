@@ -70,7 +70,7 @@ import test from '../../../../../../examples/14-security/src/test/java/io/github
 | 应用默认配置，包括 `/messages` | 使用上述应用策略。 |
 | `/reports` 路由组 | 用允许源 `https://reports.example` 和请求头 `X-Report-Format` 的策略替换默认策略。禁用携带凭据的共享和预检缓存。 |
 | `/health` | 排除 CORS，仍可通过普通 HTTP 访问。 |
-| 单独注册的 `/reports/outside`（测试夹具） | 使用应用默认配置。 |
+| 单独注册的 `/reports/outside`（仅用于测试） | 使用应用默认配置。 |
 
 报表端点对来自应用源的请求返回 `403`。消息端点对来自报表源的请求返回 `403`。
 
@@ -78,11 +78,11 @@ import test from '../../../../../../examples/14-security/src/test/java/io/github
 
 ## 测试
 
-测试通过 `CorsExample.application()` 创建应用，用 `TestServer` 在回环地址的可用端口上启动应用。测试夹具负责关闭应用。
+测试使用 `CorsExample.application()` 创建应用，并通过 `TestServer` 在环回接口的可用端口上启动它。测试服务器负责关闭应用。
 
 - 预检测试检查响应字段、策略的完整替换以及对不允许的方法、源和请求头的拒绝。
 - 路由测试确认找不到目标时不会授予共享权限，并检查健康检查路由的排除设置，以及单独注册的路由使用的应用默认策略。
-- 身份验证测试夹具在处理实际请求时抛出 `AuthenticationRequiredException`。预检成功，随后的实际请求收到带有共享响应头的 `401` 响应。
+- 用于身份验证的测试组件在处理实际请求时抛出 `AuthenticationRequiredException`。预检成功，随后的实际请求收到带有共享响应头的 `401` 响应。
 
 这些 HTTP 测试检查服务器返回的状态码和响应头。要验证浏览器如何执行策略以及是否发送 Cookie，需要进行浏览器测试。
 

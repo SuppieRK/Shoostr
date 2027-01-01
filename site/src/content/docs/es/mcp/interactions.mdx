@@ -3,7 +3,7 @@ title: "Pedir datos al cliente MCP y activar suscripciones a recursos"
 description: "Usa el muestreo de MCP y solicita datos mediante formularios. Envía registros y avances a cada cliente y habilita suscripciones a recursos con actualizaciones en tiempo real y limpieza de sesiones."
 head:
   - tag: title
-    content: "Entrada del cliente MCP y suscripciones de recursos | Shoostr"
+    content: "Datos del cliente MCP y suscripciones a recursos | Shoostr"
 next:
   label: "Iniciar y detener la aplicación de forma segura"
   link: ../../lifecycle/shutdown/
@@ -15,38 +15,38 @@ import test from '../../../../../../examples/17-mcp/src/test/java/io/github/supp
 
 ## Descripción
 
-Un servidor MCP puede solicitar entrada a un cliente conectado o notificarle sobre un recurso modificado. La formulación de preguntas pide al cliente que recopile entrada estructurada; el muestreo le pide que genere un mensaje. Las suscripciones de recursos permiten que el cliente solicite notificaciones de cambios.
+Un servidor MCP puede pedir datos a un cliente conectado o notificarle que un recurso ha cambiado. La solicitud de datos (elicitation) pide al cliente que recopile información estructurada. El muestreo (sampling) le pide que genere un mensaje. Las suscripciones a recursos permiten al cliente solicitar notificaciones de cambios.
 
-Añadir la biblioteca opcional `shoostr-mcp`. Consulte [instalación de Maven y Gradle](../../start/libraries/).
+Añade la biblioteca opcional `shoostr-mcp`. Consulta la [instalación con Maven y Gradle](../../start/libraries/).
 
-El proveedor `Mcp` instalado conecta estos callbacks nativos del SDK con el endpoint HTTP de la aplicación. `McpHttpSecurity` proporciona la política de admisión, y `McpIdentity` representa al llamante admitido sin retener una solicitud HTTP en vivo. Esta tarea verifica las capacidades del cliente antes de invocar una interacción opcional.
+El proveedor `Mcp` instalado conecta estos callbacks nativos del SDK con el endpoint HTTP de la aplicación. `McpHttpSecurity` aporta la política de admisión y `McpIdentity` representa a quien llama, ya admitido, sin conservar una solicitud HTTP activa. Este ejemplo comprueba las capacidades del cliente antes de iniciar una interacción opcional.
 
-Implementar los callbacks nativos MCP para solicitar entrada del cliente y notificar a los suscriptores de recursos. Antes de la [formulación de preguntas](https://modelcontextprotocol.io/specification/2025-11-25/client/elicitation) o el [muestreo](https://modelcontextprotocol.io/specification/2025-11-25/client/sampling), inspeccionar las capacidades anunciadas por el cliente. Su propia política controla la aprobación, la interacción del usuario y el acceso al modelo. El muestreo solicita al cliente un mensaje generado; no convierte a Shoostr en un proveedor de modelos.
+Implementa los callbacks nativos de MCP para pedir datos al cliente y notificar a los suscriptores de recursos. Antes de usar la [solicitud de datos mediante formularios](https://modelcontextprotocol.io/specification/2025-11-25/client/elicitation) o el [muestreo](https://modelcontextprotocol.io/specification/2025-11-25/client/sampling), comprueba las capacidades que anuncia el cliente. Su propia política controla la aprobación, la interacción con el usuario y el acceso al modelo. El muestreo pide a ese cliente que genere un mensaje y no convierte a Shoostr en proveedor de modelos.
 
-Esta demostración pública comparte únicamente el estado de un servicio no secreto. Tanto el endpoint MCP como el manejador de actualizaciones de estado HTTP están sin autenticación, por lo que proteja ambos antes de introducir operaciones privadas o datos específicos del usuario; la [receta de seguridad MCP](../security/) cubre identidad verificada y propiedad de sesión. El formulario de audiencia solicita una elección entre desarrolladores y operadores, nunca contraseñas, claves API o tokens de acceso.
+Esta demostración pública solo comparte un estado del servicio que no es secreto. Ni el endpoint MCP ni el manejador HTTP que actualiza el estado tienen autenticación, así que protege ambos antes de introducir operaciones privadas o datos específicos de los usuarios. El [ejemplo de seguridad de MCP](../security/) trata la identidad verificada y la propiedad de las sesiones. El formulario de audiencia pide elegir entre desarrolladores y operadores, nunca contraseñas, claves de API ni tokens de acceso.
 
 ## Ejemplo
 
-La herramienta captura el estado actual, solicita al cliente que elija una audiencia y luego solicita un resumen utilizando dicha elección. Preserva una respuesta de formulario rechazada o cancelada sin muestrear después, valida la entrada aceptada y rechaza un resumen en blanco o no de texto. El tiempo de espera de dos minutos del servidor limita su espera por cada respuesta del cliente; el cliente puede imponer su propio tiempo de espera más corto.
+La herramienta captura el estado actual, pide al cliente que elija una audiencia y solicita un resumen según esa elección. Si el formulario se rechaza o se cancela, conserva esa respuesta y no realiza el muestreo. Valida los datos aceptados y rechaza un resumen en blanco o que no sea texto. El servidor espera cada respuesta del cliente un máximo de dos minutos. El cliente puede imponer un tiempo de espera más corto.
 
-El registro y las notificaciones de progreso de MCP se envían al cliente iniciador, no a cada sesión. El progreso utiliza el `progressToken` proporcionado por el llamador, con actualizaciones para iniciar, aceptar la audiencia y completar el resumen; una llamada sin ese token no produce notificaciones de progreso.
+Las notificaciones de registro y de progreso de MCP se envían al cliente que inició la llamada, no a todas las sesiones. El progreso usa el `progressToken` proporcionado por quien llama, con avisos al empezar, al aceptar la audiencia y al completar el resumen. Una llamada sin ese token no genera notificaciones de progreso.
 
-El manejador de actualizaciones HTTP utiliza `BadRequestException` para rechazar texto de estado enviado inválido con `400`. Elimina los espacios en blanco circundantes y acepta una línea de estado no vacía con una longitud máxima de 80 unidades de código UTF-16. Después de actualizar el valor compartido, utiliza el acceso de gestión `mcp.server()` prestado para notificar a los suscriptores de `status://current`. El recurso admite suscripciones, no cambios en la lista de recursos, y una notificación de actualización señala un cambio en lugar de llevar un historial duradero; una lectura posterior puede ver un valor más nuevo si las actualizaciones se superponen. Shoostr se encarga de la limpieza nativa del servidor, por lo que no cierre ese servidor prestado de forma independiente.
+El manejador HTTP de actualización usa `BadRequestException` para rechazar con `400` un texto de estado no válido. Elimina los espacios en blanco de los extremos y acepta una sola línea de estado no vacía, con una longitud máxima de 80 unidades de código UTF-16. Tras actualizar el valor compartido, usa el acceso de administración prestado `mcp.server()` para notificar a los suscriptores de `status://current`. El recurso admite suscripciones, pero no cambios en la lista de recursos. Una notificación de actualización indica que hubo un cambio y no transporta un historial duradero. Si las actualizaciones se solapan, una lectura posterior puede ver un valor más reciente. Shoostr se encarga de la limpieza del servidor nativo, así que no cierres por tu cuenta ese servidor prestado.
 
-Una respuesta `CANCEL` de elicitación finaliza el flujo de trabajo de resumen de este ejemplo; no es una cancelación forzada de trabajo Java arbitrario. Un flujo HTTP desconectado deja el trabajo nativo propiedad de la sesión activo. La eliminación explícita de la sesión y el apagado de la aplicación terminan la propiedad del adaptador y cancelan su trabajo propio, sin prometer que una operación externa pueda ser detenida forzosamente. La [receta de transporte](../server/) también explica la ausencia de reproducción de SSE.
+Una respuesta `CANCEL` a la solicitud de datos termina el flujo de resumen de este ejemplo. No cancela de manera forzosa cualquier tarea de Java. Si se desconecta el flujo HTTP, el trabajo nativo que pertenece a la sesión sigue activo. La eliminación explícita de la sesión y el cierre de la aplicación ponen fin a la gestión del adaptador y cancelan el trabajo que le pertenece, sin garantizar que una operación externa pueda detenerse a la fuerza. La [guía del transporte](../server/) también explica por qué no se reenvían los eventos SSE.
 
-Para características adicionales del SDK nativo, consulte las referencias de protocolo para [raíces de cliente](https://modelcontextprotocol.io/specification/2025-11-25/client/roots), [completado de argumentos de plantillas de recursos y prompts](https://modelcontextprotocol.io/specification/2025-11-25/server/utilities/completion) y [elicitación de URL](https://modelcontextprotocol.io/specification/2025-11-25/client/elicitation). Las raíces no imponen un entorno de ejecución de sistema de archivos, y aceptar registros de elicitación de URL otorga consentimiento en lugar de demostrar que un flujo externo se completó.
+Para conocer otras funciones nativas del SDK, consulta las referencias del protocolo sobre [raíces del cliente](https://modelcontextprotocol.io/specification/2025-11-25/client/roots), [autocompletado de argumentos de prompts y plantillas de recursos](https://modelcontextprotocol.io/specification/2025-11-25/server/utilities/completion) y [solicitud de datos mediante URL](https://modelcontextprotocol.io/specification/2025-11-25/client/elicitation). Las raíces no imponen un entorno aislado del sistema de archivos. Aceptar una solicitud mediante URL registra el consentimiento, pero no demuestra que el flujo externo haya terminado.
 
 <Code code={application} lang="java" title="McpInteractionsExample.java" />
 
 ## Prueba
 
-`TestServer` es el fixture de prueba HTTP: inicia la aplicación en un puerto libre de la interfaz de bucle local y se encarga de detenerla.
+`TestServer` es el entorno de prueba HTTP. Inicia la aplicación en un puerto libre de la interfaz de bucle local y se encarga de detenerla.
 
-Los clientes reales del SDK proporcionan respuestas deterministas de formulario y muestreo, verifican notificaciones con ámbito de cliente y reciben cambios de recursos después de actualizaciones HTTP. Las pruebas también cubren capacidades faltantes, declinación y cancelación, respuestas inválidas, desuscripción y resuscripción, eliminación explícita de sesiones y cierre de flujo impulsado por el servidor mientras el cliente HTTP permanece abierto. No se contacta a ningún proveedor externo de modelos.
+Los clientes reales del SDK dan respuestas deterministas de formulario y de muestreo, verifican las notificaciones dirigidas a cada cliente y reciben los cambios de recursos tras las actualizaciones por HTTP. Las pruebas también cubren la falta de capacidades, el rechazo y la cancelación, las respuestas no válidas, la baja y la renovación de suscripciones, la eliminación explícita de sesiones y el cierre del flujo por parte del servidor mientras el cliente HTTP sigue abierto. No se contacta con ningún proveedor externo de modelos.
 
 <Code code={test} lang="java" title="McpInteractionsExampleTest.java" />
 
 ## Siguiente paso
 
-A continuación, [Revisar el apagado de recursos](../../lifecycle/shutdown/) para coordinar los ciclos de vida de la aplicación y del SDK nativo.
+A continuación, [revisa el cierre de los recursos](../../lifecycle/shutdown/) para coordinar los ciclos de vida de la aplicación y del SDK nativo.
