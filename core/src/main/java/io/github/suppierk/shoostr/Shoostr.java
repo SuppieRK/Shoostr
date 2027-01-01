@@ -1,5 +1,6 @@
 package io.github.suppierk.shoostr;
 
+import io.github.suppierk.concurrent.RingBlockingQueue;
 import io.github.suppierk.shoostr.http.ForwardedHeaders;
 import io.github.suppierk.shoostr.http.HttpCharacters;
 import io.github.suppierk.shoostr.http.HttpHeaders;
@@ -1367,7 +1368,8 @@ public final class Shoostr {
    */
   private void startServer() throws Exception {
     final var dispatch = DispatchConfiguration.capture(this);
-    final var pool = new QueuedThreadPool();
+    // Keeps Jetty's default limits and replaces only its job queue.
+    final var pool = new QueuedThreadPool(200, 8, new RingBlockingQueue<>());
     if (Boolean.TRUE.equals(options.getVirtualThreads())) {
       ownedVirtualThreads = Executors.newVirtualThreadPerTaskExecutor();
       pool.setVirtualThreadsExecutor(ownedVirtualThreads);

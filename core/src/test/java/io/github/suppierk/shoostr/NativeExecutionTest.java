@@ -1,5 +1,6 @@
 package io.github.suppierk.shoostr;
 
+import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -8,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.suppierk.concurrent.RingBlockingQueue;
 import io.github.suppierk.shoostr.testing.TestServer;
 import java.io.Closeable;
 import java.net.InetSocketAddress;
@@ -16,11 +18,15 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import org.eclipse.jetty.server.ServerConnector;
 import org.eclipse.jetty.util.thread.QueuedThreadPool;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -43,6 +49,90 @@ class NativeExecutionTest {
                 "/thread",
                 (request, response) ->
                     response.text("virtual=" + Thread.currentThread().isVirtual())));
+  }
+
+  @Test
+  void keepsJettyPoolDefaultsWithTheRingBlockingQueue() throws Exception {
+    var nativePool = new AtomicReference<QueuedThreadPool>();
+    var app = new Shoostr();
+    app.modifyServer(server -> nativePool.set((QueuedThreadPool) server.getThreadPool()));
+
+    try (Closeable appCleanup = app::close;
+        var test = TestServer.start(app)) {
+      var pool = nativePool.get();
+      var defaults = new QueuedThreadPool();
+
+      assertInstanceOf(RingBlockingQueue.class, jobQueue(pool));
+      assertEquals(defaults.getMaxThreads(), pool.getMaxThreads());
+      assertEquals(defaults.getMinThreads(), pool.getMinThreads());
+      assertEquals(defaults.getIdleTimeout(), pool.getIdleTimeout());
+      assertEquals(defaults.getReservedThreads(), pool.getReservedThreads());
+      assertEquals(defaults.getStopTimeout(), pool.getStopTimeout());
+    }
+  }
+
+  @Test
+  void servesRequestsThatQueueWhileEveryPlatformThreadIsBusy() throws Exception {
+    var nativePool = new AtomicReference<QueuedThreadPool>();
+    var handlerEntered = new CountDownLatch(1);
+    var release = new CountDownLatch(1);
+    var app = new Shoostr();
+    app.modifyServer(server -> {
+      var pool = (QueuedThreadPool) server.getThreadPool();
+      pool.setMaxThreads(32);
+      nativePool.set(pool);
+
+      // The default listen backlog can refuse some of the simultaneous connections.
+      ((ServerConnector) server.getConnectors()[0]).setAcceptQueueSize(128);
+    });
+    app.routes()
+        .get(
+            "/held",
+            (request, response) -> {
+              handlerEntered.countDown();
+              assertTrue(release.await(10, TimeUnit.SECONDS));
+              response.text("served");
+            });
+
+    try (Closeable appCleanup = app::close;
+        var client = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).build();
+        var server = TestServer.start(app)) {
+      var request = HttpRequest.newBuilder(server.baseUri().resolve("held")).build();
+      List<CompletableFuture<HttpResponse<String>>> pending = new ArrayList<>();
+
+      try {
+        for (int index = 0; index < 96; index++) {
+          pending.add(client.sendAsync(request, HttpResponse.BodyHandlers.ofString()));
+        }
+
+        assertTrue(handlerEntered.await(5, TimeUnit.SECONDS));
+
+        var pool = nativePool.get();
+        await()
+            .atMost(Duration.ofSeconds(5))
+            .until(() -> jobQueue(pool).size() > pool.getMaxThreads());
+      } finally {
+        release.countDown();
+      }
+
+      for (var future : pending) {
+        var result = future.get(10, TimeUnit.SECONDS);
+
+        assertEquals(200, result.statusCode());
+        assertEquals("served", result.body());
+      }
+    }
+
+    assertTrue(nativePool.get().isStopped());
+    assertTrue(jobQueue(nativePool.get()).isEmpty());
+  }
+
+  private static BlockingQueue<?> jobQueue(QueuedThreadPool pool)
+      throws ReflectiveOperationException {
+    var accessor = QueuedThreadPool.class.getDeclaredMethod("getQueue");
+    accessor.setAccessible(true);
+
+    return (BlockingQueue<?>) accessor.invoke(pool);
   }
 
   @ParameterizedTest
