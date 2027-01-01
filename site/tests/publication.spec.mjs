@@ -78,50 +78,63 @@ test('readers can find dependencies and Javadocs from the documentation build', 
     await expect(page.getByRole('heading', {level: 1})).toHaveText('Class Shoostr');
 });
 
-test('the agent index describes every guide and links to a complete page-sized export', async ({request}) => {
+test('the agent index states key facts and links every guide to its Markdown', async ({request}) => {
     const agentIndex = await request.get('llms.txt');
     expect(agentIndex.ok()).toBe(true);
     const index = await agentIndex.text();
-    expect(index).toContain('> Shoostr is a Java 21 web framework on Jetty for HTTP APIs.');
-    const entries = index.split('\n').filter(line => line.includes(' [Markdown]('));
-    expect(entries[0]).toContain(new URL('start/libraries/', published).href);
-    expect(entries[1]).toContain(`(${published})`);
+    const [introduction, ...sections] = index.split('\n## ');
+    expect(introduction).toContain('> Shoostr is a Java 21 web framework on Jetty for HTTP APIs.');
+    expect(introduction).toContain(`\n\nBase URL: ${published}\n\n`);
+    for (const module of ['core', 'test']) {
+        expect(introduction).toContain(`\`io.github.suppierk:shoostr-${module}:${await expectedVersion(module)}\``);
+    }
+    expect(introduction).toContain('The public API is stable');
+    await expectPublishedLinks(introduction, published);
 
-    const complete = await request.get('llms-full.txt');
-    const abridged = await request.get('llms-small.txt');
-    expect(complete.ok()).toBe(true);
-    expect(abridged.ok()).toBe(true);
-    const full = await complete.text();
-    const small = await abridged.text();
-    expect(index).toContain(`(${new URL('llms-full.txt', published)}): ${Buffer.byteLength(full).toLocaleString('en-US')} bytes`);
-    expect(index).toContain(`(${new URL('llms-small.txt', published)}): ${Buffer.byteLength(small).toLocaleString('en-US')} bytes`);
+    // One fetch tool cut a longer index to 14,321 characters, which hid the guides listed last.
+    expect(index.length).toBeLessThan(14_321);
 
-    const docs = new URL('../src/content/docs/', import.meta.url);
-    const guides = (await readdir(docs, {recursive: true})).filter(file => file.endsWith('.mdx'));
+    const guides = await guideSlugs();
+    const entries = index.split('\n').filter(line => line.includes('/index.md): ') || line.includes('(index.md): '));
     expect(entries).toHaveLength(guides.length);
-    const sources = new Set();
-    for (const file of guides) {
-        const slug = file.slice(0, -4).replaceAll(sep, '/');
-        const canonical = new URL(slug === 'index' ? './' : `${slug}/`, published);
-        const markdownPath = `llms/${slug}.md`;
-        const {frontmatter} = parseFrontmatter(await readFile(new URL(file.replaceAll(sep, '/'), docs), 'utf8'));
-        const markdown = await readFile(join(output, markdownPath), 'utf8');
+    expect(entries[0]).toContain('(start/libraries/index.md)');
+    expect(entries[1]).toContain('(index.md)');
+    for (const slug of guides) {
+        const {title, description} = await guideMetadata(slug);
         const topic = sidebar.find(group => group.items?.some(item => item.slug === slug))?.label ?? 'Start here';
-        const section = index.split('\n## ').find(section => section.startsWith(`${topic}\n`));
+        const section = sections.find(section => section.startsWith(`${topic}\n`));
+        expect(section).toContain(`- [${title}](${markdownPath(slug)}): ${description}`);
+    }
+});
 
-        expect(section).toContain(`- [${frontmatter.title}](${canonical}): ${frontmatter.description} [Markdown](${new URL(markdownPath, published)})`);
-        expect(markdown).toContain(`\n\nSource: ${canonical}\n\n`);
+test('every guide has a Markdown copy beside it whose links work from any location', async ({request}) => {
+    const complete = await request.get('llms-full.txt');
+    expect(complete.ok()).toBe(true);
+    const full = await complete.text();
+    const guides = await guideSlugs();
+    const sources = full.split('\n').filter(line => line.startsWith('Source: '));
+    expect(sources).toHaveLength(guides.length);
+    expect(sources.slice(0, 2)).toEqual([`Source: ${new URL('start/libraries/', published)}`, `Source: ${published}`]);
+
+    for (const slug of guides) {
+        const markdown = await readFile(join(output, markdownPath(slug)), 'utf8');
+        const [, source, pointer] = markdown.split('\n\n');
+        expect(source).toBe(`Source: ${guideURL(slug)}`);
+        expect(pointer, slug).toContain(`(${new URL('llms.txt', published)})`);
+        expect(markdown).not.toContain('[Section titled');
         expect(full).toContain(markdown.trimEnd());
-        sources.add(`Source: ${canonical}`);
-    }
-    for (const text of [full, small]) {
-        const sourceLines = text.split('\n').filter(line => line.startsWith('Source: '));
-        expect(sourceLines).toHaveLength(guides.length);
-        expect(new Set(sourceLines)).toEqual(sources);
-        expect(sourceLines.slice(0, 2)).toEqual([`Source: ${new URL('start/libraries/', published)}`, `Source: ${published}`]);
+        await expectPublishedLinks(markdown);
     }
 
-    const home = await request.get('llms/index.md');
+    const installation = await readFile(join(output, markdownPath('start/libraries')), 'utf8');
+    expect(installation).toContain(`(${new URL('start/libraries/index.md#bill-of-materials', published)})`);
+    expect(installation).toContain(`(${new URL('start/first-request/index.md#test', published)})`);
+
+    const files = await readdir(output);
+    expect(files).not.toContain('llms-small.txt');
+    expect(files).not.toContain('llms');
+
+    const home = await request.get('index.md');
     expect(home.ok()).toBe(true);
     const homeMarkdown = await home.text();
     expect(homeMarkdown).toContain('# Your HTTP API, written in plain Java.');
@@ -129,7 +142,7 @@ test('the agent index describes every guide and links to a complete page-sized e
     expect(homeMarkdown).toContain('.get("/hello", (req, res) -> res.text("Hi!"))');
     expect(homeMarkdown).toContain('.sse("/ticks", (req, res) -> {');
 
-    const firstRequest = await request.get('llms/start/first-request.md');
+    const firstRequest = await request.get('start/first-request/index.md');
     expect(firstRequest.ok()).toBe(true);
     const text = (await firstRequest.text()).replaceAll('\r\n', '\n').replaceAll(/[ \t]+$/gm, '');
     for (const [scope, name] of [['main', 'HelloExample'], ['test', 'HelloExampleTest']]) {
@@ -139,6 +152,61 @@ test('the agent index describes every guide and links to a complete page-sized e
         expect(text).toContain(source.replaceAll('\r\n', '\n').replaceAll(/[ \t]+$/gm, '').trimEnd());
     }
 });
+
+test('pages lead agents to their Markdown copy and the agent index', async ({page}) => {
+    const index = new URL('llms.txt', published).href;
+    for (const slug of ['index', 'start/first-request', 'mcp/interactions']) {
+        const markdown = new URL(markdownPath(slug), published).href;
+        await page.goto(slug === 'index' ? './' : `${slug}/`);
+        await expect(page.locator('head link[rel="alternate"][type="text/markdown"]')).toHaveAttribute('href', markdown);
+        await expect(page.locator('head link[rel="describedby"]')).toHaveAttribute('href', index);
+        const main = page.locator('main');
+        for (const [name, destination] of [['Markdown', markdown], ['llms.txt', index]]) {
+            const href = await main.getByRole('link', {name, exact: true}).getAttribute('href');
+            expect(new URL(href, guideURL(slug)).href).toBe(destination);
+        }
+    }
+
+    await page.goto('404.html');
+    await expect(page.locator('link[type="text/markdown"]')).toHaveCount(0);
+    await expect(page.locator('main').getByRole('link', {name: 'Markdown', exact: true})).toHaveCount(0);
+});
+
+async function guideSlugs() {
+    const files = await readdir(new URL('../src/content/docs/', import.meta.url), {recursive: true});
+    return files.filter(file => file.endsWith('.mdx')).map(file => file.slice(0, -4).replaceAll(sep, '/'));
+}
+
+async function guideMetadata(slug) {
+    const source = new URL(`../src/content/docs/${slug}.mdx`, import.meta.url);
+    return parseFrontmatter(await readFile(source, 'utf8')).frontmatter;
+}
+
+function guideURL(slug) {
+    return new URL(slug === 'index' ? './' : `${slug}/`, published).href;
+}
+
+function markdownPath(slug) {
+    return slug === 'index' ? 'index.md' : `${slug}/index.md`;
+}
+
+async function expectPublishedLinks(markdown, baseURL) {
+    const prose = markdown.replaceAll(/^```[\s\S]*?^```/gm, '');
+    for (const [, target] of prose.matchAll(/\]\(((?:\\.|[^\\()\s])+)/g)) {
+        // Without a base URL, parsing fails unless the link is absolute.
+        const url = new URL(target.replaceAll(/\\([()])/g, '$1'), baseURL);
+        if (url.origin !== published.origin) continue;
+
+        expect(url.pathname.startsWith(basePath), target).toBe(true);
+        const path = decodeURIComponent(url.pathname.slice(basePath.length));
+        expect((await stat(join(output, path))).isFile(), target).toBe(true);
+        expect(path.startsWith('javadoc/') || path.endsWith('.md') || path === 'llms.txt', target).toBe(true);
+        if (path.endsWith('.md') && url.hash) {
+            const page = await readFile(join(output, path.replace(/\.md$/, '.html')), 'utf8');
+            expect(page, target).toContain(`id="${decodeURIComponent(url.hash.slice(1))}"`);
+        }
+    }
+}
 
 test('installation, Javadocs and Markdown use the versions declared in Gradle', async ({page, request}) => {
     await page.goto('start/libraries/');
@@ -154,7 +222,7 @@ test('installation, Javadocs and Markdown use the versions declared in Gradle', 
 
     const lines = await main.locator('.ec-line .code').allTextContents();
     const code = lines.map(line => line.trim()).join('\n');
-    const markdown = await request.get('llms/start/libraries.md');
+    const markdown = await request.get('start/libraries/index.md');
     expect(markdown.ok()).toBe(true);
     const installation = await markdown.text();
     for (const module of ['core', 'test', 'bom']) {

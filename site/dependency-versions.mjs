@@ -2,7 +2,7 @@ import {readFile} from 'node:fs/promises';
 
 const modules = ['core', 'http', 'test', 'pac4j', 'micrometer', 'opentelemetry', 'openapi', 'mcp'];
 
-export async function loadDependencyVersions(addWatchFile) {
+export async function loadDependencyVersions(addWatchFile = () => {}) {
     const entries = await Promise.all([...modules, 'bom'].map(module => loadModuleVersion(module, addWatchFile)));
     const [, bom] = entries.pop();
     return {libraries: Object.fromEntries(entries), bom};
