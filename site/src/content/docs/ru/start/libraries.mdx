@@ -11,7 +11,7 @@ export const bomCoordinate = `io.github.suppierk:shoostr-bom:${bomVersion}`;
 
 Чтобы обрабатывать HTTP-запросы, установите `shoostr-core`, а для тестирования по HTTP — `shoostr-test`. Для Shoostr нужна Java 21 или более поздняя версия.
 Совместимыми версиями библиотек управляет спецификация зависимостей Shoostr (BOM) [`shoostr-bom`](#bom).
-Используйте текущие настройки журналирования проекта и фреймворк для тестирования, например JUnit Jupiter.
+Настройки логирования в проекте можно оставить без изменений. Для тестов подойдёт, например, JUnit Jupiter.
 
 ## Библиотеки
 
@@ -21,7 +21,7 @@ export const bomCoordinate = `io.github.suppierk:shoostr-bom:${bomVersion}`;
 | Библиотека | Версия | Когда добавлять | Руководство |
 | --- | --- | --- | --- |
 | `shoostr-core` | <code>{libraries.core}</code> | Для маршрутизации HTTP-запросов и отправки ответов. | [Первый HTTP-запрос](../first-request/) |
-| `shoostr-http` | <code>{libraries.http}</code> | Для работы со значениями протокола HTTP отдельно от базового модуля. В состав базового модуля библиотека уже входит. | [Методы HTTP](../../routing/methods/) |
+| `shoostr-http` | <code>{libraries.http}</code> | Для работы с HTTP без <code>shoostr-core</code>. Если вы уже используете <code>shoostr-core</code>, подключать <code>shoostr-http</code> отдельно не нужно. | [Методы HTTP](../../routing/methods/) |
 | `shoostr-test` | <code>{libraries.test}</code> | Для запуска тестов с помощью вспомогательного класса для HTTP-тестов. Подключайте только для тестов. | [Тест первого HTTP-запроса](../first-request/#тест) |
 | `shoostr-pac4j` | <code>{libraries.pac4j}</code> | Для прямой аутентификации с помощью настроенного клиента pac4j. | [Аутентификация с pac4j](../../security/pac4j/), [Защита интерфейса OpenAPI](../../openapi/ui/) |
 | `shoostr-micrometer` | <code>{libraries.micrometer}</code> | Для записи метрик запросов в ваш реестр Micrometer. | [Метрики Micrometer](../../observability/metrics/) |
@@ -29,7 +29,7 @@ export const bomCoordinate = `io.github.suppierk:shoostr-bom:${bomVersion}`;
 | `shoostr-openapi` | <code>{libraries.openapi}</code> | Для описания операций или раздачи локальных файлов Swagger UI. | [Документы OpenAPI](../../openapi/documents/), [Интерфейс OpenAPI](../../openapi/ui/) |
 | `shoostr-mcp` | <code>{libraries.mcp}</code> | Для подключения нативного сервера MCP через Streamable HTTP. | [Сервер MCP](../../mcp/server/), [Безопасность](../../mcp/security/), [Взаимодействие с клиентом](../../mcp/interactions/) |
 
-Добавляйте только те модули интеграции, которые планируете настроить. Если нужны дополнительные сторонние зависимости, они перечислены в примечаниях к соответствующим руководствам.
+Подключайте только те интеграции, которые планируете использовать. Дополнительные зависимости перечислены в руководствах по соответствующим интеграциям.
 
 ## Примеры подключения зависимостей
 
@@ -103,4 +103,4 @@ export const bomCoordinate = `io.github.suppierk:shoostr-bom:${bomVersion}`;
 
 ## Следующий шаг
 
-[Обработайте первый HTTP-запрос](../first-request/) с помощью базового модуля и тестового HTTP-сервера.
+[Обработайте первый HTTP-запрос](../first-request/) с помощью <code>shoostr-core</code> и проверьте ответ на тестовом сервере из <code>shoostr-test</code>.

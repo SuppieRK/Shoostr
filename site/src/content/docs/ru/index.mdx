@@ -26,7 +26,7 @@ hero:
   tagline: >-
     Веб-фреймворк на Java для создания HTTP API на базе <a href="https://jetty.org/">Jetty</a>.
   actions:
-    - text: Создать первую конечную точку
+    - text: Создать первый маршрут
       link: start/first-request/
       icon: right-arrow
       variant: primary
@@ -53,7 +53,7 @@ import { reasonExamples } from '../../../homepage-example.mjs';
         <Code code={reasonExamples.json} lang="java" meta="wrap {2,4-5}" />
       </div>
       <div>
-        <div><h3>Общие правила для группы маршрутов</h3><p>Настройте <a href="errors/exceptions/">ответы при ошибках</a> для всей группы. В этом примере, если перестроение уже идёт, <code>Jobs.rebuild</code> выбрасывает исключение, а клиент получает код 409.</p></div>
+        <div><h3>Общие правила для группы маршрутов</h3><p>Настройте <a href="errors/exceptions/">ответы при ошибках</a> для всей группы. Если задача уже выполняется, при повторном запуске <code>Jobs.rebuild</code> выбрасывает исключение, а клиент получает ответ с кодом 409.</p></div>
         <Code code={reasonExamples.group} lang="java" meta="wrap {4-6}" />
       </div>
       <div>

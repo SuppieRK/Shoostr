@@ -1,6 +1,6 @@
 ---
 title: Справочник по Java API
-description: Типы базового модуля Shoostr и модулей интеграции, сигнатуры и перегрузки методов, исключения и руководства по применению этих типов.
+description: Основные типы Shoostr и типы для интеграций, сигнатуры и перегрузки методов, исключения и ссылки на руководства.
 ---
 
 export const libraries = SHOOSTR_VERSIONS.libraries;
@@ -11,12 +11,12 @@ export const prefix = 'io/github/suppierk/shoostr/';
 В Javadoc можно узнать, в каком пакете находится тип, посмотреть сигнатуры и перегрузки методов и список исключений.
 Версии библиотек совпадают с указанными в [руководстве по установке с помощью Maven и Gradle](../libraries/).
 
-## Типы базового модуля
+## Основные типы Shoostr
 
 | Тип | Назначение | Руководство |
 | --- | --- | --- |
 | <a href={javadoc('core', prefix + 'Shoostr.html')}><code>Shoostr</code></a> | Настраивает, запускает и останавливает HTTP-приложение. | [Первый HTTP-запрос](../first-request/) |
-| <a href={javadoc('core', prefix + 'Routes.html')}><code>Routes</code></a> | Регистрирует конечные точки и группы маршрутов. | [Группы маршрутов](../../routing/groups/) |
+| <a href={javadoc('core', prefix + 'Routes.html')}><code>Routes</code></a> | Регистрирует маршруты и их группы. | [Группы маршрутов](../../routing/groups/) |
 | <a href={javadoc('core', prefix + 'Handler.html')}><code>Handler</code></a> | Выполняет код приложения при обработке HTTP-запроса. | [Методы HTTP](../../routing/methods/) |
 | <a href={javadoc('core', prefix + 'Request.html')}><code>Request</code></a> | Читает данные входящего запроса во время его обработки. | [Параметры запроса](../../request/parameters/) |
 | <a href={javadoc('core', prefix + 'Response.html')}><code>Response</code></a> | Задаёт код состояния, заголовки и содержимое ответа на текущий запрос. | [Тело ответа](../../responses/bodies/) |
@@ -24,7 +24,7 @@ export const prefix = 'io/github/suppierk/shoostr/';
 | <a href={javadoc('core', prefix + 'Extension.html')}><code>Extension</code></a> | Определяет методы, с помощью которых поставщик настраивает расширение и передаёт приложению ответственность за его закрытие. | [Создание расширения](../../extensions/route-metadata/) |
 | <a href={javadoc('core', prefix + 'ApplicationExtension.html')}><code>ApplicationExtension</code></a> | Позволяет поставщику задать настройки приложения по умолчанию. | [Создание расширения](../../extensions/route-metadata/) |
 | <a href={javadoc('core', prefix + 'RouteExtension.html')}><code>RouteExtension</code></a> | Позволяет поставщику задать настройки и поведение отдельных маршрутов или групп. | [Создание расширения](../../extensions/route-metadata/) |
-| <a href={javadoc('core', prefix + 'RequestObservation.html')}><code>RequestObservation</code></a> | Подключает контекст запроса на время вызова и отслеживает завершение запроса. | [Выполнение кода конечной точки](../../lifecycle/executors/) |
+| <a href={javadoc('core', prefix + 'RequestObservation.html')}><code>RequestObservation</code></a> | Подключает контекст запроса на время вызова и отслеживает завершение запроса. | [Выбор режима выполнения обработчика](../../lifecycle/executors/) |
 | <a href={javadoc('core', prefix + 'RequestOutcome.html')}><code>RequestOutcome</code></a> | После завершения запроса сообщает код состояния и сведения об ошибках независимо от исходного объекта запроса. | [Хуки обработки запроса](../../lifecycle/hooks/) |
 | <a href={javadoc('core', prefix + 'Options.html')}><code>Options</code></a> | Задаёт настройки прослушивания, параметры выполнения и ограничения ресурсов до создания приложения. | [Параметры сервера](../../application/server-options/) |
 | <a href={javadoc('core', prefix + 'Codec.html')}><code>Codec</code></a> | Преобразует значения Java в байты и обратно. | [Кодек JSON](../../json/codec/) |
@@ -37,7 +37,7 @@ export const prefix = 'io/github/suppierk/shoostr/';
 | <a href={javadoc('http', prefix + 'http/HttpStatusCodes.html')}><code>HttpStatusCodes</code></a> | Предоставляет именованные константы для кодов состояния HTTP. | [Автоматически формируемые коды состояния](../../errors/statuses/) |
 | <a href={javadoc('test', prefix + 'testing/TestServer.html')}><code>TestServer</code></a> | Для тестов запускает приложение на петлевом адресе и отвечает за его остановку. | [Тест первого HTTP-запроса](../first-request/#тест) |
 
-## Типы модулей интеграции
+## Типы для интеграций
 
 | Тип | Назначение | Руководство |
 | --- | --- | --- |
@@ -51,7 +51,7 @@ export const prefix = 'io/github/suppierk/shoostr/';
 | <a href={javadoc('mcp', prefix + 'mcp/McpIdentity.html')}><code>McpIdentity</code></a> | Хранит данные о вызывающей стороне отдельно от объекта запроса. По ним система проверяет доступ к транспорту MCP и определяет владельца сеанса. | [Безопасность MCP](../../mcp/security/) |
 | <a href={javadoc('mcp', prefix + 'mcp/McpSessionLimits.html')}><code>McpSessionLimits</code></a> | Ограничивает число создаваемых сеансов и задаёт срок их действия при бездействии. | [Безопасность MCP](../../mcp/security/) |
 
-## Javadoc по модулям
+## Javadoc по библиотекам
 
 | Артефакт | Javadoc |
 | --- | --- |
