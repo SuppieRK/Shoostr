@@ -104,8 +104,8 @@ libraries on a snapshot or an already-published version. There is no separate re
 file or automatic version allocator. A new stable version marks a library ready for the
 next release, even if another library is the reason for creating that GitHub Release.
 
-Use `YYYY.MM.D.PATCH`, for example `2026.11.4.0`. Use a two-digit month and an unpadded
-day. Start the counter at `0` for each artifact and release date; increment it for further
+Use `YYYY.M.D.PATCH`, for example `2027.1.1.0`. Do not pad the month or the
+day with zeros. Start the counter at `0` for each artifact and release date; increment it for further
 publications of that artifact on the same date. Maintain only the latest release of each
 artifact initially. Describe deliberate breaking changes and migration steps in its notes.
 GitHub prereleases and snapshot publication are not supported by this workflow.

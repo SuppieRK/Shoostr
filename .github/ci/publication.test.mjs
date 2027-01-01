@@ -12,9 +12,10 @@ const core = library('core', http.version, { http: http.version });
 const mcp = library('mcp', '2026.11.5.1', { core: core.version });
 
 test('calendar versions reject malformed dates and counters', () => {
-  assert.equal(stableVersion('2028.02.29.0'), '2028.02.29.0');
+  assert.equal(stableVersion('2028.2.29.0'), '2028.2.29.0');
+  assert.equal(stableVersion('2026.12.25.1'), '2026.12.25.1');
 
-  for (const version of ['2026.02.29.0', '2026.11.05.0', '2026.11.5.01', '1.0.0', '2026.11.5.0\n']) {
+  for (const version of ['2026.2.29.0', '2027.01.1.0', '2026.0.1.0', '2026.13.1.0', '2026.11.05.0', '2026.11.5.01', '1.0.0', '2026.11.5.0\n']) {
     assert.throws(() => stableVersion(version));
   }
 });

@@ -26,7 +26,7 @@ repositories {
 				}
 			}
 		}
-		filter { includeGroup 'io.github.suppierk' }
+		filter { includeModuleByRegex 'io\\.github\\.suppierk', 'shoostr-.*' }
 	}
 	mavenCentral()
 }
@@ -62,14 +62,15 @@ tasks.register('verifyDistribution') {
 		evidence.mkdirs()
 		new File(evidence, 'coordinates.txt').text = coordinates.join('\n') + '\n'
 
-		def shoostr = modules.findAll {
+		def owned = modules.findAll {
 			it.group == 'io.github.suppierk'
 		}*.module.toSet()
-		if (shoostr != [
+		if (owned != [
+					'ring-blocking-queue',
 					'shoostr-core',
 					'shoostr-http'
 				].toSet()) {
-			throw new GradleException("Unexpected Shoostr runtime modules: ${shoostr}")
+			throw new GradleException("Unexpected io.github.suppierk runtime modules: ${owned}")
 		}
 
 		modules.each {

@@ -28,10 +28,10 @@ export async function main(command, execute = gradle, exists = published) {
 
 
 export function stableVersion(version) {
-  const match = /^(\d{4})\.(0[1-9]|1[0-2])\.([1-9]|[12]\d|3[01])\.(0|[1-9]\d*)$/.exec(version);
-  assert(match && match[0] === version, `Expected YYYY.MM.D.PATCH, received ${version}`);
+  const match = /^(\d{4})\.([1-9]|1[0-2])\.([1-9]|[12]\d|3[01])\.(0|[1-9]\d*)$/.exec(version);
+  assert(match && match[0] === version, `Expected YYYY.M.D.PATCH, received ${version}`);
   const [, year, month, day] = match;
-  const date = new Date(`${year}-${month}-${day.padStart(2, '0')}T00:00:00Z`);
+  const date = new Date(`${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}T00:00:00Z`);
   assert(date.getUTCFullYear() === Number(year) && date.getUTCMonth() + 1 === Number(month)
     && date.getUTCDate() === Number(day), `Invalid release date: ${version}`);
   return version;
