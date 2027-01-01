@@ -72,7 +72,7 @@ for the third-party libraries you select.
 
 ## Releases
 
-Public interfaces can change between releases. Only the latest release of each library [receives fixes](SECURITY.md).
+The public API is stable, and new releases continue to support it. Only the latest release of each library [receives fixes](SECURITY.md).
 
 ## Scope
 
