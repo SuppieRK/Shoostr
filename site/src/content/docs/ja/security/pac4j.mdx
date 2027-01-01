@@ -1,0 +1,65 @@
+---
+title: "pac4j の直接クライアントで認証する"
+description: "pac4j の直接クライアントで HTTP Basic 認証情報を検証し、セッションを作成せずに対象ルートで検証済みプロファイルを認可します。"
+next:
+  label: "セッションの状態を保持し、セッション ID を更新する"
+  link: ../sessions/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/14-security/src/main/java/io/github/suppierk/shoostr/example/authentication/Pac4jAuthenticationExample.java?raw';
+import test from '../../../../../../examples/14-security/src/test/java/io/github/suppierk/shoostr/example/authentication/Pac4jAuthenticationExampleTest.java?raw';
+
+## 説明
+
+保護対象のリクエストがそれぞれ認証情報を含む場合は、Shoostr の `Pac4j` アダプターを使います。pac4j の `DirectClient` は、現在のリクエストから認証情報を読み取って検証し、ユーザープロファイルを取得します。リダイレクトやコールバックを伴うブラウザーのログインフローでは間接クライアントを使うため、別途統合が必要です。
+
+:::note[必要なライブラリ]
+- `io.github.suppierk:shoostr-pac4j` — Shoostr の pac4j アダプター。
+- `org.pac4j:pac4j-http` — この例で使う `DirectBasicAuthClient`。
+
+公開されている Shoostr のアーティファクト座標については、[Maven と Gradle でのインストール](../../start/libraries/)を参照してください。
+:::
+
+1. 直接クライアントの認証器を設定します。クライアントの種類と認証情報の形式については、[pac4j 6.6 HTTP クライアントリファレンス](https://www.pac4j.org/6.6.x/docs/clients/http.html)を参照してください。
+2. 設定済みのクライアントと `WWW-Authenticate` チャレンジを指定して `Pac4j` を作成します。この例ではロールを確認する認可処理（Authorizer）も渡します。アプリケーションがリクエストを処理している間はクライアントの設定を変更しないでください。
+3. ルートまたはグループの設定コールバックに渡される `Lifecycle` で、`lifecycle.withExtension(authentication)` を呼び出します。Shoostr は、最初の選択時にアダプターを設定します。継承と除外については、[ルートの認証](../authentication/)を参照してください。
+
+`Authorization` フィールドが重複している場合、アダプターはクライアントを呼び出す前に拒否します。この検査を通過したリクエストは、次の順序で処理されます。
+
+1. 直接クライアントが認証情報を取り出して検証します。
+2. 検証済みの認証情報からプロファイルを取得し、有効期限が切れていないことを確認します。
+3. プロファイルのプリンシパルをリクエストに関連付けます。
+4. 設定した認可処理（Authorizer）にプロファイルを渡します。
+
+認証情報がない場合や検証に失敗した場合、またはプロファイルがない場合や期限切れの場合は、設定済みのチャレンジとともに `401` を返します。検証済みのプロファイルに対して認可処理がアクセスを拒否した場合は `403` を返します。
+
+## 実装例
+
+この例では、`/accounts` グループに 1 つのアダプターを選択します。認証器はローカルアカウントを検証し、`admin` に `administrator` ロールを付与します。
+
+| ルート | 結果 |
+| --- | --- |
+| `/accounts/me` | 認証済みの呼び出し元の名前を返します。 |
+| `/accounts/admin` | `administrator` ロールを持つ呼び出し元に `permitted` を返します。 |
+
+固定のパスワードはローカルテスト用です。テスト用の検証処理は、アプリケーション独自の認証情報の検証に置き換えてください。管理されたローカルテスト以外で HTTP Basic の認証情報を扱う場合は、HTTPS を使用してください。[HTTP Basic のセキュリティに関する考慮事項](https://www.rfc-editor.org/rfc/rfc7617.html#section-4)を参照してください。
+
+セッションとプロキシの設定は、アプリケーション側で行います。
+
+- アダプターは、保護対象のリクエストごとに認証を行います。アプリケーションでセッションが有効でも、セッションを作成したり、プロファイルをセッションに保存したりすることはありません。
+- pac4j のセキュリティコンテキストは `request.isEffectivelySecure()` を使います。信頼できるプロキシから転送されたプロトコルがあればそれを使い、なければ直接の接続が TLS かどうかを確認します。プロキシが TLS を終端する場合は、転送されたスキームに頼る前に、信頼するプロキシを明示的に設定してください。[プロキシの信頼設定](../proxies/)を参照してください。
+
+<Code code={application} lang="java" title="Pac4jAuthenticationExample.java" />
+
+## テスト
+
+テストでは、`TestServer` を使い、ループバックインターフェースの空きポートで `Pac4jAuthenticationExample.application()` を起動します。アプリケーションの停止はフィクスチャが受け持ちます。
+
+テストでは HTTP Basic の認証情報を送信し、得られたプリンシパルとロールの判定を確認します。認証情報がない、拒否された、または重複しているリクエストには `401` が返ります。`/accounts/admin` では、認証済みの閲覧者には `403` が返り、認証済みの管理者はアクセスに成功します。セッションを有効にした状態でも、認証でセッション Cookie が設定されず、後続のリクエストにもセッションがないことを確認します。
+
+<Code code={test} lang="java" title="Pac4jAuthenticationExampleTest.java" />
+
+## 次のステップ
+
+次に、[ネイティブ HTTP セッションを利用](../sessions/)し、ブラウザーのリクエスト間でアプリケーションの状態を保持します。

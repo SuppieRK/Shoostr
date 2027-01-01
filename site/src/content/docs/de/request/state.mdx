@@ -1,0 +1,43 @@
+---
+title: "Zustand innerhalb einer Anfrage teilen"
+description: "Teile Attribute während der Verarbeitung und speichere Momentaufnahmen, ohne das aktive Anfrageobjekt zu behalten."
+next:
+  label: "Sitzungszustand speichern und Sitzungs-ID erneuern"
+  link: ../../security/sessions/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/04-request/src/main/java/io/github/suppierk/shoostr/example/request/RequestStateExample.java?raw';
+import test from '../../../../../../examples/04-request/src/test/java/io/github/suppierk/shoostr/example/request/RequestStateExampleTest.java?raw';
+
+## Beschreibung
+
+Übergib Werte aus einem Hook an den Endpunkt-Handler, ohne sie global oder in der Sitzung zu speichern. Ein [Anfrage-Hook](../../lifecycle/hooks/) läuft in einer benannten Phase der Anfrageverarbeitung. Seine Attribute gelten nur für diesen Austausch.
+
+Setze ein Attribut mit `attribute(name, value)` und lies es mit `attribute(name)` aus. Bei Schlüsseln ist die Groß- und Kleinschreibung relevant. Erneutes Setzen ersetzt den Wert. Die Zuweisung von `null` entfernt den Schlüssel.
+
+Greife auf das aktive `Request`-Objekt nur während der Anfrageverarbeitung und nur vom zuständigen Thread aus zu. Andernfalls wirft Shoostr eine `IllegalStateException`. Erfasse bereits während der Verarbeitung alle Werte oder Momentaufnahmen, die du später brauchst.
+
+Die Sammlungen von Parametern, Headern und Cookies sind bis in ihre Unterstrukturen unveränderlich. Du kannst diese Momentaufnahmen nach Abschluss der Anfrage behalten. `attributeMap()` liefert eine unveränderliche Kopie der Zuordnungen. Die Werte sind die ursprünglichen Anwendungsobjekte. Änderungen an veränderlichen Werten bleiben deshalb auch in der Kopie sichtbar. Wenn mehrere Threads auf einen veränderlichen Wert zugreifen, musst du den Zugriff selbst koordinieren.
+
+Nach einem WebSocket-Upgrade kannst du die vom Anfrageobjekt unabhängigen Werte aus [`WebSocketConnection`](../../websockets/managed/) lesen.
+
+## Beispiel
+
+Der Hook weist vor dem Aufruf des Begrüßungs-Handlers eine Anfrage-ID und eine Spracheinstellung zu. Der Handler liest ein einzelnes Attribut für den Antwort-Header und übergibt eine Momentaufnahme der Attribute an `greeting(...)`. Diese Methode braucht dadurch keinen Zugriff auf die aktive Anfrage.
+
+<Code code={application} lang="java" title="RequestStateExample.java" />
+
+## Test
+
+Die HTTP-Tests erstellen die Anwendung mit `RequestStateExample.application()`. `TestServer` startet sie auf einem freien Loopback-Port und beendet sie beim Schließen der Testumgebung.
+
+Zwei Anfragen an `/greeting` erhalten unterschiedliche Anfrage-IDs. Die erste wählt Französisch, die zweite erhält die englische Standardbegrüßung. Der Attributtest ersetzt eine Zuordnung und entfernt eine andere. Die Momentaufnahme behält beide ursprünglichen Zuordnungen. Änderungen an der ursprünglichen Liste bleiben sichtbar. Die Map selbst lässt sich nicht ändern.
+
+Auf einem anderen Arbeitsthread führt der Versuch, die Attribute oder Header der Anfrage als Maps zu lesen oder ein Attribut zu setzen, zu einer `IllegalStateException`. Die auf dem zuständigen Thread erfasste Momentaufnahme der Header behält ihren ursprünglichen Wert auch nach der Antwort und einer weiteren Anfrage.
+
+<Code code={test} lang="java" title="RequestStateExampleTest.java" />
+
+## Nächster Schritt
+
+Wenn du Daten über mehrere Anfragen hinweg brauchst, kannst du [Sitzungsdaten speichern und Sitzungs-IDs erneuern](../../security/sessions/).

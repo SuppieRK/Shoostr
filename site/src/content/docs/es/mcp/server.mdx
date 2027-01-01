@@ -1,0 +1,56 @@
+---
+title: "Ofrecer herramientas, recursos y prompts de MCP"
+description: "Ofrece herramientas, recursos y prompts de MCP por Streamable HTTP con el SDK nativo de Java y callbacks síncronos o asíncronos."
+next:
+  label: "Proteger identidades, permisos y sesiones de MCP"
+  link: ../security/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/17-mcp/src/main/java/io/github/suppierk/shoostr/example/mcp/McpServerExample.java?raw';
+import test from '../../../../../../examples/17-mcp/src/test/java/io/github/suppierk/shoostr/example/mcp/McpServerExampleTest.java?raw';
+
+## Descripción
+
+Ofrece un catálogo que los clientes del Model Context Protocol (MCP) puedan descubrir y usar. La integración opcional `shoostr-mcp` de Shoostr conecta un servidor nativo del SDK de MCP para Java con un endpoint Streamable HTTP. Este ejemplo sirve un catálogo público a propósito. Consulta la [instalación con Maven y Gradle](../../start/libraries/) para conocer las coordenadas de `shoostr-mcp`.
+
+| Capacidad | Qué obtienen los clientes |
+| --- | --- |
+| [Herramientas](https://modelcontextprotocol.io/specification/2025-11-25/server/tools) | Operaciones con nombre que pueden llamar. |
+| [Recursos](https://modelcontextprotocol.io/specification/2025-11-25/server/resources) | Contexto que leen por URI a través de MCP. |
+| [Prompts](https://modelcontextprotocol.io/specification/2025-11-25/server/prompts) | Mensajes reutilizables. El cliente decide si enviarlos a un modelo. |
+
+Configura de forma explícita el servidor y su montaje HTTP.
+
+1. Define la política de admisión y de identidad del transporte con `McpHttpSecurity`. El callback de identidad proporciona una `McpIdentity` independiente de la solicitud para quien llama, una vez admitido. Si hace falta, configura la autenticación en el grupo de rutas que lo contiene.
+2. Pasa la política y una fábrica del servidor nativo a `Mcp.sync(security, factory)` o `Mcp.async(security, factory)`. Declara las capacidades y los callbacks dentro de la fábrica.
+3. Monta el proveedor una sola vez en una ruta de grupo literal con `routes.path("/mcp", mcp::routes)`. Este método auxiliar registra los manejadores del protocolo y activa el proveedor en esas rutas. La activación de las rutas configura el transporte compartido.
+
+Usa `McpSessionLimits` para cambiar la capacidad predeterminada de 1024 sesiones en total y 32 por propietario, o el tiempo máximo de inactividad de 30 minutos. Pásalo a `Mcp.sync(security, limits, factory)` o `Mcp.async(security, limits, factory)`. El proveedor copia los límites antes de llamar a la fábrica. Los límites de sesión cuentan las asignaciones, incluidas las que están en inicialización o limpieza. Tu aplicación establece sus propios límites para el trabajo que realizan los callbacks.
+
+El adaptador admite Streamable HTTP con estado. Estos ejemplos están pensados para la revisión `2025-11-25` del protocolo. Los flujos SSE entregan eventos en vivo. No se admiten el reenvío de eventos SSE ni la recuperación con `Last-Event-ID`.
+
+## Ejemplo
+
+Ambas fábricas ofrecen el mismo catálogo fijo. La herramienta `greet` devuelve `Hello from Shoostr`, `guide://start` proporciona contexto y `explain` devuelve un mensaje de prompt. Elige cualquiera de las dos para tu aplicación. Los callbacks síncronos devuelven directamente resultados nativos. Los asíncronos devuelven valores `Mono` de Reactor. Declara las capacidades que ofrece el servidor. Este catálogo desactiva las suscripciones y las notificaciones de cambios del catálogo.
+
+La política pública acepta clientes que no sean navegadores y no envíen la cabecera `Origin`. Cuando la cabecera está presente, solo se permite `https://client.example`. Shoostr comprueba el origen antes de la autenticación. El ejemplo usa un único propietario de sesión compartido y no fija la caducidad del token, porque el catálogo solo contiene datos públicos. Para operaciones privadas, consulta [proteger identidades, permisos y sesiones de MCP](../security/). Para el muestreo, la solicitud de datos y las suscripciones, consulta [pedir datos al cliente MCP y activar suscripciones a recursos](../interactions/).
+
+Mantén separadas la gestión del servidor, la ejecución HTTP y el trabajo de los callbacks.
+
+- Crea una instancia de `Mcp` distinta para cada aplicación. Shoostr cierra su servidor nativo y su transporte. Usa `mcp.server()` como acceso de administración prestado y deja el cierre en manos de Shoostr.
+- El SDK controla la planificación de los callbacks nativos. Usa en ellos su contexto de transporte y valores independientes de la solicitud. Los objetos activos de solicitud y respuesta de Shoostr se quedan en el manejador HTTP.
+- `mcp.routes(group, httpExecutor)` usa el ejecutor proporcionado para los manejadores GET, POST y DELETE correspondientes. Si los flujos ocupan todos los hilos de trabajo de un grupo finito, pueden retrasar las respuestas y la eliminación de sesiones antes de que se ejecuten sus manejadores. El ejecutor pertenece a quien llama, que debe mantenerlo disponible hasta que la aplicación se cierre y termine el trabajo pendiente. Consulta [ejecución de endpoints](../../lifecycle/executors/).
+- El buzón de cada flujo admite hasta 64 tramas en cola. Valida el tamaño de los resultados de la aplicación antes de devolverlos, porque la cola solo limita el número de tramas. Un buzón ya cerrado o lleno rechaza el envío antes de la serialización JSON. Un cierre simultáneo o un envío concurrente aún puede provocar un rechazo después de la serialización.
+
+<Code code={application} lang="java" title="McpServerExample.java" />
+
+## Prueba
+
+Las pruebas inician `McpServerExample.application()` con `TestServer` en un puerto libre de la interfaz de bucle local. El entorno de prueba se encarga de detener la aplicación. El cliente nativo del SDK descubre y llama a la herramienta, lee el recurso por su URI de MCP y obtiene el mensaje del prompt. Otra prueba inicia `McpServerExample.asyncApplication()` y comprueba las tres capacidades a través del servidor asíncrono. Las pruebas cierran explícitamente cada sesión de cliente.
+
+<Code code={test} lang="java" title="McpServerExampleTest.java" />
+
+## Siguiente paso
+
+A continuación, [protege las sesiones MCP](../security/) para vincular el estado del protocolo a una identidad verificada.

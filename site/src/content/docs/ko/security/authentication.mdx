@@ -1,0 +1,62 @@
+---
+title: "라우트와 그룹에 인증 요구하기"
+description: "라우트나 그룹에 인증기를 지정하고 검증된 인증 주체 정보를 제공합니다. 인증을 요구하는 401과 인증 후 접근을 거부하는 403을 구분합니다."
+next:
+  label: "pac4j 직접 클라이언트로 인증하기"
+  link: ../pac4j/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/14-security/src/main/java/io/github/suppierk/shoostr/example/authentication/RouteAuthenticationExample.java?raw';
+import test from '../../../../../../examples/14-security/src/test/java/io/github/suppierk/shoostr/example/authentication/RouteAuthenticationExampleTest.java?raw';
+
+## 설명
+
+보호된 라우트에서 자격 증명이 없거나 유효하지 않으면 `401` 응답으로 인증을 요구합니다. 호출자의 신원은 확인됐지만 작업을 수행할 권한이 없으면 `403`을 반환합니다.
+
+인증은 자격 증명을 검증해 누가 요청했는지 확인하는 과정입니다. 인증기는 확인한 신원을 주체(principal)로 요청에 연결합니다. 인가는 그 주체가 수행할 수 있는 작업을 결정합니다.
+
+`handle(request, response)` 메서드를 `AuthenticationExtension`에 구현합니다. Shoostr는 로컬 및 애플리케이션 수준의 요청 허용 훅과 엔드포인트 핸들러를 실행하기 전에 현재 처리 중인 `Request`와 `Response`를 전달해 이 메서드를 호출합니다.
+
+1. `handle(...)`에서 자격 증명을 검증합니다. 자격 증명이 없거나 유효하지 않으면 `AuthenticationRequiredException(challenge)`을 던져 상태 코드 `401`과 `WWW-Authenticate` 헤더를 보냅니다.
+2. `request.principal(...)`으로 검증된 신원을 설정합니다. 주체에는 인증기가 확인한 신원이 기록됩니다. 자격 증명 검증은 직접 구현해야 합니다.
+3. 해당 주체에게 작업을 수행할 권한이 있는지 확인합니다. 이 예제에서 관리자 엔드포인트는 인증된 호출자에게 권한이 없으면 `ForbiddenException`을 던져 `403`을 반환합니다.
+
+Shoostr는 재정의할 수 없는 `configure(...)` 구현을 제공합니다. 인증기는 애플리케이션 전체의 기본값을 지정하는 `ApplicationExtension`과 라우트나 그룹에서 선택할 수 있게 하는 `RouteExtension`을 함께 사용합니다.
+
+[라우트나 그룹 설정 콜백에 전달되는 `Lifecycle`](../../extensions/route-metadata/#설명)을 사용해 해당 범위의 인증기를 선택합니다.
+
+- `lifecycle.withExtension(authentication)`을 호출해 라우트나 그룹을 보호합니다. Shoostr가 처음 선택할 때 인증기를 설정하고 정리도 담당합니다. 하위 라우트는 그룹의 선택을 상속합니다.
+- 라우트를 기본적으로 보호하려면 등록 전에 `app.withExtension(authentication)`을 호출합니다. 공개 라우트나 그룹에서 `lifecycle.withoutExtension(authentication)`을 호출하면 해당 인스턴스를 제외할 수 있습니다.
+- 하위 라우트나 그룹에서 `lifecycle.withExtension(authentication)`을 호출하면 같은 인스턴스를 다시 활성화할 수 있습니다. 제외한 뒤에도 해당 분기에서 선택할 수 있는 인증기는 원래 인스턴스뿐입니다.
+- 범위가 다르면 서로 다른 인증기를 사용할 수 있습니다. 각 엔드포인트는 인스턴스를 하나만 요구할 수 있으며, 선택이 충돌하면 Shoostr가 등록을 거부합니다.
+
+## 예제
+
+이 예제는 `/private` 그룹을 보호하고 그중 한 엔드포인트에서 호출자의 신원이 `admin`인지 확인합니다.
+
+| 라우트 | 접근 권한 |
+| --- | --- |
+| `/public` | 누구나 접근 가능 |
+| `/private/me` | 인증기가 신원을 확인한 모든 호출자 |
+| `/private/admin` | 인증된 `admin`만 접근 가능 |
+
+인증기는 `Authorization` 헤더를 정확히 하나 요구하며, Bearer 토큰을 인식한 경우에만 주체를 설정합니다. 엔드포인트 핸들러는 요청 처리 중에 해당 주체를 읽습니다.
+
+고정된 Bearer 토큰은 로컬 테스트용입니다. 조회 로직을 토큰 형식에 맞는 자격 증명 검증 및 권한 확인 로직으로 교체하세요. 배포 환경에서는 Bearer 토큰을 포함하는 요청을 HTTPS로 처리하세요. [Bearer 토큰 사용법](https://www.rfc-editor.org/rfc/rfc6750.html#section-5.3)을 참고하세요.
+
+설정된 자격 증명 클라이언트와 역할 기반 인가 처리에 대해서는 [pac4j 어댑터](../pac4j/)를 참고하세요. 네이티브 세션을 이용한 브라우저 로그인은 [세션 쿠키로 로그인 및 로그아웃하기](../login-logout/)를 참고하세요.
+
+<Code code={application} lang="java" title="RouteAuthenticationExample.java" />
+
+## 테스트
+
+테스트에서는 `RouteAuthenticationExample.application()`을 `TestServer`로 루프백 인터페이스의 사용 가능한 포트에서 시작합니다. 애플리케이션 종료도 테스트 픽스처가 담당합니다.
+
+두 비공개 라우트 모두 자격 증명이 누락되거나 유효하지 않거나 중복된 HTTP 요청에 `401` 응답으로 인증을 요구합니다. 유효한 토큰은 `/private/me`에서 호출자를 식별합니다. `/private/admin`에서 인증된 읽기 전용 사용자는 `403`을 받고 인증된 관리자는 접근에 성공합니다. 공개 엔드포인트는 자격 증명이 유효하지 않아도 응답합니다. 테스트에서는 `Bearer`에 대소문자가 섞인 경우와 인증 방식과 토큰 사이에 공백이 여러 개 있는 경우도 확인합니다.
+
+<Code code={test} lang="java" title="RouteAuthenticationExampleTest.java" />
+
+## 다음 단계
+
+다음으로 [pac4j로 인증](../pac4j/)하여 설정된 자격 증명 클라이언트를 연결합니다.

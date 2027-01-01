@@ -1,0 +1,54 @@
+---
+title: "选择端点的执行方式"
+description: "选择平台线程、虚拟线程或由调用方管理的端点执行器，并在切换工作线程时传递观测上下文。"
+next:
+  label: "限制并发流数量"
+  link: ../stream-admission/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/12-lifecycle/src/main/java/io/github/suppierk/shoostr/example/lifecycle/ExecutorExample.java?raw';
+import test from '../../../../../../examples/12-lifecycle/src/test/java/io/github/suppierk/shoostr/example/lifecycle/ExecutorExampleTest.java?raw';
+
+## 说明
+
+选择处理器在哪里运行。可以使用 Jetty 的平台线程，为整个应用启用虚拟线程，或为某个端点指定专用的执行器。
+
+| 选项 | 如何选择 | 在其中运行的内容 |
+| --- | --- | --- |
+| 平台线程 | 使用默认选项。 | 普通处理器和托管 WebSocket 回调在 Jetty 的平台线程池中运行。 |
+| 虚拟线程 | 先调用 `options.setVirtualThreads(true)`，再将选项传给 `Shoostr` 构造函数。 | 普通处理器和托管 WebSocket 回调在虚拟线程上运行。 |
+| 端点执行器 | 将 `ExecutorService` 传给路由方法的相应重载。 | 无论应用采用哪种模式，匹配该端点的工作都在所提供的执行器上运行。 |
+
+在两种应用模式下，Jetty 都保留平台线程池来处理传输工作。原生回调可以通过 [Jetty 线程池配置](../../application/native-configuration/)覆盖初始选择。
+
+更改执行模式之前，请先测量你的工作负载。如果任务的时间主要花在等待仍有余量的资源上，虚拟线程会有所帮助。CPU、数据库连接和下游服务仍有各自的限制。请参阅 [Webtide 的工作负载分析](https://webtide.com/if-virtual-threads-are-the-solution-what-is-the-problem/)和 [Jetty 的线程指南](https://jetty.org/docs/jetty/12.1/programming-guide/arch/threads.html)。
+
+使用端点执行器时，Shoostr 先运行请求头钩子并查找路由，再提交工作。匹配路由的钩子、准入检查和处理器都在选定的工作线程上运行。执行器必须异步分派任务，或明确拒绝提交。Shoostr 不允许在提交任务的线程上直接执行。在应用关闭且正在运行的处理器全部结束之前，请保持执行器可用。
+
+移交时，对当前请求和响应的独占访问权会转移到新线程。`RequestObservation` 可以在移交过程中携带观测上下文，并在请求最终完成时收到独立的 `RequestOutcome`。
+
+- 在处理请求期间，只能从当前拥有 `Request` 和 `Response` 的线程访问它们。如果要在此范围之外继续工作，请提前复制所需的值。
+- 每个线程都有自己的线程局部值。使用 `RequestObservation.attach()` 将捕获的上下文设置到工作线程上。Shoostr 会在同一线程上关闭该绑定，以便恢复之前的值。
+
+## 示例
+
+`/default` 报告其处理器是否在虚拟线程上运行。`/selected` 在两种应用模式下都使用所提供的执行器，并从绑定的上下文中读取请求 ID。本示例将客户端提供的 ID 视为诊断数据。
+
+- 如果执行器拒绝任务，Shoostr 会在提交任务的线程上重新绑定观测上下文。本示例返回带有请求 ID 的 `503`，并跳过端点处理器。
+- 观测对象的 `close()` 恢复原来的调用上下文。在应用清理完毕且传输终止后，`complete(...)` 收到最终结果。
+- 调用方线程池中正在运行的任务可能在应用关闭之后仍未结束。请先协调未完成的任务，再释放它们仍在使用的资源。请参阅[应用关闭](../shutdown/)。
+
+<Code code={application} lang="java" title="ExecutorExample.java" />
+
+## 测试
+
+`TestServer` 使用 `ExecutorExample.application(...)` 创建的应用，在环回接口的可用端口上启动它，并负责将其关闭。测试先检查在平台线程和虚拟线程上的执行，再验证 `/selected` 在两种模式下都运行在指定名称的工作线程上。第二个任务检查工作线程之前的上下文是否已恢复，以及调用方在应用关闭后是否仍能提交任务。线程池停止后，`/selected` 返回带有请求 ID 的 `503`，最终结果将这次拒绝记录为应用故障。
+
+<Code code={test} lang="java" title="ExecutorExampleTest.java" />
+
+## 下一步
+
+<span id="compose-stream-admission"></span>
+
+接下来，[限制并发流](../stream-admission/)，控制长时间保持打开的交互数量。

@@ -1,0 +1,41 @@
+---
+title: "条件に応じてルートの有効・無効を切り替える"
+description: "ルートの登録を変更せずに、実行中に切り替えられるフラグやリクエストの判定条件でルートの有効性を制御します。"
+next:
+  label: "リクエストのライフサイクルフックを実行し、完了を監視する"
+  link: ../../lifecycle/hooks/
+---
+
+import { Code } from '@astrojs/starlight/components';
+import application from '../../../../../../examples/03-routing/src/main/java/io/github/suppierk/shoostr/example/routing/ConditionalRoutesExample.java?raw';
+import test from '../../../../../../examples/03-routing/src/test/java/io/github/suppierk/shoostr/example/routing/ConditionalRoutesExampleTest.java?raw';
+
+## 説明
+
+アプリケーションの実行中にルートの有効と無効を切り替えます。ルートの登録は一度だけ行い、利用できるかどうかは動的なフラグやリクエストの条件で制御します。認証情報や権限を確認する方法については、「[ルートとグループに認証を要求する](../../security/authentication/)」を参照してください。
+
+条件付きのルートは `when(...)` で登録します。`BooleanSupplier` はアプリケーションのフラグを読み取り、`Predicate<Request>` は現在のリクエストを調べます。
+
+Shoostr はメソッドとパスでルートを選択します。必要な認証などの受け入れ条件を満たすと、選択したルートの条件を外側のスコープから内側へ順に評価します。最初に `false` となった時点で `Cache-Control: no-store` を付けた `404` を返し、ほかの一致するルートは試しません。
+
+利用できるメソッドは、登録済みのルートに基づいて判定されます。現在利用できないルートのメソッドも、自動生成される `405` レスポンスの `Allow` ヘッダーに含まれることがあります。
+
+## 実装例
+
+`application(...)` に動的なフラグを渡します。`/preview/latest` を利用できるのは、このフラグが true を返し、クエリに `preview=true` が含まれている間だけです。そのほかのプレビュー用パスはキャッチオールルートが処理します。ただし、選択されたエンドポイントの条件が成立しなかった場合に、キャッチオールルートが改めて試されることはありません。
+
+<Code code={application} lang="java" title="ConditionalRoutesExample.java" />
+
+## テスト
+
+HTTP テストでは、`ConditionalRoutesExample.application(...)` でアプリケーションを作成します。`TestServer` はループバックインターフェースの空きポートでアプリケーションを起動し、フィクスチャを閉じるとアプリケーションも停止します。
+
+動的フラグのテストでは、アプリケーションを再起動せずにフラグをオン、オフと切り替え、`404`、`200`、`404` を順に受け取ります。フラグがオンでも、このルートには `preview=true` が必要です。キャッチオールのテストでは、`/preview/latest` が `404` を返す一方で、`/preview/other` はフォールバックに到達することを確認します。条件付きルートが利用できないときでも、`PUT /preview/latest` は `405` を受け取り、`Allow` には `GET` と `POST` が含まれます。別のテストでは、この例のファクトリーメソッドが null のフラグを拒否することを確認します。
+
+評価順序のテストでは `preview=%FF` を送信します。フラグがオフの場合、内側の条件がクエリを読み取る前に、リクエストは `404` を受け取ります。フラグがオンの場合は、内側の条件が値をデコードしようとして `400` になります。
+
+<Code code={test} lang="java" title="ConditionalRoutesExampleTest.java" />
+
+## 次のステップ
+
+次に、[リクエストのライフサイクルフックを実行して完了を監視](../../lifecycle/hooks/)し、各フックで何にアクセスできるかを確認します。

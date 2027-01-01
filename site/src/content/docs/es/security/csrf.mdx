@@ -1,0 +1,70 @@
+---
+title: "Proteger las escrituras basadas en cookies frente a CSRF"
+description: "Protege las escrituras del navegador con un token vinculado a la sesión, verifica el origen y rechaza los tokens anteriores tras renovar el ID de sesión o invalidar la sesión."
+next:
+  label: "Iniciar y cerrar sesión con cookies de sesión"
+  link: ../login-logout/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/14-security/src/main/java/io/github/suppierk/shoostr/example/authentication/CsrfProtectionExample.java?raw';
+import test from '../../../../../../examples/14-security/src/test/java/io/github/suppierk/shoostr/example/authentication/CsrfProtectionExampleTest.java?raw';
+
+## Descripción
+
+Cuando el navegador envía cookies de autenticación automáticamente, exige un token vinculado a la sesión para las solicitudes que modifican el estado. La protección contra la falsificación de solicitudes entre sitios (CSRF) comprueba ese token y el origen de la solicitud antes de ejecutar el manejador. Este ejemplo usa `Csrf` para proteger los cambios de una preferencia de sesión y la renovación del identificador de sesión.
+
+1. Activa las [sesiones nativas](../sessions/). La aplicación no arranca si un endpoint protegido no admite sesiones.
+2. Crea una instancia de `Csrf`. En el callback de configuración de la ruta o el grupo, selecciónala en el `Lifecycle` recibido mediante `lifecycle.withExtension(csrf)`. Shoostr se encarga de la configuración compartida en la primera selección.
+3. Para proteger las rutas de forma predeterminada, llama a `app.withExtension(csrf)` antes de registrarlas. Llama a `lifecycle.withoutExtension(csrf)` en las rutas o grupos que quieras excluir.
+
+Las rutas hijas heredan la protección. Aunque vuelvas a seleccionar la misma instancia, solo se realiza una comprobación. Tras una exclusión, los descendientes solo pueden restaurar la instancia original.
+
+Entrega el valor de `csrf.token(request)` en el cuerpo de una respuesta o en una página. En solicitudes con un método HTTP no seguro, envíalo una sola vez en una cabecera `X-CSRF-Token` o en un campo de formulario `_csrf`. Si se usan ambos canales, la solicitud falla aunque los valores coincidan. Shoostr guarda el token esperado en la sesión nativa y lo vincula al identificador actual. La cookie de sesión contiene ese identificador. Protégela con HTTPS y atributos de cookie adecuados. Evita que las respuestas con tokens se almacenen en cachés compartidas y que los tokens aparezcan en las URL. Consulta las [recomendaciones de OWASP sobre tokens de sincronización](https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html#synchronizer-token-pattern).
+
+Una solicitud protegida con un método no seguro necesita una sesión existente, un único token válido y un origen permitido. De forma predeterminada, el origen de la solicitud debe coincidir con el origen de destino efectivo. Shoostr comprueba primero `Origin` y solo recurre a `Referer` si no se ha enviado `Origin`. Rechaza la solicitud si falta la información de origen, tiene un formato incorrecto, es ambigua o no es de confianza.
+
+Para admitir otros orígenes del navegador, usa `Csrf.builder().trustedOrigins(...)` con orígenes HTTP(S) exactos. Indica el primer origen y, opcionalmente, otros como argumentos de longitud variable, o pasa un conjunto. El constructor los valida al llamar a `build()`. Los scripts del navegador que acceden a otro origen también necesitan una [política de CORS](../cors/).
+
+| Operación | Comportamiento del token |
+| --- | --- |
+| `csrf.token(request)` | Crea una sesión si hace falta y devuelve un token estable e impredecible para su identificador actual. |
+| `request.renewSessionId()` | Conserva los atributos de la sesión e invalida inmediatamente el token anterior. La siguiente llamada a `token(request)` crea un token para el nuevo identificador. |
+| `session.invalidate()` | Elimina la sesión y el token esperado. Obtén una sesión y un token nuevos antes de la siguiente escritura protegida. |
+
+Reutiliza el token mientras siga siendo válido el identificador de sesión para el que se emitió. La persistencia y la coherencia entre instancias de la aplicación dependen del almacén de sesiones nativas configurado.
+
+Añade autenticación a las rutas que requieran una identidad verificada. Se ejecuta antes que los hooks de admisión locales, incluida la protección contra CSRF. Un endpoint público de inicio de sesión puede excluir la autenticación y seguir verificando CSRF antes de ejecutar el manejador de credenciales. Consulta el [ejemplo de inicio y cierre de sesión](../login-logout/) para ver cómo validar credenciales y gestionar las transiciones de sesión.
+
+:::caution[Aloja los scripts que no sean de confianza en otro host]
+
+Sirve HTML ejecutable y JavaScript desde el origen de confianza de la aplicación solo si confías en ese código. Los scripts del mismo origen pueden obtener tokens y hacer solicitudes con las cookies del usuario aunque cambien los grupos de rutas, las instancias de extensiones o los nombres de las cookies.
+
+Si las aplicaciones no confían entre sí, usa orígenes distintos en hosts distintos y limita las cookies a su host respectivo. El ámbito de las cookies abarca varios puertos. El atributo `Path` controla a qué rutas envía el navegador la cookie, pero los scripts del mismo origen pueden hacer solicitudes a esas rutas. Consulta el [RFC 6265](https://www.rfc-editor.org/rfc/rfc6265.html#section-8.5).
+
+:::
+
+## Ejemplo
+
+| Ruta | Comportamiento |
+| --- | --- |
+| `GET /csrf-token` | Devuelve el token de sesión con `Cache-Control: no-store`. |
+| `GET /preferences` | Lee el tema de la sesión o devuelve `unset`. |
+| `POST /preferences` | Verifica CSRF y acepta `light` o `dark`. Si falta el valor o no es válido, el manejador lanza `BadRequestException` y la respuesta es `400`. |
+| `POST /session/renew` | Verifica CSRF con la sesión actual, renueva su identificador y devuelve un token nuevo con `Cache-Control: no-store`. |
+
+Reserva los cambios de estado para los métodos HTTP no seguros. La protección contra CSRF deja pasar `GET`, `HEAD`, `OPTIONS` y `TRACE` sin comprobar el token.
+
+<Code code={application} lang="java" title="CsrfProtectionExample.java" />
+
+## Prueba
+
+Las pruebas inician `CsrfProtectionExample.application()` con `TestServer` en un puerto libre de la interfaz de bucle local. La utilidad de pruebas se encarga de cerrar la aplicación.
+
+Las pruebas verifican por HTTP la reutilización del token, `Cache-Control: no-store` y los dos canales de envío del token. Si falta la sesión, el token o el origen, o alguno no es válido, se devuelve `403` antes de escribir. También se comprueban el uso de `Referer` como alternativa, una ruta sin la extensión seleccionada y el rechazo del token anterior tras renovar el identificador.
+
+<Code code={test} lang="java" title="CsrfProtectionExampleTest.java" />
+
+## Siguiente paso
+
+A continuación, [coordina el inicio y el cierre de sesión](../login-logout/) para combinar la verificación de credenciales, el estado de la sesión y la protección de las escrituras.

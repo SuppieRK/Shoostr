@@ -1,0 +1,110 @@
+---
+title: "Crear una extensión"
+description: "Crea una extensión con lógica reutilizable para solicitudes, ajustes tipados de rutas y callbacks del ciclo de vida a partir de un catálogo de descripciones de rutas."
+next:
+  label: "Medir las solicitudes HTTP con Micrometer"
+  link: ../../observability/metrics/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/13-extensions/src/main/java/io/github/suppierk/shoostr/example/extensions/RouteCatalogExample.java?raw';
+import test from '../../../../../../examples/13-extensions/src/test/java/io/github/suppierk/shoostr/example/extensions/RouteCatalogExampleTest.java?raw';
+
+## Descripción
+
+Crea una extensión cuando un comportamiento reutilizable necesite su propia configuración o su propio ciclo de vida. Para ejecutar unos pocos callbacks en fases concretas de la solicitud, registra directamente [hooks de solicitud](../../lifecycle/hooks/).
+
+Una extensión implementa una de las dos interfaces o ambas. Si implementas ambas, usa el mismo tipo de ajustes `C`.
+
+- `ApplicationExtension<C>` proporciona los valores predeterminados de la aplicación.
+- `RouteExtension<C>` permite seleccionar la extensión en rutas y grupos.
+
+Ambas interfaces comparten los métodos de propiedad, instalación, arranque y cierre de la interfaz sellada `Extension`. Las funciones de configuración de rutas y grupos reciben un `Lifecycle`, que permite seleccionar extensiones, registrar hooks de solicitud locales y recopilar metadatos de rutas. Dentro de `install(...)`, usa `ApplicationCallbacks` para registrar el comportamiento que afecta a toda la aplicación.
+
+Este ejemplo crea un catálogo de rutas a partir de las descripciones recopiladas durante el registro. La extensión las reúne en una instantánea fija antes de que la aplicación empiece a atender solicitudes.
+
+### Seleccionar una instancia de proveedor
+
+Pasa la instancia deseada a los métodos reutilizables de registro de rutas. Shoostr localiza las selecciones por la identidad del objeto, así que cada instancia de una misma clase tiene sus propios ajustes y su propio comportamiento.
+
+- En la función de configuración de una ruta o un grupo, selecciónala con `lifecycle.withExtension(instance)`. En la primera selección, la aplicación asume la propiedad y se llama una vez a `install(...)`. La llamada también activa el comportamiento de la extensión y devuelve los ajustes tipados del ámbito. Si vuelves a seleccionar la instancia en ese ámbito, obtienes los mismos ajustes sin añadir de nuevo el comportamiento.
+- Para una `ApplicationExtension`, usa `app.withExtension(instance)` antes de registrar las rutas. Usa `app.withExtension(instance, settings -> ...)` para personalizar los valores predeterminados. Los endpoints registrados heredan la selección. Shoostr rechaza una segunda selección de la misma instancia en el ámbito de la aplicación.
+- Usa `lifecycle.withoutExtension(instance)` para excluir su comportamiento en ese ámbito. Los callbacks de la instalación y los recursos propios permanecen en la aplicación. Un `withExtension(instance)` en un nivel más profundo vuelve a incluir el mismo proveedor con los ajustes que conservaba.
+
+### Seguir el ciclo de vida del proveedor
+
+Shoostr llama a los métodos de la extensión en estos momentos.
+
+| Método | Propósito y momento |
+|--------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `claimOwnership()` | Acepta la propiedad antes de la instalación. Sobrescribe este método para rechazar la reutilización de estado o recursos específicos de una aplicación. Una vez aceptada la propiedad, la aplicación se encarga de la limpieza aunque falle la configuración posterior. |
+| `install(callbacks)` | Prepara la infraestructura compartida en la primera selección. Los callbacks registrados aquí pueden ver también solicitudes que no seleccionaron la extensión. Pon en `configure(...)` el comportamiento que depende de la selección. El recolector queda congelado cuando este método termina. |
+| `configure(endpoint, inherited)` | Crea los ajustes tipados propios de la extensión y registra el comportamiento de una ruta o un grupo seleccionado. Shoostr también lo llama cuando un elemento secundario hereda la selección. |
+| `beforeStart()` | Completa la información recopilada sobre las rutas y prepara los recursos propios cuando ya han llegado los metadatos de las rutas y antes de que el listener acepte tráfico. |
+| `beforeStop()` | Indica sin demora al trabajo propio que debe terminar antes del cierre ordenado de Jetty, también durante la limpieza tras una instalación o un arranque incompletos. La liberación definitiva corresponde a `close()`. |
+| `close()` | Libera los recursos propios una vez aceptada la propiedad, incluso cuando falla la instalación o el arranque. No cierres las dependencias prestadas. |
+
+### Configurar los ajustes heredados
+
+Ambas interfaces exigen `configure(...)`. Úsalo para registrar el comportamiento en el ámbito recibido y devolver sus ajustes. El catálogo devuelve una `Description`, por lo que `lifecycle.withExtension(catalog).summary(...)` establece la descripción de ese ámbito.
+
+- Lee los ajustes del ámbito superior en `inherited`. El argumento es `null` cuando no hay ajustes heredados.
+- Da a cada ámbito sus propios ajustes modificables. En las selecciones heredadas, Shoostr llama a `configure(...)` sin volver a ejecutar la función de configuración del grupo. Con ajustes independientes, cada ámbito hijo puede cambiar sus propios valores. Un proveedor sin ajustes por ámbito puede devolverse a sí mismo.
+- Registra el comportamiento de la extensión en el `Lifecycle` recibido. Selecciona las extensiones que colaboran con ella por separado, en la función de configuración de la ruta o del grupo de la aplicación.
+
+La autenticación, CSRF y CORS conservan la instancia seleccionada tanto al heredarse como al excluirse. Al volver a incluirlas se usa la misma instancia. Con CORS, un ámbito hijo puede reemplazar toda la política heredada con `lifecycle.withExtension(cors).policy(replacement)`. El ámbito superior y los del mismo nivel mantienen sus propias políticas. Consulta [CORS](../../security/cors/).
+
+Las sesiones HTTP usan la configuración de Jetty de la aplicación y la API de solicitud habitual. Consulta [sesiones](../../security/sessions/).
+
+### Registrar callbacks y metadatos de rutas
+
+En `configure(...)`, usa el `Lifecycle` recibido para registrar el comportamiento de las solicitudes en las rutas y los grupos seleccionados. Usa `endpoint.onRoute(...)` para recibir los metadatos de registro antes del arranque. La tabla muestra qué métodos están disponibles en la aplicación, en el ámbito local o en ambos.
+
+| Método de registro | Qué proporciona |
+|-----------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `onRequestHeaders(...)` | Hook exclusivo de la aplicación, previo al procesamiento de la ruta coincidente. Incluye las solicitudes que no coinciden con ninguna ruta. |
+| `onRouteMatched(...)` | Hook de la aplicación o local, posterior a la coincidencia de una ruta, cuando su patrón compuesto ya está disponible. |
+| `beforeRouteHandler(...)` | Hook de admisión de la aplicación o local, previo al manejador. Lanza una excepción para rechazar la solicitud. En esta fase no se pueden enviar respuestas en streaming. |
+| `afterRouteHandler(...)` | Hook de la aplicación o local, posterior a la finalización correcta del manejador. Se omite si este lanza una excepción. |
+| `beforeResponseFlush(...)` | Hook de solo lectura de la aplicación o local, previo a cada vaciado de la respuesta que realiza el framework. |
+| `afterResponseFlush(...)` | Hook de solo lectura de la aplicación o local, posterior a cada vaciado confirmado de la respuesta que realiza el framework. |
+| `afterRequest(...)` | Observador final de la aplicación o local que recibe un `RequestOutcome` independiente de la solicitud cuando han terminado el procesamiento de la aplicación y el transporte. |
+| `observe(...)` | Observación de solicitudes de la aplicación o local, que asocia y limpia el contexto al pasar el trabajo entre ejecutores. Las observaciones de la aplicación incluyen las solicitudes sin ruta coincidente. Las locales empiezan solo cuando coincide una ruta. |
+| `onRoute(...)` | Metadatos locales de registro de las rutas HTTP y SSE: método, plantilla de ruta compuesta y disponibilidad condicional. Se ejecuta antes de `beforeStart()`, sin llamar a los manejadores ni evaluar las condiciones. |
+| `status(...)` | Renderizador local para un estado generado por el framework. Un renderizador local coincidente tiene prioridad sobre el de la aplicación. |
+
+La [referencia del ciclo de vida de las solicitudes](../../lifecycle/hooks/) explica el orden de los callbacks y las reglas de finalización, y [los ejecutores de endpoints](../../lifecycle/executors/) explica cómo se conserva el contexto de observación al cambiar de hilo.
+
+## Ejemplo
+
+`RouteCatalogExample.application(BooleanSupplier previewAvailable)` selecciona el catálogo como valor predeterminado de la aplicación antes de registrar las rutas. `RouteCatalog` copia la descripción para cada ámbito y recibe mediante `onRoute(...)` el método, la plantilla de ruta compuesta y el indicador de condición. Su `beforeStart()` genera una instantánea de texto. Las solicitudes a `/catalog` leen directamente esa instantánea.
+
+| Ruta | Comportamiento en el catálogo |
+| --- | --- |
+| `/catalog` | Hereda la descripción predeterminada de la aplicación. |
+| `/health` | Excluye tanto su entrada del catálogo como la cabecera de descubrimiento. |
+| `/api/status` | Define su propia descripción en lugar de la heredada. `/api/items/{id}` mantiene la descripción heredada de `/api`. |
+| `/preview` | Aparece con un indicador de condición aunque no esté disponible. |
+
+`onRoute(...)` informa de las asociaciones HTTP y SSE normales. Las negociaciones iniciales de WebSocket y los recursos estáticos montados quedan fuera. El indicador registra que existe una condición, y la aplicación la comprueba en las solicitudes coincidentes. Restringe el acceso si los nombres de las rutas revelan la estructura privada de la aplicación. Consulta [autenticación](../../security/authentication/).
+
+El catálogo rechaza de forma atómica a un segundo propietario y solo conserva datos de registro independientes. Cuando se cierra la aplicación propietaria, el catálogo borra su estado. Una vez aceptada la propiedad, la responsabilidad de la limpieza se transfiere aunque falle la configuración posterior. El propietario original sigue siendo responsable de un proveedor que la aplicación aún no ha adoptado o cuya adopción se rechazó.
+
+En las extensiones que gestionan trabajo de larga duración, usa `beforeStop()` para indicar sin demora que debe terminar y `close()` para la liberación definitiva. Shoostr ejecuta cada fase en orden inverso a la aceptación de la propiedad. Los registros, SDK y clientes prestados siguen perteneciendo a sus propietarios.
+
+<Code code={application} lang="java" title="RouteCatalogExample.java" />
+
+## Prueba
+
+`TestServer` inicia la aplicación desde `RouteCatalogExample.application(...)` en un puerto libre de la interfaz de bucle local y se encarga de detenerla. Las pruebas también configuran un catálogo directamente para comprobar la propiedad y el comportamiento de las instantáneas.
+
+- La respuesta del catálogo contiene las plantillas de ruta compuestas y la descripción heredada o sobrescrita de cada ruta. `/health` no aparece en el catálogo ni lleva la cabecera de descubrimiento.
+- Una segunda aplicación no consigue la propiedad del catálogo. La primera sigue sirviendo su ruta y conserva su catálogo hasta el cierre. Al cerrarse, se borra el estado del catálogo.
+- Las solicitudes a `/preview` comprueban la disponibilidad. En cambio, el arranque y las solicitudes al catálogo no evalúan la condición.
+- El ejemplo rechaza las descripciones en blanco. Cambiar después del arranque una descripción conservada no altera la instantánea.
+
+<Code code={test} lang="java" title="RouteCatalogExampleTest.java" />
+
+## Siguiente paso
+
+A continuación, [usa una integración de métricas existente](../../observability/metrics/) para comparar la implementación de un proveedor con la configuración de quien lo utiliza.

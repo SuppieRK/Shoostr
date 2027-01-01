@@ -1,0 +1,51 @@
+---
+title: "Anfrageinhalt schrittweise verarbeiten"
+description: "Berechne die Prüfsumme eines Uploads, ohne den gesamten Anfrageinhalt zwischenzuspeichern."
+next:
+  label: "Antwort mit endlicher Länge streamen"
+  link: ../../streaming/output/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/05-bodies/src/main/java/io/github/suppierk/shoostr/example/bodies/StreamingInputExample.java?raw';
+import test from '../../../../../../examples/05-bodies/src/test/java/io/github/suppierk/shoostr/example/bodies/StreamingInputExampleTest.java?raw';
+
+## Beschreibung
+
+Verarbeite den Anfragebody schon während der Übertragung, ohne ihn vollständig im Speicher zu halten. Dieses Beispiel aktualisiert beim Lesen jedes Datenblocks eine Prüfsumme.
+
+Verwende einen Eingabestream, wenn der Handler die Daten blockweise verarbeiten kann. Braucht er den vollständigen Text oder ein vollständiges Byte-Array, verwende einen [gepufferten Body](../buffered/).
+
+Öffne den Stream mit `input()` und verarbeite Bytes, während du sie liest. Ein erneuter Aufruf von `input()` gibt denselben Stream an seiner aktuellen Position zurück.
+
+Sobald du die Eingabe als Stream liest, führt jeder Wechsel zum gepufferten Lesen oder zum Einlesen von Multipart-Daten zu einer `IllegalStateException`.
+
+Lies den Stream während der Anfrageverarbeitung im Thread des Handlers. Shoostr schließt ihn beim Abschluss der Anfrage.
+
+Gelesene und übersprungene Bytes zählen zur konfigurierten Bytegrenze. Wenn du den Stream nur öffnest oder vorzeitig aufhörst zu lesen, bleibt bei unbekannter Länge der ungelesene Teil des Bodys ungeprüft.
+
+Mit `input().readNBytes(n)` liest du einen Abschnitt fester Länge vom Anfang des Streams. Der Aufruf kehrt zurück, sobald er `n` Byte gelesen oder das Ende des Bodys erreicht hat. Ein gültiger Aufruf von `read(...)` mit der Länge null liefert auch am Ende des Streams sofort `0`.
+
+## Beispiel
+
+Der Endpunkt berechnet SHA-256 mit einer eigenen Digest-Instanz pro Anfrage und einem begrenzten Übertragungspuffer. Er gibt die Prüfsumme zurück, sobald er den gesamten Body erfolgreich gelesen hat.
+
+Es gilt die Standardgrenze von 1 MiB. Ist bereits die angegebene Länge größer, gibt Shoostr vor Ausführung des Handlers `413` zurück. Bei unbekannter Länge scheitert der Lesevorgang beim Überschreiten der Grenze mit `413`.
+
+Unter [Gepufferte Eingabe](../buffered/) findest du einen Vergleich der Lesemodi. Die [Serveroptionen](../../application/server-options/) erklären die allgemeine Konfiguration der Grenzen.
+
+<Code code={application} lang="java" title="StreamingInputExample.java" />
+
+## Test
+
+Die HTTP-Tests erstellen die Anwendung mit `StreamingInputExample.application()`. `TestServer` startet sie auf einem freien Loopback-Port und beendet sie beim Schließen der Testumgebung.
+
+Die Tests vergleichen bekannte Prüfsummen für leere Eingaben, `abc` und einen Body, der größer als der Übertragungspuffer ist. Anfragen mit fester Länge und in Blöcken übertragene Anfragen sind bei genau 1 MiB erfolgreich. Ein zusätzliches Byte führt jeweils zu `413`.
+
+Spezielle Test-Handler prüfen, dass ein weiterer Aufruf von `input()` denselben Stream an der aktuellen Leseposition liefert. Sie prüfen außerdem, dass der Zugriff auf gepufferten Text, Bytes, URL-kodierte Formulardaten oder Multipart-Daten nach Beginn des Streamings eine `IllegalStateException` auslöst.
+
+<Code code={test} lang="java" title="StreamingInputExampleTest.java" />
+
+## Nächster Schritt
+
+[Streame als Nächstes eine endliche Antwort](../../streaming/output/), um auch die Ausgabe schrittweise zu schreiben.

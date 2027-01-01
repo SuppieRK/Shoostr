@@ -1,0 +1,60 @@
+---
+title: "提供静态文件和类路径资源"
+description: "提供静态文件和类路径资源，根据文件名确定媒体类型，并支持自动 HEAD 响应、默认首页文件和可选的 SPA 回退页面。"
+next:
+  label: "为路由和路由组启用强制身份验证"
+  link: ../../security/authentication/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/09-resources/src/main/java/io/github/suppierk/shoostr/example/resources/StaticResourcesExample.java?raw';
+import test from '../../../../../../examples/09-resources/src/test/java/io/github/suppierk/shoostr/example/resources/StaticResourcesExampleTest.java?raw';
+
+## 说明
+
+在同一个 URL 前缀下提供公开文件。静态挂载将该前缀映射到磁盘上的目录，或映射到打包在应用类路径中的资源。
+
+使用 `staticFiles(...)` 挂载公开目录，或使用 `classpathResources(...)` 挂载打包的资源。两种挂载都支持 `GET` 和 `HEAD`。如果资源不存在，且挂载没有可用的回退文件，则返回 `404`。Shoostr 根据文件名选择媒体类型，包括 JavaScript 模块（`.mjs`）和 Web 字体。对于未知的扩展名，使用 `application/octet-stream`。显式路由优先于挂载，即使路由注册得更晚也是如此。
+
+目录列表始终处于禁用状态。首页文件和单页应用（SPA）回退默认关闭，可以通过 `StaticOptions` 分别启用。
+
+- 首页文件来自请求的目录。
+- SPA 回退文件来自挂载的根目录。如果请求没有可提供的文件或首页文件，Shoostr 会检查该回退文件。
+
+即使启用了回退，Shoostr 也会拒绝不安全的路径遍历。当挂载拒绝指向外部目录的别名时，仍可从挂载的根目录提供 SPA 回退文件。
+
+- 只挂载公开资源。项目根目录和存储根目录应位于挂载范围之外。
+- 文件系统挂载使用 Jetty 资源，并拒绝别名路径，包括挂载目录下的符号链接。类路径挂载同样拒绝别名资源。
+- 挂载目录及其上级目录应由应用或部署的所有者控制。请使用操作系统权限阻止不受信任的写入者。否则，写入者可能会在 Shoostr 检查路径之后、打开文件之前更改文件系统。
+- 目录重命名之后，后续请求仍使用挂载时的路径名。替换或移动该目录可能会改变后续响应，或产生 `404`。
+- 不受信任的可执行 HTML 和 JavaScript 应通过独立主机上的独立源提供。应用的 Cookie 应保持仅限主机（host-only）。请参阅[浏览器信任指南](../../security/csrf/#说明)。
+
+文件系统挂载最多可以在内存中缓存 16 MiB 的文件内容。大于 1 MiB 的文件不会进入缓存。在路由准入之后，Shoostr 会重新检查路径，即使文件已缓存也是如此。
+
+替换文件时，请使用新的文件名或更新其修改时间。如果沿用相同的路径、大小和修改时间，在缓存淘汰旧内容或应用停止之前，Shoostr 可能会继续提供之前的内容。替换挂载目录时也是如此。
+
+## 示例
+
+| 前缀 | 来源 | 行为 |
+| ---------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `/files` | 文件系统目录 | 提供普通文件。 |
+| `/app` | 同一文件系统目录 | 将 `index.html` 用作首页文件和 SPA 回退文件。显式路由 `/app/version` 优先于同名文件。 |
+| `/bundled` | 类路径目录 `/recipe-public` | 提供打包的资源。 |
+
+挂载使用 HTTP 验证器和 `Cache-Control: no-cache`。HTTP 缓存可以存储响应，但在重用之前必须重新验证。有关验证器的处理，请参阅[文件范围和条件请求](../caching/)。如需直接选择文件，请参阅[文件下载](../downloads/)。
+
+在传输完成之前，请保持源文件可用。
+
+<Code code={application} lang="java" title="StaticResourcesExample.java" />
+
+## 测试
+
+`TestServer` 使用 `StaticResourcesExample.application(...)` 创建的应用，在环回接口的可用端口上启动它，并在自身关闭时停止应用。
+
+测试会创建两个资源目录，并通过临时类加载器提供打包的文件。测试检查媒体类型、`HEAD` 元数据、首页文件、回退以及显式路由的优先级。路径检查包括不存在的文件、被拒绝的路径遍历，以及使 `/app` 返回 SPA 页面的外部目录别名。别名测试在 Windows 上使用目录联接，在其他系统上使用符号链接。
+
+<Code code={test} lang="java" title="StaticResourcesExampleTest.java" />
+
+## 下一步
+
+接下来，[要求调用方通过身份验证](../../security/authentication/)，保护内容私有的资源。

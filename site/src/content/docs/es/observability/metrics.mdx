@@ -1,0 +1,70 @@
+---
+title: "Medir las solicitudes HTTP con Micrometer"
+description: "Mide las solicitudes HTTP con Micrometer. Supervisa las activas, registra el número de solicitudes y su duración por plantilla de ruta y conserva el control del registro de métricas."
+next:
+  label: "Rastrear solicitudes HTTP con OpenTelemetry"
+  link: ../tracing/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/15-observability/micrometer/src/main/java/io/github/suppierk/shoostr/example/metrics/RequestMetricsExample.java?raw';
+import test from '../../../../../../examples/15-observability/micrometer/src/test/java/io/github/suppierk/shoostr/example/metrics/RequestMetricsExampleTest.java?raw';
+
+## Descripción
+
+Mide las solicitudes HTTP en el `MeterRegistry` que tu aplicación posee y configura. La extensión `MicrometerMetrics` de Shoostr observa cada solicitud seleccionada hasta su finalización definitiva. Este ejemplo mide un grupo de API y deja fuera de la selección su endpoint de estado.
+
+Instala la extensión y selecciona dónde se ejecuta.
+
+1. Pasa tu `MeterRegistry` a `new MicrometerMetrics(registry)`, de `shoostr-micrometer`.
+2. En la función de configuración de una ruta o un grupo, llama a `lifecycle.withExtension(metrics)` en el `Lifecycle` recibido. Shoostr configura automáticamente la extensión compartida.
+3. Para establecer valores predeterminados en toda la aplicación, llama a `app.withExtension(metrics)` antes de registrar las rutas. Usa `lifecycle.withoutExtension(metrics)` para las exclusiones locales.
+
+La extensión registra una observación en cada endpoint seleccionado. Una solicitud solo se mide si coincide con un endpoint seleccionado.
+
+| Métrica | Tipo | Qué mide |
+| --- | --- | --- |
+| `http.server.requests` | Temporizador | El número y la duración de las solicitudes completadas, con las etiquetas `method`, `route`, `status` y `error`. |
+| `http.server.requests.active` | Temporizador de tareas largas | Solicitudes que siguen activas desde el inicio de la observación hasta que terminan la limpieza de la aplicación y el transporte. |
+
+El temporizador de solicitudes completadas usa estos valores de etiqueta.
+
+- `method` usa el nombre del método HTTP reconocido u `OTHER` si el método es desconocido.
+- `route` usa la plantilla de ruta compuesta, como `/api/items/{id}`. Las solicitudes de distintos ID de elemento comparten un temporizador si sus demás etiquetas coinciden.
+- `status` usa el código de estado final confirmado. `0` significa que Shoostr no confirmó ninguna respuesta final.
+- `error` usa `transport` para un fallo de transporte, `application` para un fallo de la aplicación, `server` para un estado 5xx sin ningún fallo registrado y `none` en los demás casos. Los fallos de transporte tienen prioridad. La etiqueta no incluye el texto de la excepción.
+
+Micrometer documenta las estadísticas que puede ofrecer cada métrica según el backend. [Referencia del temporizador](https://docs.micrometer.io/micrometer/reference/concepts/timers.html) · [Referencia del temporizador de tareas largas](https://docs.micrometer.io/micrometer/reference/concepts/long-task-timers.html)
+
+Consulta la [guía de instalación con Maven y Gradle](../../start/libraries/) para conocer las coordenadas publicadas de la integración.
+
+## Ejemplo
+
+El ejemplo selecciona las métricas en `/api`, así que se miden las solicitudes a `/api/items/{id}`. `/health` queda fuera de ese grupo y no se mide.
+
+Tu aplicación gestiona el registro.
+
+- Configura sus filtros, exportadores y destinos de exportación.
+- Mantén abierto el registro prestado hasta que terminen Shoostr y todas las tareas de quien llama que lo usen. Cierra el registro tú mismo.
+- No incluyas identificadores de usuario ni credenciales en las etiquetas de las métricas.
+
+<Code code={application} lang="java" title="RequestMetricsExample.java" />
+
+## Prueba
+
+Las pruebas inician `RequestMetricsExample.application(registry)` con `TestServer`, que abre un puerto de bucle local y se encarga de detener la aplicación. Recopilan resúmenes `RequestOutcome` independientes de la solicitud mediante `afterRequest(...)` y los esperan antes de comprobar las métricas de una solicitud completada.
+
+Las pruebas inspeccionan el `SimpleMeterRegistry` de Micrometer dentro del mismo proceso.
+
+- Las solicitudes de los elementos `41` y `42` incrementan el mismo temporizador. Una solicitud a `/health` no crea ningún temporizador de solicitudes completadas.
+- Una solicitud en pausa mantiene una muestra activa. Al completarse, el recuento de activas vuelve a cero y el temporizador de solicitudes completadas registra una solicitud.
+- Un fallo por excepción registra `status=500` y `error=application`, y el mensaje de la excepción no aparece en los ID de las métricas.
+- El registro anota una medición en el temporizador `application.work` de la aplicación mientras el servidor está en marcha.
+
+La recepción de los datos en el backend queda fuera de estas comprobaciones.
+
+<Code code={test} lang="java" title="RequestMetricsExampleTest.java" />
+
+## Siguiente paso
+
+A continuación, [rastrea las operaciones de las solicitudes](../tracing/) para seguir el trabajo relacionado entre servicios.

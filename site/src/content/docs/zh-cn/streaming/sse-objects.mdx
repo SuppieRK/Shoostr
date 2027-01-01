@@ -1,0 +1,54 @@
+---
+title: "以服务器发送事件（SSE）的形式发送对象"
+description: "通过编解码器将对象编码为 UTF-8 的 SSE 事件数据，同时保留发送普通事件、注释和心跳的能力。"
+next:
+  label: "处理 WebSocket 消息"
+  link: ../../websockets/managed/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/10-streaming/sse/src/main/java/io/github/suppierk/shoostr/example/sse/TypedSseExample.java?raw';
+import test from '../../../../../../examples/10-streaming/sse/src/test/java/io/github/suppierk/shoostr/example/sse/TypedSseExampleTest.java?raw';
+
+## 说明
+
+将 Java 值作为 SSE 数据发送。`Codec` 将值编码为字节，事件写入器将这些字节按 UTF-8 解析为文本，再组装成 SSE 事件帧。示例以 JSON 格式发送进度更新。
+
+1. 在启动之前调用 `app.codec(codec)`。它返回一个 `Shoostr.Typed` 视图，用于注册使用该编解码器的路由。请参阅[配置编解码器](../../json/codec/)。
+2. 在该视图的 `.routes(...)` 回调中，使用 `routes.sse(...)` 注册 GET 端点。处理器接收一个 `Response.Typed`。
+3. 调用 `response.startEventStream()`，获取 `Response.EventStream.Typed`。
+4. 调用 `sendObject(value)`，编码该值、写入数据字段并刷新事件。
+
+同一个写入器也接受字符串、`SseEvent` 值、注释和心跳。这些调用不经过编解码器。事件历史和重放仍由应用负责。有关名称、ID 和重放的说明，请参阅 [SSE 指南](../sse/)。
+
+:::note[对象事件需要 UTF-8 文本]
+请使用生成文本的编解码器，例如 JSON。将二进制值作为事件发送之前，先把它们编码为 UTF-8 文本。客户端从事件数据中解析该表示形式。
+:::
+
+- 只有在编解码器成功编码且输出通过 UTF-8 验证之后，`sendObject(...)` 才会写入事件。
+- `startEventStream()` 已经提交了 HTTP 响应头。编码失败之前发出的事件无法撤回。
+
+请在处理器运行期间，仅在处理器线程上使用写入器。请参阅[流的生命周期和背压规则](../output/)。
+
+## 示例
+
+`/progress` 端点依次发送四个帧。
+
+1. 注释 `ready`。
+2. 以 JSON 数据形式发送的 `Progress(10)`。
+3. 一次心跳。
+4. 以 JSON 数据形式发送的 `Progress(100)`。
+
+`ProgressCodec` 只编码 `Progress` 值，因为该端点只发送一种更新。该 record 接受从 `0` 到 `100` 的百分比。
+
+<Code code={application} lang="java" title="TypedSseExample.java" />
+
+## 测试
+
+`TestServer` 使用 `TypedSseExample.application()` 创建的应用，在环回接口的可用端口上启动它，并负责将其关闭。测试检查状态码 `200`、内容类型 `text/event-stream; charset=utf-8`，以及注释、两个 JSON 事件和心跳在网络上传输的确切内容。
+
+<Code code={test} lang="java" title="TypedSseExampleTest.java" />
+
+## 下一步
+
+接下来，[处理 WebSocket 消息](../../websockets/managed/)，使用可以双向传输消息的连接。

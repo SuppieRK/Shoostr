@@ -1,0 +1,44 @@
+---
+title: Deine erste HTTP-Anfrage verarbeiten
+description: Starte einen HTTP-Server in Java, gib eine Textantwort zurück und überprüfe sie mit einer echten HTTP-Anfrage im Test.
+next:
+  label: HTTP-Methoden registrieren
+  link: ../../routing/methods/
+prev:
+  label: Überblick
+  link: ../../
+---
+
+import { Code } from '@astrojs/starlight/components';
+import application from '../../../../../../examples/01-hello/src/main/java/io/github/suppierk/shoostr/example/hello/HelloExample.java?raw';
+import test from '../../../../../../examples/01-hello/src/test/java/io/github/suppierk/shoostr/example/hello/HelloExampleTest.java?raw';
+
+## Beschreibung
+
+Diese erste Anwendung antwortet auf `GET /hello` mit dem Klartext `Hello, Shoostr!`. Verfolge den Weg einer Anfrage von der Registrierung der Route bis zum Aufruf des Handlers und überprüfe dann die Antwort über HTTP.
+
+Die `Shoostr`-Instanz ist die Anwendung. Sie enthält die Serverkonfiguration und die vor dem Start registrierten Routen. Eine **Route** ordnet die Kombination aus HTTP-Methode und Pfad einem **Handler** zu. Dieser Java-Callback verarbeitet die Anfrage. Shoostr übergibt ihm zwei Objekte. Über `Request` liest du die eingehenden Daten. Mit `Response` legst du Statuscode, Header und Inhalt der Antwort fest. Für diesen Endpunkt genügt das Kernmodul von Shoostr. Weitere Integrationen sind nicht erforderlich.
+
+Hier stellt `routes(...)` die Schnittstelle zum Registrieren von Routen bereit. `get(...)` verknüpft den Pfad für `HTTP GET` mit dem Handler und `response.text(...)` bereitet die Textantwort vor.
+
+Verwende das Kernmodul von Shoostr in einem Java-21-Projekt mit deiner vorhandenen SLF4J-Konfiguration. Die [Anleitung zur Installation von Shoostr mit Maven oder Gradle](../libraries/) führt die Abhängigkeiten für die Anwendung und die Tests auf. Die öffentliche API ist stabil und wird auch in neuen Versionen unterstützt.
+
+## Beispiel
+
+Die vollständige Klasse unten trennt die Konfiguration vom Start. `application()` gibt eine Anwendung zurück, die noch nicht läuft. `main(...)` startet den Listener.
+
+Standardmäßig nimmt der Listener auf Port `8080` Anfragen über alle IPv4-Schnittstellen entgegen, einschließlich der Loopback-Schnittstelle. Beim Erstellen der Anwendung registriert Shoostr außerdem einen Shutdown-Hook bei der JVM. Wenn die JVM regulär herunterfährt, schließt dieser Hook die laufende Anwendung. Wenn du eine Instanz selbst verwaltest, musst du sie auch dann schließen, wenn du sie nie gestartet hast.
+
+<Code code={application} lang="java" title="HelloExample.java" />
+
+## Test
+
+Sowohl das Startprogramm als auch der Test rufen `HelloExample.application()` auf. Der Test prüft also genau das Verhalten, das dieses Beispiel beschreibt.
+
+`TestServer` ist die HTTP-Testumgebung von Shoostr. Sie startet die Anwendung auf einem freien Port der Loopback-Schnittstelle und beendet sie beim Schließen der Testumgebung. Der Test sendet `GET /hello` über HTTP und prüft den Statuscode, den Inhalt und den Medientyp der Antwort.
+
+<Code code={test} lang="java" title="HelloExampleTest.java" />
+
+## Nächster Schritt
+
+Als Nächstes [registrierst du HTTP-Methoden](../../routing/methods/), um Anfragen an denselben Pfad je nach Methode unterschiedlich zu behandeln.

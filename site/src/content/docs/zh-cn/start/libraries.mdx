@@ -1,0 +1,103 @@
+---
+title: 使用 Maven 或 Gradle 安装 Shoostr
+description: 将 Shoostr 添加到使用 Maven 或 Gradle 的 Java 21 项目中。查看各库的版本和导入 BOM 的示例。
+---
+
+import { Code } from '@astrojs/starlight/components';
+
+export const { libraries, bom: bomVersion } = SHOOSTR_VERSIONS;
+export const coordinate = (module) => `io.github.suppierk:shoostr-${module}:${libraries[module]}`;
+export const bomCoordinate = `io.github.suppierk:shoostr-bom:${bomVersion}`;
+
+安装 `shoostr-core` 即可提供 HTTP 服务，安装 `shoostr-test` 则可以通过 HTTP 测试该服务。Shoostr 需要 Java 21 或更高版本。Shoostr 的依赖清单（BOM）[`shoostr-bom`](#bom) 统一管理各库的兼容版本。沿用项目的日志配置，并使用 JUnit Jupiter 等测试框架。
+
+## 库
+
+组 ID 为 `io.github.suppierk`。以下版本取自构建本文档时使用的 Gradle 文件。[Java API 参考文档](../api/)也基于同一次构建。
+
+| 库 | 版本 | 何时添加 | 指南 |
+| --- | --- | --- | --- |
+| `shoostr-core` | <code>{libraries.core}</code> | 处理 HTTP 路由并返回响应。 | [第一个 HTTP 请求](../first-request/) |
+| `shoostr-http` | <code>{libraries.http}</code> | 如果只需使用 HTTP 类型和常量，可以单独引入此库。如果已引入 <code>shoostr-core</code>，则无需再单独引入 <code>shoostr-http</code>。 | [HTTP 方法](../../routing/methods/) |
+| `shoostr-test` | <code>{libraries.test}</code> | 使用 HTTP 测试工具验证应用。仅在测试范围内引入此库。 | [测试第一个 HTTP 请求](../first-request/#测试) |
+| `shoostr-pac4j` | <code>{libraries.pac4j}</code> | 使用已配置的 pac4j 直接客户端进行身份验证。 | [pac4j 身份验证](../../security/pac4j/)、[保护 OpenAPI UI](../../openapi/ui/) |
+| `shoostr-micrometer` | <code>{libraries.micrometer}</code> | 将请求指标记录到你的 Micrometer 注册表中。 | [Micrometer 指标](../../observability/metrics/) |
+| `shoostr-opentelemetry` | <code>{libraries.opentelemetry}</code> | 使用你的 OpenTelemetry SDK 追踪请求。 | [OpenTelemetry 追踪](../../observability/tracing/) |
+| `shoostr-openapi` | <code>{libraries.openapi}</code> | 描述操作或提供本地 Swagger UI 静态资源。 | [OpenAPI 文档](../../openapi/documents/)、[OpenAPI UI](../../openapi/ui/) |
+| `shoostr-mcp` | <code>{libraries.mcp}</code> | 通过 Streamable HTTP 挂载原生 MCP 服务器。 | [MCP 服务器](../../mcp/server/)、[安全](../../mcp/security/)、[客户端交互](../../mcp/interactions/) |
+
+只需添加计划配置的集成模块。如果还需要其他第三方依赖，相应指南会列出这些依赖。
+
+## 依赖配置示例
+
+### Maven
+
+将以下依赖添加到现有 POM 中。请将 `shoostr-test` 的作用域保留为 test。
+
+<Code lang="xml" code={`<dependencies>
+    <dependency>
+        <groupId>io.github.suppierk</groupId>
+        <artifactId>shoostr-core</artifactId>
+        <version>${libraries.core}</version>
+    </dependency>
+    <dependency>
+        <groupId>io.github.suppierk</groupId>
+        <artifactId>shoostr-test</artifactId>
+        <version>${libraries.test}</version>
+        <scope>test</scope>
+    </dependency>
+</dependencies>`} />
+
+### Gradle (Groovy)
+
+<Code lang="groovy" code={`dependencies {
+    implementation '${coordinate('core')}'
+    testImplementation '${coordinate('test')}'
+}`} />
+
+### Gradle (Kotlin DSL)
+
+<Code lang="kotlin" code={`dependencies {
+    implementation("${coordinate('core')}")
+    testImplementation("${coordinate('test')}")
+}`} />
+
+## BOM
+
+导入一次 `shoostr-bom` 后，声明所需的各个库时即可省略版本号。BOM 会为各库选择相互兼容的版本。
+
+### 使用 Maven 导入 BOM
+
+将以下导入配置添加到 POM 中，并删除 BOM 管理的各项 Shoostr 依赖中的 version 元素。
+
+<Code lang="xml" code={`<dependencyManagement>
+    <dependencies>
+        <dependency>
+            <groupId>io.github.suppierk</groupId>
+            <artifactId>shoostr-bom</artifactId>
+            <version>${bomVersion}</version>
+            <type>pom</type>
+            <scope>import</scope>
+        </dependency>
+    </dependencies>
+</dependencyManagement>`} />
+
+### 使用 Gradle（Groovy）导入 BOM
+
+<Code lang="groovy" code={`dependencies {
+    implementation platform('${bomCoordinate}')
+    implementation 'io.github.suppierk:shoostr-core'
+    testImplementation 'io.github.suppierk:shoostr-test'
+}`} />
+
+### 使用 Gradle（Kotlin DSL）导入 BOM
+
+<Code lang="kotlin" code={`dependencies {
+    implementation(platform("${bomCoordinate}"))
+    implementation("io.github.suppierk:shoostr-core")
+    testImplementation("io.github.suppierk:shoostr-test")
+}`} />
+
+## 下一步
+
+使用核心模块和 HTTP 测试工具[处理第一个 HTTP 请求](../first-request/)。

@@ -1,0 +1,49 @@
+---
+title: "Rediriger une requête"
+description: "Renvoyez une redirection, choisissez si la requête suivante conserve la méthode POST et contrôlez la suite du traitement dans le gestionnaire."
+next:
+  label: "Consulter l’adresse du client et les métadonnées de la requête"
+  link: ../../request/metadata/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/06-responses/src/main/java/io/github/suppierk/shoostr/example/responses/RedirectExample.java?raw';
+import test from '../../../../../../examples/06-responses/src/test/java/io/github/suppierk/shoostr/example/responses/RedirectExampleTest.java?raw';
+
+## Description
+
+Choisissez le code de redirection en fonction de ce que la destination doit recevoir. Shoostr envoie la destination dans l’en-tête de réponse `Location`. Si le client suit la redirection, ce code détermine sa requête suivante.
+
+| Code | Appel | Si le client suit la redirection |
+| --- | --- | --- |
+| `302 Found` | `redirect(location)` | Le client peut remplacer `POST` par `GET`. |
+| `303 See Other` | `redirect(location, HttpStatusCodes.SEE_OTHER)` | Le client peut récupérer la destination avec `GET` ou `HEAD`. Utilisez ce code pour diriger un client vers une confirmation après un `POST`. |
+| `307 Temporary Redirect` | `redirect(location, HttpStatusCodes.TEMPORARY_REDIRECT)` | Le client répète la requête avec la méthode et le corps d’origine. |
+
+Consultez la [sémantique des redirections HTTP](https://www.rfc-editor.org/rfc/rfc9110.html#section-15.4) pour connaître l’ensemble des règles relatives aux codes d’état.
+
+Choisissez les destinations autorisées dans le code de l’application. `redirect(...)` accepte les références relatives et les schémas autres que HTTP. Si un paramètre de requête peut suggérer une destination, associez-le à une cible approuvée par votre application avant d’appeler `redirect(...)`.
+
+## Exemple
+
+Le point de terminaison `/old` redirige vers `/current`. Après `POST /submit`, le client récupère `/receipt` avec `GET`. Après `POST /forward`, il envoie le corps `POST` d’origine à `/receiver`. L’exemple utilise des chemins relatifs constants pour toutes les destinations. Un test confirme que `/old` pointe toujours vers `/current`, même si une destination est ajoutée à la chaîne de requête.
+
+Le code placé après `redirect(...)` s’exécute quand même. La redirection efface le corps déjà préparé et les en-têtes associés, comme `Content-Type`, et conserve les autres en-têtes. La réponse n’est pas encore engagée. Le code suivant peut donc encore la modifier. Quittez le gestionnaire pour arrêter le traitement à cet endroit. Pour rejeter une requête avant l’exécution de son gestionnaire, consultez les [hooks du cycle de vie des requêtes](../../lifecycle/hooks/).
+
+Si un gestionnaire répond avant d’avoir lu le corps de la requête, la connexion HTTP/1 peut se fermer. Il faut alors une autre connexion pour suivre la redirection. Un client qui suit une redirection `307` envoie toujours la méthode et le corps d’origine.
+
+<Code code={application} lang="java" title="RedirectExample.java" />
+
+## Test
+
+Les tests HTTP créent l’application avec `RedirectExample.application()`. `TestServer` la démarre sur un port disponible de l’interface de bouclage et l’arrête à la fermeture de l’environnement de test.
+
+Le suivi automatique étant désactivé, les tests vérifient chaque code d’état et l’en-tête `Location`. Lorsque le client de test suit une redirection `303`, la page de confirmation reçoit `GET`. Lorsqu’il suit une redirection `307`, le destinataire reçoit `POST` et le corps d’origine, y compris lorsque les données occupent plusieurs tampons d’entrée.
+
+Le test de destination vérifie que `Location` reste à `/current` malgré un paramètre de requête. Un gestionnaire réservé aux tests ajoute un en-tête après l’appel à `redirect(...)`. La réponse finale contient cet en-tête et un autre, sans rapport, défini auparavant. Son corps est vide et elle ne comporte pas le `Content-Type` du texte préparé précédemment.
+
+<Code code={test} lang="java" title="RedirectExampleTest.java" />
+
+## Étape suivante
+
+Ensuite, [examinez l’adresse du client et les métadonnées de la requête](../../request/metadata/) pour comprendre l’URL et l’autorité dont dispose un gestionnaire lorsqu’il choisit une redirection.

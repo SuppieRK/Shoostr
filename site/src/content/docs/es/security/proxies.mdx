@@ -1,0 +1,70 @@
+---
+title: "Confiar en cabeceras de proxy e interpretar metadatos reenviados"
+description: "Confía en las cabeceras de proxy de los nodos seleccionados para determinar la dirección del cliente y la URL efectiva. Distingue el HTTPS indicado por el proxy del TLS de la conexión."
+next:
+  label: "Ver la dirección del cliente y los metadatos de la solicitud"
+  link: ../../request/metadata/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/14-security/src/main/java/io/github/suppierk/shoostr/example/authentication/TrustedProxyExample.java?raw';
+import test from '../../../../../../examples/14-security/src/test/java/io/github/suppierk/shoostr/example/authentication/TrustedProxyExampleTest.java?raw';
+
+## Descripción
+
+Un proxy inverso puede indicar la dirección original del cliente y el esquema de la solicitud mediante cabeceras de reenvío. Acepta esos datos solo de proxies que controles. El par directo es el host que se conecta directamente a Shoostr.
+
+1. Identifica las direcciones IP de los proxies que controlas. Selecciónalas con un predicado que no bloquee la ejecución y sea seguro para varios hilos.
+2. Antes del arranque, llama a `trustedProxies(...)` con ese predicado y una familia de cabeceras de `ForwardedHeaders`. La opción `RFC7239` lee el campo estándar `Forwarded` y es la predeterminada en la sobrecarga con un solo argumento. La opción `X_FORWARDED` lee los campos tradicionales. Shoostr solo usa la familia seleccionada. Consulta el [RFC 7239](https://www.rfc-editor.org/rfc/rfc7239.html).
+
+Shoostr comprueba la IP del par directo antes de leer las cabeceras de reenvío. Ignora los datos reenviados por un par que no sea de confianza.
+
+- Si el par es de confianza, Shoostr recorre las direcciones de los proxies de confianza de derecha a izquierda. Usa el primer salto que no sea de confianza o cuya dirección esté oculta. Si llega al extremo izquierdo, usa esa entrada.
+- Configura el proxy perimetral para que elimine los datos de reenvío no fiables o añada al final los valores que observe en su propio salto. Consulta las [recomendaciones del RFC 7239 sobre la integridad de las cabeceras](https://www.rfc-editor.org/rfc/rfc7239.html#section-8.1).
+- Si un par de confianza envía campos mal formados de la familia seleccionada, recibe `400`.
+
+Algunos proxies terminan TLS y envían solicitudes con URL de esquema `https` o `wss` por HTTP sin cifrar. Un proxy HTTP/2 puede hacerlo mediante el campo `:scheme`. Shoostr devuelve `421` para estas solicitudes, salvo que `trustedProxies(...)` acepte al par directo.
+
+Si no necesitas la dirección del cliente ni `isEffectivelySecure()`, puedes activar [`allowSchemeMismatch`](../../application/server-options/) en su lugar. Esta opción admite estas solicitudes de cualquier par y no confía en ninguna cabecera de reenvío. Úsala solo si los clientes tienen que pasar por tu proxy para acceder al puerto de escucha.
+
+El método `isEffectivelySecure()` indica si el protocolo reenviado por un proxy de confianza es HTTPS. Si no se reenvió ningún protocolo, indica si la conexión directa usa TLS. En HTTP sin cifrar, una URL con esquema `https` por sí sola no basta para que devuelva `true`. Configura el proxy para enviar también el protocolo original en la familia de cabeceras seleccionada.
+
+Añadir el componente `ForwardedRequestCustomizer` de Jetty mediante [`modifyHttpConfiguration(...)`](../../application/native-configuration/) no sustituye a `trustedProxies(...)`, ya que el componente acepta cabeceras de reenvío de cualquier par.
+
+La familia tradicional usa `X-Forwarded-For` para las direcciones de los clientes y `X-Forwarded-Host`, `X-Forwarded-Proto` y `X-Forwarded-Port` para el origen. Muchos proxies añaden direcciones a `X-Forwarded-For` pero envían un único valor en cada campo de origen.
+
+- Si hay un único valor de origen, se aplica al salto elegido sin importar cuántas direcciones contenga `X-Forwarded-For`.
+- El campo `X-Forwarded-Port` requiere `X-Forwarded-Host` y debe coincidir con cualquier puerto indicado en los valores del host. En caso contrario, la solicitud recibe `400`.
+- Si un campo de origen contiene varios valores, su número debe coincidir con el de las entradas de `X-Forwarded-For`. Si difieren, la respuesta es `400`.
+- Shoostr no puede saber qué proxy proporcionó un valor único. Configura el proxy que se conecta a Shoostr para que establezca o elimine los tres campos de origen. De lo contrario, un cliente podría elegir el esquema, el host o el puerto que recibe la aplicación.
+
+## Ejemplo
+
+La ruta `GET /metadata` devuelve la dirección del cliente resuelta por `clientAddress()` y la URL que tiene en cuenta el proxy, obtenida con `effectiveUrl()`. Antes del arranque, la fábrica copia el conjunto de direcciones de proxies de confianza y usa ese conjunto fijo en las comprobaciones. En las pruebas de ambas familias de cabeceras, el entorno de prueba confía en `127.0.0.1` y selecciona `RFC7239` o `X_FORWARDED` en cada ejecución.
+
+| Método | Qué indica |
+| --- | --- |
+| `isSecure()` | Si la conexión directa a Shoostr utiliza TLS. |
+| `isEffectivelySecure()` | Indica si el protocolo reenviado por un proxy de confianza es HTTPS, cuando se proporciona. En su ausencia, indica si el transporte directo es seguro. El adaptador de pac4j usa este método. |
+
+Cuando un proxy de confianza recibe HTTPS y reenvía la solicitud por HTTP sin cifrar, si Shoostr acepta la indicación de HTTPS, `isEffectivelySecure()` devuelve `true`. Como la conexión directa no está cifrada, `isSecure()` devuelve `false`. Usa estos métodos para las comprobaciones de seguridad. El esquema de `effectiveUrl()` también puede proceder del texto de la URL solicitada. Consulta los [metadatos de la solicitud](../../request/metadata/) y el [adaptador de pac4j](../pac4j/).
+
+<Code code={application} lang="java" title="TrustedProxyExample.java" />
+
+## Prueba
+
+Las pruebas inician la aplicación creada con `TrustedProxyExample.application(trustedPeers, family)` mediante `TestServer` en un puerto libre de la interfaz de bucle local. El entorno de prueba se encarga de detenerla.
+
+- Cada familia aporta su propia dirección del cliente y URL aunque estén presentes las cabeceras de la otra.
+- El recorrido de la cadena se detiene en el primer salto que no sea de confianza. Se ignoran los datos reenviados por un par directo que no sea de confianza.
+- Un único valor de protocolo del formato tradicional se aplica aunque `X-Forwarded-For` contenga varias direcciones.
+- Las pruebas comprueban que se devuelve `400` si un par de confianza envía datos mal formados o si la lista de valores de un campo de origen tradicional tiene varias entradas y su número no coincide con el de las direcciones.
+- Añadir una dirección de confianza al conjunto original después de construir la aplicación no modifica el conjunto configurado.
+
+Las pruebas HTTP verifican `transportSecure=false` y `effectiveSecure=true` cuando se acepta una indicación de HTTPS sobre una conexión sin cifrar.
+
+<Code code={test} lang="java" title="TrustedProxyExampleTest.java" />
+
+## Siguiente paso
+
+A continuación, [consulta los metadatos resueltos de la solicitud](../../request/metadata/) para ver qué valores recibe el manejador.

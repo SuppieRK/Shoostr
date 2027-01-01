@@ -1,0 +1,57 @@
+---
+title: "Server-Sent Events senden"
+description: "Sende Server-Sent Events als Text mit Namen, IDs, Hinweisen zu Wiederholungsversuchen und Heartbeats. Setze den Stream anhand von Last-Event-ID aus einer anwendungseigenen Quelle fort."
+next:
+  label: "Objekte als Server-Sent Events senden"
+  link: ../sse-objects/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/10-streaming/sse/src/main/java/io/github/suppierk/shoostr/example/sse/SseFeedExample.java?raw';
+import test from '../../../../../../examples/10-streaming/sse/src/test/java/io/github/suppierk/shoostr/example/sse/SseFeedExampleTest.java?raw';
+
+## Beschreibung
+
+Mit Server-Sent Events (SSE) sendet der Server Textereignisse über eine offene HTTP-Antwort. Ein `SseEvent` enthält Daten und optional einen Namen, eine ID und einen Hinweis zum Wiederholungsintervall. Dieses Beispiel sendet Ereignisframes und zeigt, wie du einen Feed ab dem Cursor fortsetzt, den der Client beim erneuten Verbindungsaufbau sendet.
+
+1. Registriere die GET-Route mit `routes.sse(...)`.
+2. Prüfe die Anfrage und rufe anschließend `startEventStream()` auf, um die Antwort festzuschreiben.
+3. Sende mit `send(String)` nur die Daten oder mit `send(SseEvent)` zusätzlich die optionalen Felder. Bei mehrzeiligen Daten erhält jede Zeile ein eigenes `data:`-Feld im selben Ereignis.
+
+Die Nutzdaten sind UTF-8-Text. Um Java-Objekte mit einem Codec zu kodieren, nutze [Objektereignisse](../sse-objects/).
+
+Der Handler bestimmt, wann er `comment(...)` und `heartbeat()` aufruft. Jeder Aufruf sendet seinen Frame sofort. Der Client ignoriert beide beim Zustellen von Ereignissen. Halte den Handler aktiv, solange du weitere Daten schreiben möchtest. Shoostr beendet den Stream bei der Rückkehr des Handlers. Siehe [Lebensdauer von Streams und Rückstau](../output/).
+
+Ein offener Feed belegt die zugehörige Handler-Aufgabe. Wähle für langlebige Feeds einen passenden [Ausführungsmodus](../../lifecycle/executors/) und erwäge eine [Obergrenze für gleichzeitige Streams](../../lifecycle/stream-admission/).
+
+- Verwende für Ereignisnamen und IDs jeweils nur eine Zeile und verzichte auf NUL-Zeichen.
+- Gib für das Wiederholungsintervall einen nicht negativen Wert an. Shoostr sendet ihn in Millisekunden.
+- IDs sind Text. Das Beispiel interpretiert sie als ganzzahlige Positionen in seinem Feed.
+
+Lies beim erneuten Verbindungsaufbau den Header `Last-Event-ID` aus dem `Request`-Objekt. Ermittle damit den nächsten Eintrag im Verlauf deiner Anwendung. Die Anwendung entscheidet, welche Cursor sie akzeptiert und welche Daten sie erneut sendet.
+
+## Beispiel
+
+- `/events` sendet Daten, einen Kommentar, einen Heartbeat und benannte Ereignisse mit IDs und einem Hinweis zum Wiederholungsintervall. Der Handler sendet bei jeder Anfrage dieselben Beispielframes. Nach einem erneuten Verbindungsaufbau kann der Browser sie daher noch einmal erhalten.
+- `/replay` verwendet `Last-Event-ID` als Cursor in einem festen Feed mit drei Einträgen.
+
+| Cursor für `/replay` | Ergebnis |
+| --- | --- |
+| Fehlt oder wird als `0` interpretiert | Sendet alle drei Einträge. |
+| Wird als `1` oder `2` interpretiert | Sendet nur die Einträge nach dieser ID. |
+| Ergibt beim Einlesen die ID `3` des letzten Eintrags | Gibt `204 No Content` zurück, ohne einen Event-Stream zu öffnen. |
+| Kann nicht als Ganzzahl interpretiert werden oder liegt außerhalb des Bereichs `0` bis `3` | Gibt `400 Bad Request` zurück. Der Handler wirft eine `BadRequestException`, bevor der Stream geöffnet wird. |
+
+Der Status `204` signalisiert `EventSource`, keine weiteren Verbindungsversuche zu unternehmen. Siehe [HTML-Standard](https://html.spec.whatwg.org/multipage/server-sent-events.html). Deine Anwendung verwaltet den dauerhaften Verlauf und behandelt Duplikate. Nach dem Festschreiben der Antwort bricht ein Transportfehler den Stream ab. Siehe [Ausnahmebehandlung](../../errors/exceptions/).
+
+<Code code={application} lang="java" title="SseFeedExample.java" />
+
+## Test
+
+`TestServer` startet die Anwendung aus `SseFeedExample.application()` auf einem freien Loopback-Port und übernimmt das Herunterfahren. Die Tests vergleichen die vollständig übertragenen Frames. Ohne Cursor beginnt die Übertragung beim ersten Eintrag, mit Cursor `1` geht sie bei Eintrag `2` weiter. Die Tests erwarten `400` bei ungültigen Eingaben und nach dem letzten Eintrag `204` ohne Body und ohne `Content-Type`.
+
+<Code code={test} lang="java" title="SseFeedExampleTest.java" />
+
+## Nächster Schritt
+
+[Sende als Nächstes Objekte als Ereignisse](../sse-objects/), um deren Nutzdaten mit einem Codec zu kodieren.

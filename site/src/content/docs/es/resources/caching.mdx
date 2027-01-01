@@ -1,0 +1,53 @@
+---
+title: "Gestionar rangos de bytes de archivos y solicitudes condicionales"
+description: "Sirve un único rango de bytes de un archivo, valida If-None-Match y usa un identificador de versión fuerte para If-Range. Distingue los validadores HTTP de la caché de la aplicación."
+next:
+  label: "Servir archivos estáticos y recursos del classpath"
+  link: ../static/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/09-resources/src/main/java/io/github/suppierk/shoostr/example/resources/FileCachingExample.java?raw';
+import test from '../../../../../../examples/09-resources/src/test/java/io/github/suppierk/shoostr/example/resources/FileCachingExampleTest.java?raw';
+
+## Descripción
+
+Permite que los clientes reutilicen un archivo que ya tienen o reanuden una descarga interrumpida. Sirve el archivo elegido por la aplicación con `response.file(...)`. Shoostr proporciona los validadores del archivo, evalúa las cabeceras condicionales y puede servir un rango de bytes cada vez. El cliente gestiona sus copias almacenadas.
+
+En el endpoint `GET` siguiente, Shoostr comprueba las condiciones previas antes de tener en cuenta un rango. Una condición previa no cumplida impide una respuesta parcial. `If-Match` tiene prioridad sobre `If-Unmodified-Since`, y `If-None-Match` la tiene sobre `If-Modified-Since`.
+
+| Condición de la solicitud | Respuesta |
+|--------------------------------------------------------------------|---------------------------------------------------|
+| `If-None-Match` coincide, o una fecha aplicable indica que no hay cambios | `304` sin cuerpo ni `Content-Type` |
+| No se cumple una condición previa aplicable `If-Match` o `If-Unmodified-Since` | `412` sin cuerpo |
+| Un rango de bytes que se puede satisfacer | `206` con `Content-Range` y los bytes seleccionados |
+| Un rango válido que no se puede satisfacer | `416` con `Content-Range: bytes */length` |
+| Rangos no admitidos, múltiples o mal formados | La representación completa con `200` |
+
+Shoostr solo tiene en cuenta `Range` en las solicitudes `GET` cuya respuesta tendría, de otro modo, el estado `200`.
+
+Un [ETag fuerte](https://www.rfc-editor.org/rfc/rfc9110.html#section-8.8.1) identifica una revisión exacta y debe cambiar siempre que cambien los bytes del archivo. Cuando una solicitud incluye `If-Range`, Shoostr solo aplica el rango si la cabecera coincide con el ETag fuerte actual del archivo. Si `If-Range` contiene una etiqueta débil, una etiqueta que no coincide o una fecha, se devuelve el archivo completo.
+
+Mantén el archivo seleccionado disponible y sin cambios hasta que termine la transferencia. Consulta [descargas de archivos](../downloads/).
+
+## Ejemplo
+
+El ejemplo sirve una revisión fija del archivo. Establece el ETag fuerte `"revision-1"` antes de seleccionar el archivo para que el cliente pueda enviar esa etiqueta en `If-Range`.
+
+Usa ese valor literal solo para la revisión fija de este ejemplo. Para un archivo que cambia, proporciona una etiqueta fuerte vinculada a la revisión o deja que Shoostr genere los validadores.
+
+Tanto las respuestas de archivo como los [montajes estáticos](../static/) gestionan las solicitudes condicionales. Comprueba la autorización antes de seleccionar un archivo privado, también en las solicitudes condicionales y de rango.
+
+<Code code={application} lang="java" title="FileCachingExample.java" />
+
+## Prueba
+
+`TestServer` inicia la aplicación desde `FileCachingExample.application(file)` en un puerto libre de la interfaz de bucle local y la detiene al cerrar el entorno de prueba.
+
+Las pruebas usan un archivo de diez bytes para comprobar los bytes exactos que se devuelven para un rango seleccionado o una respuesta completa. Comprueban que las condiciones de ETag tienen prioridad sobre las de fecha y que una condición previa no cumplida devuelve `412` antes de seleccionar el rango.
+
+<Code code={test} lang="java" title="FileCachingExampleTest.java" />
+
+## Siguiente paso
+
+A continuación, [sirve recursos estáticos](../static/) para montar un directorio o una colección de recursos del classpath.

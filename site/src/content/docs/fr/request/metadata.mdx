@@ -1,0 +1,61 @@
+---
+title: "Consulter l’adresse du client et les métadonnées de la requête"
+description: "Distinguez l’URL brute, l’hôte et le port logiques des données de connexion directe, de l’adresse effective du client et de l’identité attribuée."
+next:
+  label: "Exploiter les en-têtes et métadonnées des proxys de confiance"
+  link: ../../security/proxies/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/04-request/src/main/java/io/github/suppierk/shoostr/example/request/MetadataExample.java?raw';
+import test from '../../../../../../examples/04-request/src/test/java/io/github/suppierk/shoostr/example/request/MetadataExampleTest.java?raw';
+
+## Description
+
+Le schéma, l’hôte et le port indiqués dans une requête peuvent différer de ceux de la connexion qui la transporte. Shoostr fournit séparément l’URI de la requête, les informations sur la connexion directe et l’identité attribuée par votre application.
+
+Cet exemple lit les métadonnées de la requête dans un gestionnaire. Choisissez l’accesseur en fonction de l’information recherchée.
+
+| Question | Accesseurs | Ce que vous obtenez |
+| --- | --- | --- |
+| Quelle méthode et quelle version de HTTP la requête utilise-t-elle ? | `method()`, `protocol()` | Des valeurs telles que `GET` et `HTTP/1.1`. |
+| Quelle route correspond à la requête ? | `routePattern()` | Le modèle de route enregistré, avec ses paramètres intacts. |
+| Quel chemin le routeur a-t-il utilisé ? | `path()` | Le chemin de routage canonique de Jetty. Sa graphie peut différer de celle du chemin encodé dans l’URL. |
+| Quelle URL le transport fournit-il ? | `url()`, `fullUrl()`, `queryString()` | `url()` omet la chaîne de requête et le fragment. `fullUrl()` conserve la chaîne de requête brute. `queryString()` renvoie uniquement cette chaîne brute, sans `?`. |
+| Quelle destination logique la requête désigne-t-elle ? | `scheme()`, `authority()`, `serverName()`, `serverPort()` | Le schéma d’URI, l’autorité normalisée ainsi que l’hôte et le port logiques, avec au besoin les valeurs par défaut ou de repli du transport. |
+| Que sait-on de la connexion directe ? | `localAddress()`, `remoteAddress()`, `isSecure()` | Les adresses des sockets local et distant, et l’utilisation ou non de TLS sur la connexion directe. |
+| Quelle est l’adresse effective du client ? | `clientAddress()` | L’adresse de socket IP effective, si elle est disponible. |
+| Shoostr a-t-il appliqué les informations d’un proxy de confiance ? | `effectiveUrl()`, `isForwarded()` | L’URL complète effective et l’indication que Shoostr a ou non appliqué des métadonnées de transfert de confiance. |
+| Quelle identité l’application a-t-elle attribuée ? | `principal()` | Le principal attribué par la logique d’authentification de l’application, le cas échéant. |
+
+Pour `/inspect/caf%C3%A9`, `routePattern()` renvoie `/inspect/{name}`, `path()` renvoie `/inspect/café` et `pathParam("name")` renvoie `café`. Les accesseurs d’URL conservent la forme encodée du chemin.
+
+Vérifiez `isSecure()` pour savoir si la connexion directe utilise TLS. Ni l’autorité de la requête ni l’URL effective ne suffisent à établir que l’origine de l’application est fiable.
+
+Si une requête désigne une URL `https` ou `wss` sur une connexion non chiffrée, Shoostr renvoie `421` avant d’exécuter le moindre gestionnaire. La [RFC 9110](https://www.rfc-editor.org/rfc/rfc9110.html#section-7.4) exige ce refus. Shoostr prévoit deux exceptions, toutes deux désactivées par défaut. Il accepte ces requêtes d’un pair direct que votre application a configuré comme [proxy de confiance](../../security/proxies/). Il les accepte de tous les pairs si vous activez [`allowSchemeMismatch`](../../application/server-options/).
+
+## Exemple
+
+Ce point de terminaison de diagnostic renvoie les métadonnées sans lire le corps ni décoder la chaîne de requête. Restreignez l’accès aux points de terminaison de diagnostic si leurs réponses contiennent des données sensibles de l’application.
+
+Par défaut, Shoostr ne se fie pas aux informations de transfert. Dans cet exemple, `effectiveUrl()` est identique à `fullUrl()`, `isForwarded()` renvoie `false` et `clientAddress()` indique l’adresse IP du pair direct. Configurez les [métadonnées des proxys de confiance](../../security/proxies/) si votre application doit utiliser les en-têtes de transfert d’un proxy.
+
+Utilisez la [logique d’authentification](../../security/authentication/) pour vérifier les identifiants et attribuer une identité. Le point de terminaison renvoie `anonymous` si aucun principal n’a été attribué.
+
+<Code code={application} lang="java" title="MetadataExample.java" />
+
+## Test
+
+Les tests HTTP créent l’application avec `MetadataExample.application()`. `TestServer` la démarre sur un port disponible de l’interface de bouclage et l’arrête à la fermeture de l’environnement de test.
+
+Un test envoie directement sur un socket une cible de requête absolue commençant par `http://docs.example:8443`. Shoostr indique `docs.example:8443` comme autorité. Les adresses locale et distante décrivent toujours la connexion du socket et `isSecure()` renvoie `false`. Un second test sur socket indique une URL `https` sur le même type de connexion et reçoit `421`.
+
+Un autre test envoie `Forwarded`, `X-Forwarded-For`, `X-Forwarded-Proto` et `X-User`. L’URL effective et l’adresse du client correspondent toujours à la requête directe et le point de terminaison signale un appelant anonyme. Les autres tests comparent la forme brute de l’URL aux valeurs de chemin décodées, vérifient qu’une chaîne de requête absente reste absente et lisent une chaîne de requête mal formée comme du texte brut. Le test d’URL sélectionne explicitement HTTP/1.1 avant de vérifier le nom du protocole.
+
+Copiez les valeurs ou les [instantanés](../state/) dont vous avez besoin avant la fin du traitement de la requête.
+
+<Code code={test} lang="java" title="MetadataExampleTest.java" />
+
+## Étape suivante
+
+Ensuite, [faites confiance aux en-têtes de proxy et interprétez les métadonnées transférées](../../security/proxies/) pour les requêtes provenant des proxys choisis.

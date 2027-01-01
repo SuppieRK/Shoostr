@@ -1,0 +1,51 @@
+---
+title: "Traiter le corps de la requête par blocs"
+description: "Calculez la somme de contrôle des données reçues sans mettre en mémoire tampon tout le corps de la requête."
+next:
+  label: "Transmettre une réponse de taille finie en flux continu"
+  link: ../../streaming/output/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/05-bodies/src/main/java/io/github/suppierk/shoostr/example/bodies/StreamingInputExample.java?raw';
+import test from '../../../../../../examples/05-bodies/src/test/java/io/github/suppierk/shoostr/example/bodies/StreamingInputExampleTest.java?raw';
+
+## Description
+
+Traitez le corps de la requête au fil de sa réception sans le charger entièrement en mémoire. Dans cet exemple, chaque bloc lu contribue au calcul de la somme de contrôle.
+
+Lisez le corps en continu si le gestionnaire peut traiter les données par blocs. S’il lui faut le texte ou le tableau d’octets en entier, utilisez un [corps mis en mémoire tampon](../buffered/).
+
+Ouvrez le flux avec `input()` et traitez les octets au fur et à mesure de la lecture. Un nouvel appel à `input()` renvoie le même flux à sa position actuelle.
+
+Une fois la lecture en continu choisie, toute tentative de lecture en mémoire tampon ou d’analyse multipart lève une exception `IllegalStateException`.
+
+Lisez le flux sur le thread du gestionnaire pendant le traitement de la requête. Shoostr ferme le flux à la fin du traitement.
+
+Les octets lus ou ignorés sont décomptés de la limite configurée pour la requête. Si vous vous contentez d’ouvrir le flux ou arrêtez la lecture avant la fin, la limite ne s’applique pas à la partie non lue d’un corps de longueur inconnue.
+
+Pour lire un préfixe de taille fixe, appelez `input().readNBytes(n)`. L’appel se termine dès qu’il a lu `n` octets ou atteint la fin du corps. Un appel valide à `read(...)` avec une longueur nulle renvoie immédiatement `0`, même à la fin du flux.
+
+## Exemple
+
+Le point de terminaison calcule l’empreinte SHA-256 avec une instance de calcul par requête et un tampon de transfert de taille limitée. Il renvoie la somme de contrôle après avoir lu intégralement le corps.
+
+L’exemple utilise la limite d’entrée par défaut de 1 Mio. Shoostr renvoie `413` avant l’exécution du gestionnaire si la longueur déclarée dépasse cette limite. Pour un corps de longueur inconnue, toute lecture au-delà de la limite échoue et produit `413`.
+
+Consultez le guide sur les [corps mis en mémoire tampon](../buffered/) pour comparer les modes de lecture et les [options du serveur](../../application/server-options/) pour configurer les limites générales.
+
+<Code code={application} lang="java" title="StreamingInputExample.java" />
+
+## Test
+
+Les tests HTTP créent l’application avec `StreamingInputExample.application()`. `TestServer` la démarre sur un port disponible de l’interface de bouclage et l’arrête à la fermeture de l’environnement de test.
+
+Les tests vérifient les sommes de contrôle connues pour un contenu vide, pour `abc` et pour un corps plus grand que le tampon de transfert. Les requêtes de longueur fixe comme celles transmises par blocs réussissent à exactement 1 Mio et entraînent une réponse `413` dès qu’on ajoute un octet.
+
+Des gestionnaires réservés aux tests vérifient qu’un nouvel appel à `input()` renvoie le même flux et que la lecture reprend là où elle s’était arrêtée. Ils vérifient aussi qu’une fois la lecture en continu commencée, la lecture en mémoire tampon du texte, des octets ou d’un formulaire encodé en URL et l’analyse multipart lèvent une exception `IllegalStateException`.
+
+<Code code={test} lang="java" title="StreamingInputExampleTest.java" />
+
+## Étape suivante
+
+Ensuite, [envoyez une réponse de taille finie en continu](../../streaming/output/) pour écrire les données de sortie par blocs.

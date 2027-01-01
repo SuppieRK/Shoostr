@@ -1,0 +1,59 @@
+---
+title: "匹配路径并提取参数"
+description: "按明确的优先级匹配固定路径、带约束的参数和捕获剩余路径的通配符。"
+next:
+  label: "读取请求参数"
+  link: ../../request/parameters/
+prev:
+  label: "注册 HTTP 方法"
+  link: ../methods/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/03-routing/src/main/java/io/github/suppierk/shoostr/example/routing/PathPatternsExample.java?raw';
+import test from '../../../../../../examples/03-routing/src/test/java/io/github/suppierk/shoostr/example/routing/PathPatternsExampleTest.java?raw';
+
+## 说明
+
+在每个路径段中，固定路径优先于带约束的参数、无约束的参数和捕获剩余路径的通配符。路由器按以下顺序查找与请求方法和完整路径都匹配的路由：
+
+| 模式 | 匹配内容 |
+|----------------------|--------------------------------|
+| `/items/latest` | 固定路径 |
+| `/items/{id:[0-9]+}` | 由数字组成的单个路径段 |
+| `/items/{name}` | 任意一个非空路径段 |
+| `/items/{*tail}` | 剩余的一个或多个路径段 |
+
+如果同一路径段上的约束有重叠，则由注册顺序决定优先级。前提是两条路由都匹配请求方法和完整路径。`/codes/7` 同时满足两个约束，因此选择先注册的一位数路由。`/codes/12` 只满足一到三位数的约束。
+
+命名参数会捕获一个路径段，供处理器使用。处理器可以通过请求对象读取所选路由捕获的值。
+
+如果更具体的模式与请求方法或路径末尾不匹配，路由器可以尝试不太具体的路由。如果已选中的路由不满足[可用性条件](../conditions/)，则选择过程结束并返回 `404`。
+
+每个参数必须占据完整的路径段，捕获剩余路径的通配符必须放在最后，而且剩余路径不能为空。约束支持一个 ASCII 字符类，以及有限形式的重复次数。
+
+注册时，Shoostr 会拒绝无效的模式，也会拒绝同一方法下结构等价的模式。例如，把 `{name}` 改名为 `{other}` 并不会改变 `/items/{name}` 的结构。
+
+## 示例
+
+示例先注册了范围较宽的 `/items` 模式，然后才注册固定路径 `/items/latest`。即便如此，`GET /items/latest` 仍会选中固定路径的路由。路径区分大小写，也区分是否带有尾部斜杠。`/status`、`/Status` 和 `/status/` 是三个不同的路径。
+
+路由器使用 Jetty 提供的规范化路径进行匹配。`pathParam(...)` 返回解码后的捕获值，并原样保留 `+`。传输层可能会在路由之前拒绝经过编码的斜杠。有关各种读取方法以及路径、查询字符串和表单在解码上的差异，请参阅[请求参数](../../request/parameters/)。
+
+通配符捕获的内容来自请求。将其用作文件系统路径之前，请先进行验证。
+
+<Code code={application} lang="java" title="PathPatternsExample.java" />
+
+## 测试
+
+HTTP 测试使用 `PathPatternsExample.application()` 创建应用。`TestServer` 在环回接口的可用端口上启动应用，并在自身关闭时停止应用。
+
+测试涵盖优先级、约束重叠时的注册顺序，以及方法或路径末尾不匹配时改选其他路由的情况。`DELETE /items/latest` 返回 `405`，`Allow` 中同时包含 `GET` 和 `POST`。
+
+测试还检查捕获值的解码、大小写和尾部斜杠的区分，以及对编码斜杠的拒绝。单独的注册测试确认无效模式和结构等价的模式会被拒绝。
+
+<Code code={test} lang="java" title="PathPatternsExampleTest.java" />
+
+## 下一步
+
+接下来，[读取请求参数](../../request/parameters/)，使用匹配请求提供的值。

@@ -1,0 +1,66 @@
+---
+title: "WebSocket 메시지 처리하기"
+description: "순차 콜백으로 완전한 WebSocket 텍스트 및 바이너리 메시지를 처리합니다. 연결별 상태를 관리하고 Origin에 따라 연결을 허용하며 오류와 연결 종료를 안전하게 처리합니다."
+next:
+  label: "WebSocket으로 주고받는 객체 처리하기"
+  link: ../objects/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/11-websockets/src/main/java/io/github/suppierk/shoostr/example/websocket/ManagedWebSocketExample.java?raw';
+import test from '../../../../../../examples/11-websockets/src/test/java/io/github/suppierk/shoostr/example/websocket/ManagedWebSocketExampleTest.java?raw';
+
+## 설명
+
+WebSocket은 HTTP 핸드셰이크로 시작한 다음, 하나의 연결로 메시지를 양방향으로 주고받습니다. Shoostr는 네이티브 프레임 요청을 관리하고 완전한 메시지를 콜백에 전달합니다. 메시지를 보내거나 수락한 연결을 닫으려면 `WebSocketConnection`을 사용하세요. 이 예제는 텍스트 및 바이너리 메시지에 응답하고 연결마다 별도의 카운터를 유지합니다.
+
+- `routes.websocket(...)`로 등록합니다. 텍스트 콜백은 `String` 값을, 바이너리 콜백은 콜백이 소유하는 `byte[]` 값을 받습니다.
+- 설정 콜백은 시작 전 등록 시점에 한 번 실행됩니다. 공유 상태에는 동시에 안전하게 접근할 수 있도록 하세요.
+- 한 연결의 콜백은 애플리케이션에 설정된 실행 모드에서 순차적으로 실행됩니다. 서로 다른 연결은 동시에 실행될 수 있습니다. [애플리케이션 실행 모드](../../lifecycle/executors/)를 참고하세요.
+- 유휴 연결은 스레드를 차지하지 않으므로 다른 작업에 스레드를 쓸 수 있고, 이후 콜백은 다른 스레드에서 실행될 수 있습니다. 메시지 상태는 연결과 함께 보관하세요.
+
+코덱으로 메시지를 변환하려면 [객체 메시지](../objects/)를 사용하세요.
+
+일반적인 HTTP 예외 처리로 핸드셰이크를 거부하려면 `beforeUpgrade(...)`를 사용하세요. 이 예제는 `https://app.example`과 일치하는 `Origin` 값이 정확히 하나일 때만 허용합니다. 그 밖의 경우에는 `ForbiddenException`을 던지고, Shoostr는 연결이 열리기 전에 `403`을 보냅니다.
+
+:::note[Origin 검사는 CORS가 아닙니다]
+- CORS는 브라우저 스크립트가 읽을 수 있는 교차 출처 HTTP 응답을 제어합니다. 사전 요청과 `Access-Control-Allow-*` 헤더는 이 흐름에 속합니다. WebSocket 핸드셰이크에서는 서버에서 `Origin`을 검증하세요. [CORS](../../security/cors/)와 [WebSocket 핸드셰이크](https://websockets.spec.whatwg.org/#opening-handshake)를 참고하세요.
+- Shoostr는 HTTP/2 확장 CONNECT를 포함해 WebSocket 핸드셰이크로 인식한 요청에서 HTTP CORS 및 CSRF 검사를 건너뜁니다. `beforeUpgrade(...)`에서 `Origin`을 명시적으로 검사하세요. 설정된 인증과 네이티브 세션 처리는 연결이 열리기 전에 계속 적용됩니다.
+- Origin 검사는 신뢰할 수 없는 브라우저 페이지의 연결을 차단하는 데 도움이 됩니다. 브라우저가 아닌 클라이언트는 헤더 값을 직접 지정할 수 있으므로, 비공개 데이터에는 검증된 신원을 요구하세요. [인증](../../security/authentication/)과 [WebSocket 출처 보안 모델](https://www.rfc-editor.org/rfc/rfc6455.html#section-10.2)을 참고하세요.
+:::
+
+## 예제
+
+`/rooms/{room}`는 연결마다 텍스트 메시지 카운터 하나를 동시성 맵에 저장합니다.
+
+- 공백이 아닌 텍스트를 받으면 카운터가 증가합니다. 응답에는 방, 새 카운트, 메시지가 포함됩니다.
+- 바이너리 메시지는 그대로 돌려보냅니다. 카운터는 변하지 않습니다.
+- 공백뿐인 텍스트에는 `error: message required`를 보냅니다. 연결은 열린 상태로 유지되고 카운터는 변하지 않습니다.
+
+HTTP 요청과 응답은 핸드셰이크가 진행되는 동안에만 사용하세요. `WebSocketConnection`은 핸드셰이크 이후에도 유지되며 경로, 경로 매개변수, 최초의 `Principal` 참조를 보관합니다.
+
+`send(...)`는 보낼 바이너리 배열을 복사하고 전송 계층이 쓰기를 마칠 때까지 기다립니다. 상대방은 메시지를 그보다 나중에 받을 수 있습니다. `isOpen()`으로 확인한 뒤 전송하기 전에 연결이 닫힐 수도 있습니다.
+
+- 연결을 계속 유지할 수 있도록 복구 가능한 메시지 오류는 콜백 안에서 처리하세요.
+- 연결 시작 콜백이나 메시지 콜백에서 예기치 않은 예외가 발생하면 `1011`과 일반적인 사유로 연결이 닫힙니다. `InterruptedException`에는 `1001`을 사용합니다. 연결을 끝내는 오류를 관찰하려면 `onError(...)`를 사용하세요.
+- 정상 동작 중에는 닫기 관찰자와 오류 관찰자가 카운터를 제거합니다. 종료 때문에 관찰자가 실행되지 못하면 `afterClose(...)`가 남은 항목을 지웁니다.
+
+애플리케이션을 종료하면 대기 중인 관리형 작업을 취소하고 실행 중인 콜백에 인터럽트를 보냅니다. 외부에서 제공한 네이티브 실행기는 원래 소유자가 관리합니다. 인터럽트를 무시하는 콜백은 애플리케이션이 닫힌 뒤에도 실행될 수 있으므로 리소스를 해제하기 전에 대기 중인 작업에 종료 신호를 보내세요. [애플리케이션 종료](../../lifecycle/shutdown/)를 참고하세요.
+
+Shoostr는 관리형 메시지 콜백을 매번 애플리케이션의 실행기에 제출합니다. 핸들러가 블로킹될 수 있거나 쓰기 완료를 기다려야 한다면 관리형 콜백을 사용하세요. 짧고 블로킹하지 않는 응답이라면 [네이티브 WebSocket 리스너](../native/)가 비동기로 전송해 이 추가 제출을 피할 수 있습니다.
+
+<Code code={application} lang="java" title="ManagedWebSocketExample.java" />
+
+## 테스트
+
+`TestServer`는 루프백 인터페이스에서 사용 가능한 포트로 애플리케이션을 시작합니다. `shoostr-test`에서는 `openWebSocket(...)`으로 픽스처의 클라이언트를 통해 연결할 수 있습니다. 테스트는 경로 콜백에서 `room` 세그먼트를 채우고 핸드셰이크 콜백에서 `Origin`을 설정합니다. 제한 시간이 있는 수신 메서드는 완전한 메시지를 순서대로 읽고, 픽스처는 남아 있는 테스트 소켓을 닫습니다.
+
+테스트는 분할된 텍스트 및 바이너리 메시지를 보내고, 카운터가 서로 독립적인지, 공백 텍스트 이후에도 계속 동작하는지 확인하며, `403` 핸드셰이크 거부와 `1000` 정상 종료를 검증합니다. 추가 라우트는 메시지를 처리하는 중에 예외를 던집니다. 다음 이벤트는 일반적인 사유 `Processing failed`가 담긴 `1011` 닫기여야 합니다.
+
+픽스처는 JDK 클라이언트로 서버의 핸드셰이크 검사를 확인합니다. 브라우저가 쿠키를 전송하고 `Origin`을 처리하는 방식은 브라우저 테스트로 확인해야 합니다.
+
+<Code code={test} lang="java" title="ManagedWebSocketExampleTest.java" />
+
+## 다음 단계
+
+다음으로 [타입이 지정된 WebSocket 객체를 처리](../objects/)하면서 코덱으로 메시지 페이로드를 디코딩해 보세요.

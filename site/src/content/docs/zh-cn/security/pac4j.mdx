@@ -1,0 +1,65 @@
+---
+title: "使用 pac4j 直接客户端进行身份验证"
+description: "使用 pac4j 直接客户端验证 HTTP Basic 凭据，并根据已验证的用户资料判断是否允许访问指定路由，无需创建会话。"
+next:
+  label: "保存会话状态并更新会话 ID"
+  link: ../sessions/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/14-security/src/main/java/io/github/suppierk/shoostr/example/authentication/Pac4jAuthenticationExample.java?raw';
+import test from '../../../../../../examples/14-security/src/test/java/io/github/suppierk/shoostr/example/authentication/Pac4jAuthenticationExampleTest.java?raw';
+
+## 说明
+
+当每个受保护的请求都携带自己的凭据时，请使用 Shoostr 的 `Pac4j` 适配器。pac4j 的 `DirectClient` 从当前请求中读取凭据并进行验证，以获取用户资料。带有重定向和回调的浏览器登录流程使用间接客户端，需要单独集成。
+
+:::note[所需的库]
+- `io.github.suppierk:shoostr-pac4j` — Shoostr 的 pac4j 适配器。
+- `org.pac4j:pac4j-http` — 本示例中使用的 `DirectBasicAuthClient`。
+
+已发布的 Shoostr 构件坐标，请参阅 [Maven 和 Gradle 安装说明](../../start/libraries/)。
+:::
+
+1. 配置直接客户端的身份验证器。有关客户端类型和凭据格式，请参阅 [pac4j 6.6 HTTP 客户端参考](https://www.pac4j.org/6.6.x/docs/clients/http.html)。
+2. 使用配置好的客户端和 `WWW-Authenticate` 质询创建 `Pac4j`。本示例还传入一个用于角色检查的授权器。应用处理请求期间，请勿更改客户端配置。
+3. 在路由或路由组的配置回调中，对传入的 `Lifecycle` 调用 `lifecycle.withExtension(authentication)`。Shoostr 在首次选用时完成适配器的初始化。有关继承和排除，请参阅[路由身份验证](../authentication/)。
+
+如果 `Authorization` 字段重复，适配器会在调用客户端之前拒绝请求。对于通过该检查的请求，它依次执行以下步骤。
+
+1. 让直接客户端提取并验证凭据。
+2. 根据已验证的凭据获取用户资料，并检查其是否过期。
+3. 将用户资料中的主体关联到请求。
+4. 将用户资料传给所配置的授权器。
+
+如果凭据缺失或被拒绝，或者用户资料缺失或过期，响应为 `401`，并带有配置的质询。如果授权器根据用户资料判定该用户无权访问目标路由，则返回 `403`。
+
+## 示例
+
+本示例为 `/accounts` 路由组选用一个适配器。身份验证器验证本地账号，并为 `admin` 授予 `administrator` 角色。
+
+| 路由 | 结果 |
+| --- | --- |
+| `/accounts/me` | 返回通过身份验证的调用方的名称。 |
+| `/accounts/admin` | 对拥有 `administrator` 角色的调用方返回 `permitted`。 |
+
+固定密码仅用于本地测试。请将测试用的验证逻辑替换为你的应用自身的凭据验证。除受控的本地测试外，传输 HTTP Basic 凭据时请使用 HTTPS。请参阅 [HTTP Basic 安全注意事项](https://www.rfc-editor.org/rfc/rfc7617.html#section-4)。
+
+会话和代理设置由应用负责。
+
+- 适配器对每个受保护的请求进行身份验证，既不创建会话，也不在会话中存储用户资料，即使应用启用了会话也是如此。
+- pac4j 安全上下文使用 `request.isEffectivelySecure()`。如果有可信的转发协议信息，则以其为准，否则检查直接连接是否使用 TLS。如果由代理终止 TLS，请先显式配置信任，再依赖转发的 URL 方案。请参阅[代理信任](../proxies/)。
+
+<Code code={application} lang="java" title="Pac4jAuthenticationExample.java" />
+
+## 测试
+
+测试通过 `TestServer` 在环回接口的可用端口上启动 `Pac4jAuthenticationExample.application()`。应用的关闭由测试服务器负责。
+
+测试发送 HTTP Basic 凭据，并检查得到的主体和角色判定结果。凭据缺失、被拒绝或重复的请求会收到 `401`。在 `/accounts/admin` 上，已验证的读者会收到 `403`，已验证的管理员则能成功访问。在启用会话的情况下，测试检查身份验证不会设置会话 Cookie，并且后续请求仍然没有会话。
+
+<Code code={test} lang="java" title="Pac4jAuthenticationExampleTest.java" />
+
+## 下一步
+
+接下来，[使用原生 HTTP 会话](../sessions/)，在多次浏览器请求之间保持应用状态。

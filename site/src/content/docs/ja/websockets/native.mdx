@@ -1,0 +1,57 @@
+---
+title: "Jetty で WebSocket のメッセージ上限とイベント受信を制御する"
+description: "提示された WebSocket サブプロトコルを選び、ネイティブリスナーが次のイベントを要求するタイミングを制御します。借用したバイナリバッファーをコピーし、受信サイズを制限します。"
+head:
+  - tag: title
+    content: "ネイティブ WebSocket の明示的な要求と上限 | Shoostr"
+next:
+  label: "リクエストのライフサイクルフックを実行し、完了を監視する"
+  link: ../../lifecycle/hooks/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/11-websockets/src/main/java/io/github/suppierk/shoostr/example/websocket/NativeWebSocketExample.java?raw';
+import test from '../../../../../../examples/11-websockets/src/test/java/io/github/suppierk/shoostr/example/websocket/NativeWebSocketExampleTest.java?raw';
+
+## 説明
+
+Jetty の `Session.Listener`、イベントの明示的な要求、サブプロトコルの選択、接続ごとの上限が必要な場合は、ネイティブ用の `routes.websocket(...)` オーバーロードを使います。明示的な要求を使うリスナーでは、`Session.demand()` を呼び出すと、Jetty が次のイベントを渡します。
+
+Jetty はリスナーを直接呼び出します。コールバックは短くし、ブロックしないでください。返信を 1 件ずつ送信するには、コールバックで非同期送信を開始し、書き込みが成功した後にだけ `demand()` を再び呼び出します。ハンドラーがデータベースのクエリや書き込みを待つ必要がある場合は、[マネージド WebSocket](../managed/)を使ってください。
+
+ファクトリーは HTTP の受け入れ判定中に実行され、受け入れた接続ごとに新しいリスナーを作成します。リスナーに必要なパスや ID の値は、ファクトリーから戻る前にコピーしてください。ハンドシェイクのリクエストとアップグレードのレスポンスは、このコールバックの中だけで使用してください。
+
+`onWebSocketBinary(...)` に渡された `Callback` を完了すると、Jetty はすぐにバイナリの受信バッファーを再利用できるようになります。保持したいバイトは、完了する前にコピーしてください。非同期の返信については、[Jetty のサーバーエンドポイントガイド](https://jetty.org/docs/jetty/12.1/programming-guide/server/websocket.html#jetty-endpoints)と、[クライアントとサーバーに共通する送信と要求の規則](https://jetty.org/docs/jetty/12.1/programming-guide/client/websocket.html#architecture)を参照してください。
+
+## 実装例
+
+`/native/{room}` のファクトリーは、リスナーを作成する前にハンドシェイクを検査します。
+
+1. 値が `https://app.example` の `Origin` ヘッダーがちょうど 1 つあることを必須とします。検査に失敗した場合は、`ForbiddenException` をスローして `403` を返します。
+2. クライアントが `chat.v2` を提示することを必須とします。提示されていない場合は、`BadRequestException` をスローして `400` を返します。
+3. `chat.v2` を選択し、パスから取得したルーム名で作った接頭辞を渡してリスナーを作成します。
+
+Shoostr は、WebSocket と認識したルートには HTTP の CORS と CSRF の検査を行いません。ブラウザーからの接続の可否は、Origin の検証で判断してください。非公開のエンドポイントでは、Origin の検証やサブプロトコルの選択とは別に認証を行ってください。
+
+セッションが開くと、リスナーは受信するテキストとバイナリのメッセージをそれぞれ 64 バイトに制限します。テキストの場合は UTF-8 のバイト数で数えます。送信を待てるデータフレームは、Jetty では最大 2 つです。外部のプロデューサーが並行して送信する場合は、保留中の処理に上限を設け、書き込みを 1 つずつ順番に行ってください。
+
+リスナーは、接続が開いたときに `demand()` を呼び出します。テキストの返信には先頭にルーム名を付けます。バイナリの入力は受信を確認する前にコピーするため、エコーでは独自のバイト列を使えます。書き込みが成功すると、リスナーは再び `demand()` を呼び出します。書き込みに失敗した場合は、セッションを切断します。セッションは Jetty が管理し、接続またはアプリケーションが閉じるとトランスポートのリソースを解放します。
+
+HTTP/2 の WebSocket を有効にするには、アプリケーションを作成する前に `options.setHttp2(true)` を呼び出します。HTTP/1.1 の `GET` によるアップグレードも引き続き使えます。
+
+- HTTP/2 では、`websocket` プロトコルを指定した拡張 `CONNECT` に対してハンドシェイクを行います。通常の `CONNECT` は、通常の HTTP ルーティングに従います。
+- WebSocket ルートの登録方法は、どちらのトランスポートでも同じです。Shoostr はルートを `GET` で検索しますが、HTTP/2 の場合、`Request` と `RequestOutcome` には実際のメソッドである `CONNECT` が示されます。
+
+<Code code={application} lang="java" title="NativeWebSocketExample.java" />
+
+## テスト
+
+テストでは、`TestServer` を使い、ループバックインターフェースの空きポートで `NativeWebSocketExample.application()` を起動します。アプリケーションの停止はフィクスチャが受け持ちます。`openWebSocket(...)` を使うと、断片を送信し、完全な返信を読み取り、クローズコードを確認できます。テストではこれを使って、繰り返しの要求、断片化したバイナリのエコー、64 バイトの上限、ハンドシェイクのレスポンス `400` と `403` を検証します。1 つのテストでは、JDK クライアントの `getSubprotocol()` を使い、提示した値の中からサーバーが `chat.v2` を選んだことを確認します。
+
+これらのテストは、HTTP/1.1 のアップグレードを対象としています。HTTP/2 のネゴシエーションには、拡張 `CONNECT` に対応したクライアントが必要です。
+
+<Code code={test} lang="java" title="NativeWebSocketExampleTest.java" />
+
+## 次のステップ
+
+次に、[リクエストの完了を監視](../../lifecycle/hooks/)し、HTTP のやり取りが終わったときに Shoostr が何を報告するかを確認します。

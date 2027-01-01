@@ -1,0 +1,50 @@
+---
+title: "对路由分组并复用"
+description: "在不同的路径前缀下复用路由定义，并为路由组应用继承的配置。"
+next:
+  label: "读写 JSON"
+  link: ../../json/codec/
+prev:
+  label: "以文本或字节形式读取请求体"
+  link: ../../bodies/buffered/
+---
+
+import { Code } from '@astrojs/starlight/components';
+import application from '../../../../../../examples/03-routing/src/main/java/io/github/suppierk/shoostr/example/routing/RouteGroupsExample.java?raw';
+import test from '../../../../../../examples/03-routing/src/test/java/io/github/suppierk/shoostr/example/routing/RouteGroupsExampleTest.java?raw';
+
+## 说明
+
+将相关端点归入同一个前缀下的路由组，只需配置一次。子路由会继承该组的配置。
+
+使用 `path(...)` 创建路由组。它的注册回调会收到该组的 `Routes` 对象。将同一个注册方法传给多个路由组，即可复用端点定义。每个前缀都相对于父级路由组，即使它以 `/` 开头也是如此。例如，在 `/api` 内创建前缀为 `/v1` 的路由组时，路由会注册到 `/api/v1` 下。
+
+如果只想共享配置而不增加路径段，请使用空前缀。要在路由组的前缀处注册端点，请使用 `get(handler)`。带有尾部斜杠的路径是另一个端点，请使用 `get("/", handler)` 注册。
+
+配置回调会收到一个 `Lifecycle` 对象。调用它的 `beforeRouteHandler(...)` 方法，即可添加由子路由继承的请求钩子。该钩子在路由匹配和所需的身份验证之后、端点处理器之前运行。你还可以为该组[注册异常渲染器](../../errors/exceptions/)。
+
+## 示例
+
+示例使用 `notes(...)` 在 `/api/v1/notes` 和 `/api/v2/notes` 下注册相同的端点。两个路由组都继承了设置 `X-API` 的钩子。`/api/v2/notes` 组另外添加了一个设置 `X-Version` 的钩子。前缀为空的路由组为 `/status` 设置 `X-Group`。`/public` 路由属于根作用域。嵌套的账号路由从父级路径读取 `accountId`，从自身路径读取 `id`。
+
+对于每个路由组，Shoostr 先运行配置回调，再运行注册回调。两者都在应用启动前的设置阶段运行。它们注册的钩子则在处理请求时运行。
+
+<Code code={application} lang="java" title="RouteGroupsExample.java" />
+
+注册回调和配置回调在调用线程上同步运行，并在此期间持有应用共享的注册锁。其他线程的注册调用必须等到整个回调（包括其中嵌套的路由组）返回后才能继续。请在调用线程上完成注册工作。回调不得等待其他线程注册路由或关闭同一个应用。
+
+在注册回调中启动应用会被拒绝。如果从另一个线程关闭应用，关闭操作会先等待回调完成，再结束注册并开始清理。
+
+各个路由作用域共享由应用管理的注册状态，没有单独的清理操作。
+
+## 测试
+
+HTTP 测试使用 `RouteGroupsExample.application()` 创建应用。`TestServer` 在环回接口的可用端口上启动应用，并在自身关闭时停止应用。
+
+测试向两个版本的 `/notes` 发送请求，并检查 `/api/v1/notes/` 由单独的处理器处理。测试还确认路由组设置的响应头只在各自的作用域内生效，并且账号路由能读取两个路径参数。`/v1/notes` 等请求返回 `404`，说明 Shoostr 会相对于 `/api` 解析 `/v1`。
+
+<Code code={test} lang="java" title="RouteGroupsExampleTest.java" />
+
+## 下一步
+
+接下来，[读写 JSON](../../json/codec/)，在请求体和响应体中使用 Java 值。

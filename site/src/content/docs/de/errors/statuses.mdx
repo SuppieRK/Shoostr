@@ -1,0 +1,55 @@
+---
+title: "Automatisch erzeugte Fehlerantworten anpassen"
+description: "Passe automatisch erzeugte 404- und 405-Antworten an, behalte den Allow-Header bei und wähle für eine nicht verfügbare Route einen lokalen Fehler-Renderer."
+next:
+  label: "Verfügbarkeit von Routen mit Bedingungen steuern"
+  link: ../../routing/conditions/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/08-errors/src/main/java/io/github/suppierk/shoostr/example/errors/GeneratedStatusExample.java?raw';
+import test from '../../../../../../examples/08-errors/src/test/java/io/github/suppierk/shoostr/example/errors/GeneratedStatusExampleTest.java?raw';
+
+## Beschreibung
+
+Passe die Antworten mit `404`, `405` und `501` an, die Shoostr vor dem Aufruf eines Endpunkt-Handlers erzeugt. In diesem Beispiel liefern Status-Renderer eigene Texte für `404` und `405`. Die Registrierung funktioniert für `501` genauso.
+
+| Wie der Status entsteht | Wer die Antwort bereitstellt |
+| ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------- |
+| Shoostr kennt die Anfragemethode für keinen Pfad (`501`). | Der anwendungsweite Status-Renderer, falls registriert. |
+| Für eine bekannte Methode gibt es keinen passenden Pfad (`404`) oder der Pfad unterstützt die Methode nicht (`405`). | Der anwendungsweite Status-Renderer, falls registriert. |
+| Eine `when(...)`-Bedingung macht den ausgewählten Endpunkt nicht verfügbar (`404`). | Der lokale Status-Renderer, falls konfiguriert, sonst der anwendungsweite Status-Renderer. |
+| Ein Handler wirft eine `NotFoundException` (`404`). | Ein [Ausnahme-Renderer](../exceptions/), falls registriert, oder die Standardfehlerantwort von Shoostr. |
+| Ein Handler setzt `404` mit `response.status(...)`. | Der Handler stellt die Antwort bereit. |
+
+Registriere anwendungsweite Renderer vor dem Start mit `app.status(status, handler)`. Das Beispiel verwendet `HttpStatusCodes.NOT_FOUND.value()` für `404` und `HttpStatusCodes.METHOD_NOT_ALLOWED.value()` für `405`. Shoostr setzt den Status vor dem Aufruf des Renderers und behält bei `405` den erforderlichen Header `Allow` bei. Ein zweiter anwendungsweiter Renderer für denselben Status wird abgelehnt. Die [Regeln für das Routing nach HTTP-Methode](../../routing/methods/) erklären, wie Shoostr zwischen diesen Statuscodes wählt.
+
+## Beispiel
+
+`path(...)` gruppiert Endpunkte unter `/reports`. Der Konfigurations-Callback erhält `Lifecycle`, das integrierte Shoostr-Objekt zur Routen- und Gruppenkonfiguration. Registriere mit `status(...)` den Renderer für Antworten der Gruppe mit dem Status `404`.
+
+`when(() -> false, ...)` macht `/reports/daily` nach der Auswahl nicht verfügbar. Die erzeugte `404`-Antwort behält `Cache-Control: no-store` bei. Die [Anleitung zu bedingten Routen](../../routing/conditions/) erläutert, wann Shoostr diese Bedingungen auswertet.
+
+Die lokale Statuskonfiguration gilt für den ausgewählten Endpunkt. Passt keine Route, verwendet dieses Beispiel den anwendungsweiten Renderer, auch wenn die URL mit `/reports` beginnt.
+
+| Anfrage | Ergebnis |
+| ---------------------- | ----------------------------------------------------------------------------------- |
+| `GET /reports/daily` | `404` mit `Report unavailable` vom Gruppen-Renderer. |
+| `GET /reports/missing` | `404` mit `Route not found` vom anwendungsweiten Renderer. |
+| `POST /reports/daily` | `405` mit `Method unavailable` vom anwendungsweiten Renderer. `Allow` enthält `GET`. |
+| `GET /thrown` | `404` mit dem Standard-Body `Not Found` für die Ausnahme. |
+| `GET /manual` | `404` mit dem Inhalt `Chosen by the handler`. |
+
+<Code code={application} lang="java" title="GeneratedStatusExample.java" />
+
+## Test
+
+`TestServer` startet die Anwendung aus `GeneratedStatusExample.application()` auf einem freien Loopback-Port und beendet sie beim Schließen der Testumgebung.
+
+Die HTTP-Tests unterscheiden vom Router erzeugte Antworten von ausgelösten Ausnahmen und von Statuscodes, die der Handler setzt. Sie prüfen, dass der nicht verfügbare Endpunkt den lokalen Renderer verwendet und `Cache-Control: no-store` beibehält und dass `405`-Antworten die erlaubten Methoden in `Allow` enthalten.
+
+<Code code={test} lang="java" title="GeneratedStatusExampleTest.java" />
+
+## Nächster Schritt
+
+[Steuere als Nächstes die Verfügbarkeit von Routen](../../routing/conditions/), um die bedingte Routenauswahl von Fehlern im Handler zu unterscheiden.

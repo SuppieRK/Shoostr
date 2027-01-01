@@ -1,0 +1,73 @@
+---
+title: "Ausnahmen in Anwendung und Routengruppen behandeln"
+description: "Registriere Ausnahme-Handler für Anwendung und Routengruppen. Wähle die spezifischste Zuordnung und behebe den Fehler sicher, bevor die Antwort festgeschrieben wird."
+head:
+  - tag: title
+    content: "Anwendungs- und Routenausnahmen behandeln | Shoostr"
+next:
+  label: "Problem Details als JSON zurückgeben"
+  link: ../problem-details/
+prev:
+  label: "JSON lesen und schreiben"
+  link: ../../json/codec/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/08-errors/src/main/java/io/github/suppierk/shoostr/example/errors/ExceptionHandlingExample.java?raw';
+import test from '../../../../../../examples/08-errors/src/test/java/io/github/suppierk/shoostr/example/errors/ExceptionHandlingExampleTest.java?raw';
+
+## Beschreibung
+
+Lege die Fehlerantwort einmal für die Anwendung oder eine Routengruppe fest. Fehlt `name`, antwortet `/input` im Beispiel mit `400` und `/group/input` mit `409`, weil die Gruppe einen eigenen Renderer hat. Der Renderer erhält die ursprünglichen Objekte `Request` und `Response` und kann Status, Header und Body festlegen.
+
+Wirf eine Instanz einer Unterklasse von `HttpException` wie `BadRequestException`, wenn der HTTP-Status des Fehlers feststeht. `HttpClientException` und `HttpServerException` stehen für die Statusbereiche `4xx` und `5xx`. Andere unbehandelte Ausnahmen führen zu `500`. Der Standardbody enthält die Statusbeschreibung, ohne interne Ausnahmedetails offenzulegen. Die [Grenzen für HEAD und endliche Antworten](../../responses/bodies/) gelten weiterhin.
+
+Passe die Fehlerantwort an, indem du einen Renderer mit `app.exception(...)` für die Anwendung oder mit `routes.exception(...)` für einen Routenbereich und die darin verschachtelten Bereiche registrierst.
+
+- Ein passender Renderer aus dem Routenbereich hat Vorrang vor einem anwendungsweiten Renderer.
+- Unter den eigenen und geerbten Zuordnungen des Bereichs gewinnt die spezifischste passende Ausnahmeklasse.
+- Ein untergeordneter Bereich ersetzt eine geerbte Zuordnung für dieselbe Klasse. Eine geerbte Zuordnung für eine spezifischere Klasse hat weiterhin Vorrang vor einer allgemeineren Zuordnung des untergeordneten Bereichs.
+- Shoostr berücksichtigt nur die direkt ausgelöste Ausnahme und ignoriert die Kette ihrer Ursachen.
+
+Schließe die Registrierung vor dem Start ab. Shoostr lehnt einen zweiten anwendungsweiten Renderer für dieselbe Ausnahmeklasse ab. Innerhalb eines Routenbereichs ersetzt die erneute Registrierung derselben Klasse die bisherige Zuordnung.
+
+Die Zuordnung gilt für alle Endpunkte des Bereichs, auch für die weiter vorn in einer Aufrufkette registrierten Endpunkte.
+
+## Beispiel
+
+Schlägt `/checkout` fehl, verwirft Shoostr den vorbereiteten Body und den internen Header, bevor der anwendungsweite Renderer die Fehlerantwort schreibt. Der Handler für `/number` reicht `NumberFormatException` an den zuständigen Renderer weiter. Der Handler für `/recover` fängt diese Ausnahme selbst ab. Die Routen mit eingebauter und unbehandelter Ausnahme zeigen die Standardfehlerantworten.
+
+Mit dem Versand von Status und Headern wird die Antwort festgeschrieben. Danach lassen sich Status, Header und bereits gesendete Bytes des Bodys nicht mehr ändern.
+
+| Zeitpunkt der unbehandelten Ausnahme | Was Shoostr tut |
+| ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| Der Handler löst vor dem Festschreiben eine Ausnahme aus und es gibt einen passenden Renderer | Verwirft die vorbereitete Ausgabe der Anwendung und setzt vor dem Aufruf des Renderers den anfänglichen Fehlerstatus. Vom Framework benötigte Metadaten können erhalten bleiben. |
+| Der Renderer löst vor dem Festschreiben eine Ausnahme aus | Sendet die sichere Ersatzantwort `500` und ruft keinen weiteren Renderer auf. |
+| Der Handler oder Renderer löst nach dem Festschreiben eine Ausnahme aus | Bricht die Antwort ab. |
+
+Shoostr protokolliert unerwartete Fehler auf Stufe `ERROR` mit Stacktrace und HTTP-Methode. Bei einer aktiven Route enthält der Eintrag auch das Routenmuster. Shoostr verwendet den `System.Logger` mit dem Namen `io.github.suppierk.shoostr.Shoostr`. Konfiguriere diesen Logger, um die Ausgabe zu ändern oder zu unterdrücken.
+
+| Fehler | Protokolliert |
+| --- | --- |
+| Eine vor oder nach dem Festschreiben ausgelöste Ausnahme, die kein Renderer behandelt | Ja, es sei denn, es handelt sich um eine `HttpException` |
+| Eine Ausnahme, die ein Renderer behandelt | Nein. Protokolliere sie bei Bedarf im Renderer. |
+| Ein Renderer, der eine Ausnahme auslöst | Ja. Shoostr protokolliert auch die Ausnahme, die der Renderer erhalten hat, außer bei einer `HttpException`. |
+| Ein Flush-Callback der Antwort, der während des Sendens einer Fehlerantwort oder nach einer beliebigen Antwort eine Ausnahme auslöst | Ja |
+| Ein `Error` | Ja |
+| Ein Client, der die Verbindung trennt oder eine gestreamte Antwort nicht weiter liest | Nein |
+
+Die [Anleitung zum Streaming](../../streaming/output/) erläutert die Pufferung, die Freigabe der Quelle und die vom Handler verwaltete Lebensdauer des Writers. Verwende [Status-Renderer](../statuses/) für automatisch erzeugte Antworten mit `404` und `405`. Für strukturierte Fehler nutze [Problem Details als JSON](../problem-details/).
+
+<Code code={application} lang="java" title="ExceptionHandlingExample.java" />
+
+## Test
+
+`TestServer` startet die Anwendung aus `ExceptionHandlingExample.application()` auf einem freien Loopback-Port und beendet sie beim Schließen der Testumgebung.
+
+Die HTTP-Tests prüfen die Auswahl des Renderers bei geerbten und überschriebenen Zuordnungen. Sie prüfen lokale Fehlerbehandlung, sichere Standardantworten und das Verwerfen vorbereiteter interner Ausgaben. Löst ein Renderer eine Ausnahme aus, erwarten sie den Ersatzstatus `500`. Ein Fehler nach dem Festschreiben muss den Stream abbrechen.
+
+<Code code={test} lang="java" title="ExceptionHandlingExampleTest.java" />
+
+## Nächster Schritt
+
+[Gib als Nächstes Problem Details zurück](../problem-details/), um API-Fehler in einem standardisierten Format darzustellen.

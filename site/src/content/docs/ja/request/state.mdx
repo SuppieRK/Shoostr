@@ -1,0 +1,43 @@
+---
+title: "リクエスト内で状態を共有する"
+description: "リクエストの処理中に属性を共有し、リクエストオブジェクト自体を保持せずにスナップショットを保存します。"
+next:
+  label: "セッションの状態を保持し、セッション ID を更新する"
+  link: ../../security/sessions/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/04-request/src/main/java/io/github/suppierk/shoostr/example/request/RequestStateExample.java?raw';
+import test from '../../../../../../examples/04-request/src/test/java/io/github/suppierk/shoostr/example/request/RequestStateExampleTest.java?raw';
+
+## 説明
+
+グローバルな状態やセッションに保存せずに、フックからエンドポイントのハンドラーへ値を渡します。[リクエストフック](../../lifecycle/hooks/)は、リクエスト処理の決まった段階で実行されます。フックが設定した属性は、そのリクエストとレスポンスのやり取りだけで有効です。
+
+属性は `attribute(name, value)` で設定し、`attribute(name)` で読み取ります。キーは大文字と小文字を区別します。同じキーをもう一度設定すると、値が置き換わります。`null` を代入するとキーが削除されます。
+
+`Request` オブジェクトは、それを所有するスレッド上で、リクエストの処理中にだけ使用してください。別のスレッドからアクセスした場合や、処理が終わった後にアクセスした場合、Shoostr は `IllegalStateException` をスローします。後で使う値やスナップショットは、リクエストの処理中に取得しておきます。
+
+パラメーター、ヘッダー、Cookie のコレクションは、内部の要素まで不変のスナップショットで、やり取りが終わった後も保持できます。`attributeMap()` は、属性名と値の対応関係の不変コピーを返します。値はアプリケーションの元のオブジェクトなので、可変オブジェクトを変更するとスナップショットにも反映されます。可変オブジェクトを複数のスレッドで共有する場合は、アプリケーション側でアクセスを同期してください。
+
+WebSocket へのアップグレード後は、リクエストから切り離された値を [`WebSocketConnection`](../../websockets/managed/) から読み取ってください。
+
+## 実装例
+
+挨拶を返すハンドラーが実行される前に、フックがリクエスト ID とロケールを設定します。ハンドラーはレスポンスヘッダー用に属性を 1 つ読み取り、属性のスナップショットを `greeting(...)` に渡します。そのため、このメソッドは処理中のリクエストオブジェクトを必要としません。
+
+<Code code={application} lang="java" title="RequestStateExample.java" />
+
+## テスト
+
+HTTP テストでは、`RequestStateExample.application()` でアプリケーションを作成します。`TestServer` はループバックインターフェースの空きポートでアプリケーションを起動し、フィクスチャを閉じるとアプリケーションも停止します。
+
+`/greeting` への 2 つのリクエストには、異なるリクエスト ID が割り当てられます。最初のリクエストはフランス語を選択し、2 番目はデフォルトの英語の挨拶を受け取ります。属性のテストでは、属性の 1 つを置き換え、もう 1 つを削除します。スナップショットには両方の属性の元の対応関係が残り、元のリストへの変更はスナップショットからも見えます。スナップショットのマップ自体は変更できません。
+
+ワーカースレッドからリクエストの属性やヘッダーをマップとして読み取ろうとしたり、属性を設定しようとしたりすると、`IllegalStateException` が発生します。リクエストを所有するスレッドで取得したヘッダーのスナップショットは、レスポンスの送信後や次のリクエストの後も元の値を保ちます。
+
+<Code code={test} lang="java" title="RequestStateExampleTest.java" />
+
+## 次のステップ
+
+1 回のやり取りだけでは足りない場合は、[セッションの状態を保持し、セッション ID を更新する](../../security/sessions/)方法を参照してください。

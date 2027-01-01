@@ -1,0 +1,73 @@
+---
+title: "Gestionar excepciones en la aplicación y en grupos de rutas"
+description: "Registra manejadores de excepciones para la aplicación y los grupos de rutas. Elige la coincidencia más específica y gestiona el fallo de forma segura antes de confirmar la respuesta."
+head:
+  - tag: title
+    content: "Gestionar excepciones de la aplicación y de las rutas | Shoostr"
+next:
+  label: "Devolver Problem Details en formato JSON"
+  link: ../problem-details/
+prev:
+  label: "Leer y escribir JSON"
+  link: ../../json/codec/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/08-errors/src/main/java/io/github/suppierk/shoostr/example/errors/ExceptionHandlingExample.java?raw';
+import test from '../../../../../../examples/08-errors/src/test/java/io/github/suppierk/shoostr/example/errors/ExceptionHandlingExampleTest.java?raw';
+
+## Descripción
+
+Define una respuesta de error una sola vez para toda la aplicación o para un grupo de rutas. En este ejemplo, si falta `name` se obtiene `400` en `/input` y `409` en `/group/input`, donde el grupo tiene su propio renderizador. El renderizador recibe los objetos `Request` y `Response` originales del intercambio y puede establecer el estado, las cabeceras y el cuerpo.
+
+Lanza un subtipo de `HttpException`, como `BadRequestException`, cuando conozcas el código de estado HTTP que corresponde al fallo. `HttpClientException` y `HttpServerException` representan los estados `4xx` y `5xx`, respectivamente. Las demás excepciones no gestionadas producen `500`. El cuerpo predeterminado usa la descripción del estado y no revela el texto de diagnóstico de la excepción. Los [límites de HEAD y de las respuestas finitas](../../responses/bodies/) siguen aplicándose.
+
+Para personalizar la respuesta de error, registra un renderizador con `app.exception(...)` para la aplicación o con `routes.exception(...)` para un ámbito de rutas y sus descendientes.
+
+- Un renderizador coincidente del ámbito de rutas tiene prioridad sobre uno de toda la aplicación.
+- Entre las asociaciones propias del ámbito y las heredadas, prevalece la clase de excepción coincidente más específica.
+- Un ámbito hijo sustituye la asociación heredada para la misma clase. Una asociación heredada para una clase más específica sigue prevaleciendo sobre una más general del hijo.
+- Shoostr tiene en cuenta solo la excepción lanzada directamente e ignora su cadena de causas.
+
+Completa el registro antes del arranque. Shoostr rechaza un segundo renderizador de toda la aplicación para la misma clase de excepción. Registrar de nuevo la misma clase en un ámbito de rutas sustituye la asociación de ese ámbito.
+
+La asociación de un ámbito abarca todos sus endpoints, incluidos los registrados antes en la misma cadena de llamadas.
+
+## Ejemplo
+
+Cuando `/checkout` falla, Shoostr descarta el cuerpo preparado y la cabecera privada antes de que el renderizador de la aplicación escriba la respuesta de error. El manejador de `/number` deja que `NumberFormatException` llegue a su renderizador específico. El manejador de `/recover` captura él mismo esa excepción. Las rutas de la excepción integrada y de la no gestionada muestran las respuestas de error predeterminadas.
+
+Enviar el estado y las cabeceras confirma la respuesta. A partir de ese momento, el estado, las cabeceras y los bytes del cuerpo ya enviados son definitivos.
+
+| Cuándo escapa la excepción | Qué hace Shoostr |
+| ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| El manejador lanza una excepción antes de confirmar la respuesta y hay un renderizador coincidente | Borra la salida preparada por la aplicación y establece el estado de error inicial antes de llamar al renderizador. Los metadatos que necesita el framework pueden conservarse. |
+| El renderizador lanza una excepción antes de confirmar la respuesta | Envía la respuesta segura alternativa `500` y no llama a ningún otro renderizador. |
+| El manejador o el renderizador lanza una excepción después de confirmar la respuesta | Aborta la respuesta. |
+
+Shoostr registra los fallos inesperados en el nivel `ERROR` con la traza de la pila y el método HTTP. La entrada incluye el patrón de la ruta cuando hay una ruta activa. Shoostr usa el `System.Logger` llamado `io.github.suppierk.shoostr.Shoostr`. Configura ese logger para cambiar o silenciar la salida.
+
+| Fallo | ¿Se registra? |
+| --- | --- |
+| Una excepción que ningún renderizador gestiona, antes o después de confirmar la respuesta | Sí, salvo que sea una `HttpException` |
+| Una excepción que gestiona un renderizador | No. Regístrala en el renderizador si necesitas dejar constancia. |
+| Un renderizador que lanza una excepción | Sí. Shoostr también registra la excepción que recibió el renderizador, salvo que sea una `HttpException`. |
+| Un callback de vaciado de la respuesta que lanza una excepción mientras se envía una respuesta de error, o después de cualquier respuesta | Sí |
+| Un `Error` | Sí |
+| Un cliente que se desconecta o deja de leer una respuesta en streaming | No |
+
+La [guía de streaming](../../streaming/output/) explica el uso del búfer, la liberación del origen de datos y la vida útil del escritor que gestiona el manejador. Usa [renderizadores de estado](../statuses/) para las respuestas `404` y `405` generadas. Usa [Problem Details en JSON](../problem-details/) para los errores estructurados.
+
+<Code code={application} lang="java" title="ExceptionHandlingExample.java" />
+
+## Prueba
+
+`TestServer` inicia la aplicación desde `ExceptionHandlingExample.application()` en un puerto libre de la interfaz de bucle local y la detiene al cerrar el entorno de prueba.
+
+Las pruebas HTTP comprueban qué renderizador prevalece cuando los ámbitos heredan o sustituyen asociaciones. Cubren la recuperación dentro del manejador, las respuestas predeterminadas seguras y la eliminación de la salida privada preparada. También comprueban la respuesta alternativa `500` cuando un renderizador lanza una excepción y verifican que un fallo posterior a la confirmación aborta el flujo.
+
+<Code code={test} lang="java" title="ExceptionHandlingExampleTest.java" />
+
+## Siguiente paso
+
+A continuación, [devuelve Problem Details](../problem-details/) para dar a los errores de la API una representación estándar.

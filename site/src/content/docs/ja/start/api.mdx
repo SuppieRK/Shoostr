@@ -1,0 +1,64 @@
+---
+title: Java API を調べる
+description: Shoostr のコアモジュールと連携モジュールの型、メソッドのシグネチャ、オーバーロード、例外、および各型を使ったガイドを探せます。
+---
+
+export const libraries = SHOOSTR_VERSIONS.libraries;
+export const javadoc = (module, path = 'index.html') =>
+  `${import.meta.env.BASE_URL.replace(/\/$/, '')}/javadoc/${module}/latest/${path}`;
+export const prefix = 'io/github/suppierk/shoostr/';
+
+以下の Javadoc で、各型が属するパッケージ、メソッドのシグネチャ、オーバーロード、例外を確認できます。対象バージョンは [Maven と Gradle のインストールガイド](../libraries/)に記載されているものと同じです。
+
+## コアモジュールの型
+
+| 型 | 役割 | ガイド |
+| --- | --- | --- |
+| <a href={javadoc('core', prefix + 'Shoostr.html')}><code>Shoostr</code></a> | HTTP アプリケーションの設定、起動、終了を行います。 | [最初の HTTP リクエスト](../first-request/) |
+| <a href={javadoc('core', prefix + 'Routes.html')}><code>Routes</code></a> | エンドポイントとルートグループを登録します。 | [ルートグループ](../../routing/groups/) |
+| <a href={javadoc('core', prefix + 'Handler.html')}><code>Handler</code></a> | HTTP リクエストとレスポンスのやり取りごとにアプリケーションコードを実行します。 | [HTTP メソッド](../../routing/methods/) |
+| <a href={javadoc('core', prefix + 'Request.html')}><code>Request</code></a> | 受信したリクエストを処理中に読み取ります。 | [リクエストパラメーター](../../request/parameters/) |
+| <a href={javadoc('core', prefix + 'Response.html')}><code>Response</code></a> | 処理中のリクエストに対して、レスポンスのステータス、ヘッダー、出力内容を指定します。 | [レスポンスボディ](../../responses/bodies/) |
+| <a href={javadoc('core', prefix + 'Lifecycle.html')}><code>Lifecycle</code></a> | ローカルフックを設定し、拡張機能を選択します。 | [リクエストフック](../../lifecycle/hooks/) |
+| <a href={javadoc('core', prefix + 'Extension.html')}><code>Extension</code></a> | プロバイダーの初期設定と所有権の移譲に使うメソッドを定義します。 | [拡張機能の作成](../../extensions/route-metadata/) |
+| <a href={javadoc('core', prefix + 'ApplicationExtension.html')}><code>ApplicationExtension</code></a> | プロバイダーがアプリケーションのデフォルト値を指定できるようにします。 | [拡張機能の作成](../../extensions/route-metadata/) |
+| <a href={javadoc('core', prefix + 'RouteExtension.html')}><code>RouteExtension</code></a> | プロバイダーが特定のルートやグループに対して設定と動作を指定できるようにします。 | [拡張機能の作成](../../extensions/route-metadata/) |
+| <a href={javadoc('core', prefix + 'RequestObservation.html')}><code>RequestObservation</code></a> | 呼び出しの間、リクエストコンテキストを関連付け、リクエストの完了を監視します。 | [エンドポイントの実行](../../lifecycle/executors/) |
+| <a href={javadoc('core', prefix + 'RequestOutcome.html')}><code>RequestOutcome</code></a> | リクエストの完了後に、元のリクエストオブジェクトから切り離したステータスと失敗情報を報告します。 | [リクエストフック](../../lifecycle/hooks/) |
+| <a href={javadoc('core', prefix + 'Options.html')}><code>Options</code></a> | アプリケーションの構築前に、リスナー、実行方法、リソースの上限を設定します。 | [サーバーオプション](../../application/server-options/) |
+| <a href={javadoc('core', prefix + 'Codec.html')}><code>Codec</code></a> | Java の値とバイト列を相互に変換します。 | [JSON コーデック](../../json/codec/) |
+| <a href={javadoc('core', prefix + 'Upload.html')}><code>Upload</code></a> | 送信されたファイルへのアクセスをリクエストのスコープ内に限定します。 | [マルチパート入力](../../bodies/multipart/) |
+| <a href={javadoc('core', prefix + 'MultipartOptions.html')}><code>MultipartOptions</code></a> | マルチパートの解析時の上限と保存方法を切り替えるしきい値を設定します。 | [マルチパート入力](../../bodies/multipart/) |
+| <a href={javadoc('core', prefix + 'SseEvent.html')}><code>SseEvent</code></a> | SSE のデータ、イベント名、ID、推奨再試行間隔を保持します。 | [サーバー送信イベント](../../streaming/sse/) |
+| <a href={javadoc('core', prefix + 'WebSocketConnection.html')}><code>WebSocketConnection</code></a> | 受け入れた WebSocket 接続でメッセージを送信したり、接続を閉じたりします。 | [WebSocket 接続の管理](../../websockets/managed/) |
+| <a href={javadoc('http', prefix + 'http/MediaType.html')}><code>MediaType</code></a> | HTTP 表現のメディアタイプを示します。 | [レスポンスボディ](../../responses/bodies/) |
+| <a href={javadoc('http', prefix + 'http/HttpHeaders.html')}><code>HttpHeaders</code></a> | HTTP リクエストとレスポンスのフィールド名を提供します。 | [レスポンスヘッダー](../../responses/headers/) |
+| <a href={javadoc('http', prefix + 'http/HttpStatusCodes.html')}><code>HttpStatusCodes</code></a> | HTTP ステータスコードを名前付きの定数として提供します。 | [自動生成されるステータス](../../errors/statuses/) |
+| <a href={javadoc('test', prefix + 'testing/TestServer.html')}><code>TestServer</code></a> | テスト用にループバックアドレスでアプリケーションを起動し、終了処理も行います。 | [最初の HTTP リクエストのテスト](../first-request/#テスト) |
+
+## 連携モジュールの型
+
+| 型 | 役割 | ガイド |
+| --- | --- | --- |
+| <a href={javadoc('pac4j', prefix + 'pac4j/Pac4j.html')}><code>Pac4j</code></a> | 設定済みの pac4j の直接クライアントで認証します。 | [pac4j による認証](../../security/pac4j/) |
+| <a href={javadoc('micrometer', prefix + 'micrometer/MicrometerMetrics.html')}><code>MicrometerMetrics</code></a> | リクエストのメトリクスを利用中の Micrometer レジストリに記録します。 | [リクエストのメトリクス](../../observability/metrics/) |
+| <a href={javadoc('opentelemetry', prefix + 'opentelemetry/OpenTelemetryTracing.html')}><code>OpenTelemetryTracing</code></a> | 利用中の OpenTelemetry SDK でリクエストのスパンを作成します。 | [リクエストのトレース](../../observability/tracing/) |
+| <a href={javadoc('openapi', prefix + 'openapi/OpenApi.html')}><code>OpenApi</code></a> | 明示的に指定した OpenAPI 操作の説明を集め、生成したドキュメントを配信します。 | [OpenAPI ドキュメント](../../openapi/documents/) |
+| <a href={javadoc('openapi', prefix + 'openapi/OpenApiOperation.html')}><code>OpenApiOperation</code></a> | ルートまたはグループに操作のメタデータを設定します。 | [OpenAPI ドキュメント](../../openapi/documents/) |
+| <a href={javadoc('mcp', prefix + 'mcp/Mcp.html')}><code>Mcp</code></a> | ネイティブ MCP サーバーとその Streamable HTTP トランスポートを管理します。 | [MCP サーバー](../../mcp/server/) |
+| <a href={javadoc('mcp', prefix + 'mcp/McpHttpSecurity.html')}><code>McpHttpSecurity</code></a> | HTTP リクエストの受け入れ条件、識別情報の抽出方法、メッセージポリシーを設定します。 | [MCP のセキュリティ](../../mcp/security/) |
+| <a href={javadoc('mcp', prefix + 'mcp/McpIdentity.html')}><code>McpIdentity</code></a> | リクエストから切り離した呼び出し元の識別情報を保持します。MCP トランスポートへのアクセス可否とセッションの所有者の判定に使います。 | [MCP のセキュリティ](../../mcp/security/) |
+| <a href={javadoc('mcp', prefix + 'mcp/McpSessionLimits.html')}><code>McpSessionLimits</code></a> | セッションの割り当て上限とアイドルタイムアウトを設定します。 | [MCP のセキュリティ](../../mcp/security/) |
+
+## モジュール別 Javadoc
+
+| アーティファクト | Javadoc |
+| --- | --- |
+| `shoostr-core` | <a href={javadoc('core')}>{libraries.core}</a> |
+| `shoostr-http` | <a href={javadoc('http')}>{libraries.http}</a> |
+| `shoostr-test` | <a href={javadoc('test')}>{libraries.test}</a> |
+| `shoostr-pac4j` | <a href={javadoc('pac4j')}>{libraries.pac4j}</a> |
+| `shoostr-micrometer` | <a href={javadoc('micrometer')}>{libraries.micrometer}</a> |
+| `shoostr-opentelemetry` | <a href={javadoc('opentelemetry')}>{libraries.opentelemetry}</a> |
+| `shoostr-openapi` | <a href={javadoc('openapi')}>{libraries.openapi}</a> |
+| `shoostr-mcp` | <a href={javadoc('mcp')}>{libraries.mcp}</a> |

@@ -1,0 +1,73 @@
+---
+title: "OpenTelemetry で HTTP リクエストをトレースする"
+description: "OpenTelemetry で HTTP リクエストを追跡します。エンドポイントのエグゼキューター間でコンテキストを伝播し、アプリケーションが管理する SDK で子スパンを作成します。"
+next:
+  label: "OpenAPI で HTTP 操作を記述する"
+  link: ../../openapi/documents/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/15-observability/opentelemetry/src/main/java/io/github/suppierk/shoostr/example/tracing/RequestTracingExample.java?raw';
+import test from '../../../../../../examples/15-observability/opentelemetry/src/test/java/io/github/suppierk/shoostr/example/tracing/RequestTracingExampleTest.java?raw';
+
+## 説明
+
+選択した HTTP エンドポイントをトレースし、そのコンテキストがワーカースレッドに引き継がれる様子を追います。トレースは、複数のサービスにまたがる処理を結び付けます。サーバースパンはリクエストのうちこのアプリケーションが担う部分を表し、子スパンはその中で行う個々の作業を表します。この例では、アプリケーションが所有する SDK とともに `OpenTelemetryTracing` を使います。
+
+トレースを設定し、適用する範囲を選択します。
+
+1. アプリケーションコードで、OpenTelemetry SDK のプロパゲーター、サンプラー、エクスポーターを設定します。
+2. その SDK を `shoostr-opentelemetry` の `new OpenTelemetryTracing(telemetry)` に渡します。
+3. ルートまたはグループの設定コールバックで、渡された `Lifecycle` の `lifecycle.withExtension(tracing)` を使ってプロバイダーを選択します。共有される拡張機能は Shoostr が自動的に設定します。
+4. アプリケーション全体のデフォルトにする場合は、ルートを登録する前に `app.withExtension(tracing)` を呼び出します。個別に除外するには `lifecycle.withoutExtension(tracing)` を使います。
+
+拡張機能を選択すると、選択されたエンドポイントにのみ `SERVER` スパンが作成されます。どのルートにも一致しないリクエストでは、拡張機能はスパンを生成しません。
+
+プロバイダーは、リクエスト処理全体を通じてトレースコンテキストを引き継ぎます。
+
+- SDK に設定されたプロパゲーターで、受信したコンテキストを取り出します。`traceparent` と `tracestate` を読み取るには、W3C プロパゲーターを設定してください。[W3C Trace Context](https://www.w3.org/TR/trace-context/) を参照してください。
+- 呼び出しの間はサーバースパンを現在のスパンとし、選択されたワーカースレッドに関連付けます。呼び出しが終わると、そのスレッドの以前のコンテキストを復元します。[エンドポイントの実行](../../lifecycle/executors/)を参照してください。
+- 自分で開始する非同期タスクでは、SDK を使ってコンテキストを伝播し、リクエストから切り離した値をタスクに渡してください。処理中のリクエストとレスポンスのオブジェクトは、現在そのリクエストを所有する処理だけが使います。[OpenTelemetry のコンテキスト伝播](https://opentelemetry.io/docs/concepts/context-propagation/)を参照してください。
+
+トレースヘッダーは処理を関連付けるために使います。呼び出し元の認証は別に行ってください。
+
+公開されている連携ライブラリの座標については、[Maven と Gradle のインストールガイド](../../start/libraries/)を参照してください。
+
+## 実装例
+
+どちらのルートも、渡されたエグゼキューターで実行されます。
+
+| ルート | 動作 |
+| --- | --- |
+| `GET /api/items/{id}` | トレースを選択し、現在のサーバースパンの下に子スパン `load-item` を作成します。 |
+| `GET /health` | 有効なスパンが現在のスパンになっているかどうかを報告します。受け入れ時のコンテキストが空の場合は `traced=false` を返します。 |
+
+共有の設定により、リクエストの受け入れ時に取得した SDK コンテキストは、`/health` のワーカースレッドにも引き継がれます。このルートは、そのコンテキストを独自のスパンに利用できます。プロバイダーのサーバースパンを選択しているのは、アイテムのルートだけです。
+
+リクエストが終了すると、プロバイダーはサーバースパンを完了させます。
+
+- スパン名は、`GET /api/items/{id}` のように、HTTP メソッドと合成後のルートテンプレートを組み合わせたものです。HTTP ステータスが確定していれば、プロバイダーはそれを記録します。リクエストの生のパス、認証情報、例外イベントは記録しません。
+- 転送エラー、5xx レスポンス、またはレスポンスが確定していないアプリケーションエラーでは、スパンのステータスが `ERROR` に設定されます。`error.type` 属性には、`transport`、5xx ステータスコード、`application` の優先順で値が入ります。処理済みの例外が 4xx レスポンスになった場合、転送も失敗しない限り、スパンのステータスは未設定のままです。
+
+サンプリングとエクスポートは、渡した SDK の設定に従います。グローバルな SDK を使う場合は、別に設定してください。貸し出した SDK とワーカープールは、アプリケーションのシャットダウンが終わり、それらを使う未完了の作業がすべて終了するまで利用できる状態に保ちます。その後、自分で閉じてください。
+
+<Code code={application} lang="java" title="RequestTracingExample.java" />
+
+## テスト
+
+テストでは、`TestServer` を使い、ループバックインターフェースの空きポートで `RequestTracingExample.application(telemetry, workers, options)` を起動します。アプリケーションの停止はフィクスチャが受け持ちます。テストは、リクエストから切り離された `RequestOutcome` の要約を `afterRequest(...)` で収集し、それを待ってから、完了したスパンを確認します。
+
+テストでは、`opentelemetry-sdk` と、テスト専用の `opentelemetry-sdk-testing` ライブラリが提供するインメモリのエクスポーターを使います。アプリケーションの実行モードは、プラットフォームスレッドと仮想スレッドの両方を対象とします。
+
+- サーバースパンは、受信した W3C の親を引き継ぎます。`load-item` はそのサーバースパンの子です。リクエストの終了後、ワーカースレッドに有効な現在のスパンは残りません。
+- `/health` はスパンをエクスポートしません。Shoostr を閉じた後も、ワーカースレッドは引き続きタスクを受け付け、SDK は新しいアプリケーションスパンをエクスポートします。
+- テスト用 SDK のデフォルトのサンプラーでは、リモートの親がサンプリングされていない場合、スパンはエクスポートされません。エンドポイントは通常どおりアイテムを返します。
+- 失敗したリクエストでは、ステータス `500` の `ERROR` サーバースパンがエクスポートされます。機密情報を含む属性や例外イベントは含まれません。
+
+バックエンドへのデータの取り込みは、これらの検証の対象外です。
+
+<Code code={test} lang="java" title="RequestTracingExampleTest.java" />
+
+## 次のステップ
+
+次に、[HTTP API を記述](../../openapi/documents/)し、オペレーションの仕様を明示的に公開します。

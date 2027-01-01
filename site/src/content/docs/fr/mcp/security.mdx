@@ -1,0 +1,79 @@
+---
+title: "Sécuriser les identités, les permissions et les sessions MCP"
+description: "Authentifiez les requêtes MCP, contrôlez les portées et les origines autorisées, puis liez les sessions aux appelants vérifiés. Limitez la capacité, l’inactivité et la durée de validité des identifiants."
+next:
+  label: "Interroger le client MCP et activer les abonnements aux ressources"
+  link: ../interactions/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/17-mcp/src/main/java/io/github/suppierk/shoostr/example/mcp/McpSecurityExample.java?raw';
+import test from '../../../../../../examples/17-mcp/src/test/java/io/github/suppierk/shoostr/example/mcp/McpSecurityExampleTest.java?raw';
+
+## Description
+
+Vérifiez l’appelant à chaque requête vers un point de terminaison MCP protégé. Un identifiant de session désigne un état du protocole. L’authentification vérifie les identifiants de l’appelant, et l’autorisation contrôle les opérations permises à cette identité.
+
+:::note[Bibliothèques requises]
+- `io.github.suppierk:shoostr-mcp` fournit le serveur MCP et l’intégration Streamable HTTP de Shoostr.
+
+Consultez la page d’[installation avec Maven et Gradle](../../start/libraries/) pour connaître les coordonnées publiées de Shoostr.
+:::
+
+Cet exemple ajoute des règles d’identité et de session au [transport MCP](../server/).
+
+| Rôle | Fourni par |
+| --- | --- |
+| Authentifier les requêtes HTTP | Une `AuthenticationExtension` sélectionnée pour le groupe de routes MCP. |
+| Monter le serveur SDK sur HTTP | Le fournisseur `Mcp`. |
+| Admettre les origines, extraire l’identité et autoriser les messages | `McpHttpSecurity`, qui transmet au traitement des messages une `McpIdentity` détachée de la requête. |
+| Limiter l’allocation des sessions et leur durée d’inactivité | `McpSessionLimits`. |
+
+Vérifiez les identifiants à chaque POST, GET et DELETE et liez la session au propriétaire vérifié.
+
+1. Implémentez l’authentificateur. Sa méthode `handle(request, response)` reçoit les objets `Request` et `Response` actifs. Si les identifiants sont absents ou non valides, levez `AuthenticationRequiredException` pour envoyer un `401` avec `WWW-Authenticate`.
+2. Sélectionnez-le avec `lifecycle.withExtension(authentication)` sur l’objet `Lifecycle` fourni à la fonction de configuration du groupe.
+3. Configurez `McpHttpSecurity` avec les origines exactes autorisées, un extracteur d’identité qui lit le principal authentifié et une politique qui vérifie les messages entrants avant leur transmission au SDK.
+
+L’exemple ne sert que le point de terminaison MCP. Il utilise des identifiants Bearer fixes de développement et un registre local au lieu d’une vérification cryptographique des jetons. L’URL HTTPS des métadonnées est une valeur fictive destinée à la découverte.
+
+Avant d’utiliser des données privées, vérifiez l’émetteur, l’audience prévue, la validité et les autorisations de chaque jeton. Pour un déploiement OAuth, configurez les métadonnées de découverte et un serveur d’autorisation accessible aux clients. [Spécification d’autorisation MCP](https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization) · [Recommandations de sécurité MCP](https://modelcontextprotocol.io/docs/2025-11-25/tutorials/security/security_best_practices)
+
+## Exemple
+
+Le registre des identifiants fixe l’expiration de chaque jeton une seule fois, à la création de l’application.
+
+- L’authentificateur place des claims immuables dans le principal. L’extracteur d’identité transmet ces claims dans un contexte de transport détaché de la requête, afin que la fonction de rappel du SDK puisse les lire pendant l’appel d’un outil.
+- La clé du propriétaire de la session encode séparément le sujet et le client. Elle reste la même lorsque les portées ou l’expiration changent. Le même propriétaire peut donc continuer à utiliser la session avec un nouveau jeton d’accès. Si vous acceptez plusieurs émetteurs, incluez l’émetteur vérifié dans la clé.
+
+Le contrôle de l’origine et celui des portées ont lieu avant que le SDK ne traite un message.
+
+- Shoostr vérifie `Origin` avant l’authentification. Les requêtes sans cet en-tête passent le contrôle de l’origine. S’il est présent, sa valeur doit correspondre à `https://client.example` dans cet exemple.
+- Chaque méthode de transport montée exige `mcp:access`. Pour la découverte et l’appel des outils, la politique de messages vérifie aussi la portée `tools:read` du jeton actuel.
+- Une portée insuffisante renvoie HTTP `403` avec un défi `WWW-Authenticate` indiquant la portée requise et l’URL des métadonnées. Les erreurs natives des outils proviennent des fonctions de rappel, après la transmission au SDK.
+
+L’exemple autorise quatre sessions au total, deux par propriétaire, avec un délai d’inactivité de dix secondes. Ces petites limites rendent la capacité et l’expiration observables dans les tests.
+
+- L’initialisation et le nettoyage natif sont comptés dans la capacité. Une session expirée peut devenir indisponible avant que le nettoyage ne libère sa réservation.
+- Un flux ouvert se termine à l’expiration du jeton d’accès utilisé pour l’ouvrir. Le même propriétaire peut continuer à utiliser la session avec un nouveau jeton.
+- L’expiration pour inactivité et la suppression explicite mettent fin à la session. La capacité redevient disponible une fois le nettoyage natif terminé.
+
+Les limites de session régissent l’allocation des sessions natives. Définissez séparément dans votre application les limites du travail effectué par les fonctions de rappel.
+
+<Code code={application} lang="java" title="McpSecurityExample.java" />
+
+## Test
+
+Les tests démarrent `McpSecurityExample.application()` avec `TestServer` sur un port disponible de l’interface de bouclage. L’environnement de test se charge d’arrêter l’application.
+
+- Le client natif du SDK appelle l’outil `identity` et reçoit le sujet et le client à partir des claims détachés de la requête.
+- Les tests HTTP vérifient le rejet des jetons d’accès non valides et des requêtes contenant plusieurs en-têtes Authorization. Ils vérifient aussi la correspondance exacte de l’origine, les portées du jeton actuel et le renouvellement du jeton. Un autre sujet ou un autre client ne peut ni utiliser ni supprimer la session.
+- Le test de quota atteint la limite par propriétaire et la limite totale, puis vérifie qu’une suppression libère de la place pour une autre session.
+- Le test d’expiration du jeton d’accès maintient la session active avec un autre jeton valide. Il vérifie que le flux initial se ferme à l’expiration du premier jeton et que la session reste utilisable avec le second.
+- Le test d’expiration pour inactivité laisse une session au repos jusqu’à la fermeture de son flux, puis utilise Awaitility (`org.awaitility:awaitility`) pour attendre que le nettoyage libère la réservation.
+
+<Code code={test} lang="java" title="McpSecurityExampleTest.java" />
+
+## Étape suivante
+
+Ensuite, [demandez des données au client MCP](../interactions/) pour utiliser les capacités négociées avec lui.

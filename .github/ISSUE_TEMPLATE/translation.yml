@@ -1,0 +1,30 @@
+name: Translation mistake
+description: Report incorrect or unclear wording in a translated Shoostr guide.
+body:
+  - type: markdown
+    attributes:
+      value: You can write this report in the language of the guide.
+  - type: input
+    id: page
+    attributes:
+      label: Page URL
+    validations:
+      required: true
+  - type: input
+    id: language
+    attributes:
+      label: Language
+    validations:
+      required: true
+  - type: textarea
+    id: passage
+    attributes:
+      label: Incorrect translation
+      description: Quote the text and explain what is wrong.
+    validations:
+      required: true
+  - type: textarea
+    id: correction
+    attributes:
+      label: Suggested correction
+      description: How would you phrase it?

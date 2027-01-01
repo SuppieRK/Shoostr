@@ -1,0 +1,43 @@
+---
+title: "Proposer des fichiers en téléchargement"
+description: "Envoyez un fichier en pièce jointe avec un nom en UTF-8 ou pour affichage direct. Enregistrez les gestionnaires HEAD correspondants sans charger le fichier entier en mémoire."
+next:
+  label: "Gérer les plages d’octets et les requêtes conditionnelles"
+  link: ../caching/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/09-resources/src/main/java/io/github/suppierk/shoostr/example/resources/DownloadExample.java?raw';
+import test from '../../../../../../examples/09-resources/src/test/java/io/github/suppierk/shoostr/example/resources/DownloadExampleTest.java?raw';
+
+## Description
+
+Envoyez un fichier choisi par l’application sans le charger entièrement en mémoire. Utilisez `response.file(...)` pour un affichage direct ou `response.attachment(...)` pour suggérer un nom de fichier de téléchargement dans `Content-Disposition`. Les deux envoient les octets du fichier tels quels.
+
+- Indiquez un type de média qui décrit le fichier, avec son encodage de caractères le cas échéant.
+- Shoostr envoie le nom de pièce jointe suggéré sous deux formes : `filename` en ASCII et `filename*` en UTF-8.
+- Utilisez un nom de pièce jointe non vide. Shoostr rejette les caractères de contrôle ASCII et les séparateurs de chemin.
+
+Choisissez le chemin dans le code de l’application. Validez toute donnée de la requête qui influence ce chemin avant de la transmettre au système de fichiers. L’envoi de fichiers fonctionne avec les fichiers ordinaires lisibles du système de fichiers par défaut. Choisissez un seul mode de sortie par réponse, car les transferts de fichiers, les corps finis et la diffusion en continu sont des modes distincts. Utilisez les [ressources statiques](../static/) pour monter un répertoire.
+
+## Exemple
+
+Le point de terminaison `/file` envoie un rapport CSV pour affichage direct. Le point de terminaison `/download` propose les mêmes octets sous le nom `résumé.csv`. Tous deux enregistrent explicitement `HEAD` afin que les clients puissent consulter uniquement les en-têtes de la représentation.
+
+Gardez le fichier lisible et inchangé jusqu’à la fin du transfert. Shoostr prépare le transfert pendant l’exécution du gestionnaire et envoie le fichier une fois celui-ci terminé. Le bloc `finally` du gestionnaire s’exécute avant ce transfert. Attendez donc la fin du transfert pour supprimer un fichier temporaire.
+
+Un transfert préparé peut encore échouer. Le [remplacement par une réponse d’erreur](../../errors/exceptions/) n’est possible qu’avant l’engagement de la réponse.
+
+<Code code={application} lang="java" title="DownloadExample.java" />
+
+## Test
+
+`TestServer` démarre l’application créée par `DownloadExample.application(report)` sur un port disponible de l’interface de bouclage et l’arrête à la fermeture de l’environnement de test.
+
+Le test de téléchargement enregistre la réponse HTTP dans un fichier séparé avec `BodyHandlers.ofFile(...)` de Java et vérifie les deux formes du nom de fichier. Il contrôle la copie enregistrée après la fermeture du serveur. Les autres tests distinguent l’affichage direct d’une pièce jointe et appellent les deux routes `HEAD` explicites. Ils lisent aussi le rapport d’origine après l’arrêt, ce qui confirme que son stockage relève de l’appelant.
+
+<Code code={test} lang="java" title="DownloadExampleTest.java" />
+
+## Étape suivante
+
+Ensuite, [gérez les requêtes de fichiers conditionnelles](../caching/) pour prendre en charge les validateurs et une plage d’octets sélectionnée.

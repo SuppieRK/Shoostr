@@ -1,0 +1,70 @@
+---
+title: "Schreibzugriffe mit Cookies vor CSRF schützen"
+description: "Schütze Schreibzugriffe aus dem Browser mit einem sitzungsgebundenen Token, prüfe den Ursprung und weise alte Token nach einer Erneuerung der Sitzungs-ID oder dem Ungültigmachen der Sitzung zurück."
+next:
+  label: "An- und Abmeldung mit Sitzungs-Cookies umsetzen"
+  link: ../login-logout/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/14-security/src/main/java/io/github/suppierk/shoostr/example/authentication/CsrfProtectionExample.java?raw';
+import test from '../../../../../../examples/14-security/src/test/java/io/github/suppierk/shoostr/example/authentication/CsrfProtectionExampleTest.java?raw';
+
+## Beschreibung
+
+Wenn der Browser automatisch Authentifizierungs-Cookies sendet, verlange bei zustandsändernden Anfragen ein sitzungsgebundenes Token. Der Schutz vor Cross-Site Request Forgery (CSRF) prüft das Token und den Ursprung der Anfrage, bevor der Handler ausgeführt wird. Das Beispiel schützt mit `Csrf` Änderungen einer Sitzungseinstellung und die Erneuerung der Sitzungskennung.
+
+1. Aktiviere [native Sitzungen](../sessions/). Unterstützt ein geschützter Endpunkt keine Sitzungen, schlägt der Start fehl.
+2. Erstelle eine Instanz von `Csrf`. Wähle sie im Konfigurations-Callback der Route oder Gruppe am übergebenen `Lifecycle` mit `lifecycle.withExtension(csrf)` aus. Shoostr übernimmt die gemeinsame Einrichtung bei der ersten Auswahl.
+3. Um registrierte Routen standardmäßig zu schützen, rufe vor der Registrierung `app.withExtension(csrf)` auf. Rufe für auszuschließende Routen oder Gruppen `lifecycle.withoutExtension(csrf)` auf.
+
+Untergeordnete Routen erben den Schutz. Auch bei erneuter Auswahl derselben Instanz bleibt es bei einer Prüfung. Nach einem Ausschluss lässt sich in untergeordneten Routen oder Gruppen nur die ursprüngliche Instanz wieder aktivieren.
+
+Übermittle den Wert aus `csrf.token(request)` im Antwortinhalt oder auf einer Seite. Sende ihn bei einer Anfrage mit einer unsicheren HTTP-Methode genau einmal im Header `X-CSRF-Token` oder im Formularfeld `_csrf`. Nutzt die Anfrage beide Wege, schlägt sie auch bei übereinstimmenden Werten fehl. Shoostr speichert das erwartete Token in der nativen Sitzung und bindet es an die aktuelle Kennung. Das Sitzungs-Cookie enthält diese Kennung. Schütze es mit HTTPS und geeigneten Cookie-Attributen. Halte Antworten mit Token aus gemeinsam genutzten Caches und Token aus URLs heraus. Siehe die [OWASP-Empfehlungen zum Synchronizer-Token-Verfahren](https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html#synchronizer-token-pattern).
+
+Eine geschützte Anfrage mit einer unsicheren Methode benötigt eine bestehende Sitzung, genau ein gültiges Token und einen zulässigen Ursprung. Standardmäßig muss der Ursprung der Anfrage mit dem effektiven Zielursprung übereinstimmen. Shoostr prüft zuerst `Origin` und verwendet `Referer` nur, wenn `Origin` fehlt. Fehlende, fehlerhafte, mehrdeutige oder nicht vertrauenswürdige Herkunftsangaben führen zur Ablehnung.
+
+Um weitere Browser-Ursprünge zuzulassen, gib mit `Csrf.builder().trustedOrigins(...)` exakte HTTP(S)-Ursprünge an. Übergib einen ersten Ursprung und optional weitere als variable Argumentliste oder übergib eine Menge. Der Builder prüft die Werte beim Aufruf von `build()`. Für Zugriffe auf andere Ursprünge benötigen Browserskripte außerdem eine [CORS-Richtlinie](../cors/).
+
+| Operation | Verhalten des Tokens |
+| --- | --- |
+| `csrf.token(request)` | Erstellt bei Bedarf eine Sitzung und gibt für deren aktuelle Kennung ein gleichbleibendes, unvorhersehbares Token zurück. |
+| `request.renewSessionId()` | Behält die Sitzungsattribute bei und macht das alte Token sofort ungültig. Der nächste Aufruf von `token(request)` erzeugt ein Token für die neue Kennung. |
+| `session.invalidate()` | Entfernt die Sitzung und das erwartete Token. Besorge dir vor dem nächsten geschützten Schreibzugriff eine neue Sitzung und ein neues Token. |
+
+Verwende das Token erneut, solange die Sitzungskennung gültig ist, für die es ausgestellt wurde. Persistenz und Konsistenz über mehrere Anwendungsinstanzen hinweg hängen vom konfigurierten Speicher für native Sitzungen ab.
+
+Aktiviere die Authentifizierung für Routen, die eine bestätigte Identität erfordern. Sie läuft vor den lokalen Hooks für die Zulassungsprüfung, einschließlich der CSRF-Prüfung. Ein öffentlicher Anmeldeendpunkt kann die Authentifizierung ausschließen und trotzdem vor dem Handler für die Anmeldedaten die CSRF-Prüfung ausführen. Die Prüfung der Anmeldedaten und die Zustandswechsel der Sitzung zeigt das [Beispiel zur An- und Abmeldung](../login-logout/).
+
+:::caution[Nicht vertrauenswürdige Skripte auf einem separaten Host bereitstellen]
+
+Liefere ausführbares HTML und JavaScript über den vertrauenswürdigen Ursprung der Anwendung nur aus, wenn du dem Code vertraust. Skripte desselben Ursprungs können Token abrufen und mit den Cookies des Benutzers Anfragen senden, auch über die Grenzen von Routengruppen, Erweiterungsinstanzen und Cookie-Namen hinweg.
+
+Nutze für Anwendungen, die einander nicht vertrauen, getrennte Ursprünge auf verschiedenen Hosts und beschränke Cookies auf den jeweiligen Host. Cookies gelten portübergreifend. Das Cookie-Attribut `Path` steuert, an welche Pfade der Browser das Cookie sendet. Skripte desselben Ursprungs können weiterhin Anfragen an diese Pfade senden. Siehe [RFC 6265](https://www.rfc-editor.org/rfc/rfc6265.html#section-8.5).
+
+:::
+
+## Beispiel
+
+| Route | Verhalten |
+| --- | --- |
+| `GET /csrf-token` | Gibt das Sitzungstoken mit `Cache-Control: no-store` zurück. |
+| `GET /preferences` | Liest das Farbschema der Sitzung oder gibt `unset` zurück. |
+| `POST /preferences` | Prüft den CSRF-Schutz und akzeptiert anschließend `light` oder `dark`. Fehlt die Eingabe oder ist sie ungültig, wirft der Handler `BadRequestException`, was zu `400` führt. |
+| `POST /session/renew` | Führt die CSRF-Prüfung für die aktuelle Sitzung durch, erneuert die Kennung und gibt ein neues Token mit `Cache-Control: no-store` zurück. |
+
+Ändere den Zustand nur über unsichere HTTP-Methoden. Der CSRF-Schutz lässt `GET`, `HEAD`, `OPTIONS` und `TRACE` ohne Tokenprüfung passieren.
+
+<Code code={application} lang="java" title="CsrfProtectionExample.java" />
+
+## Test
+
+Die Tests starten `CsrfProtectionExample.application()` mit `TestServer` auf einem freien Port der Loopback-Schnittstelle. Die Testumgebung ist für das Beenden der Anwendung verantwortlich.
+
+Sie prüfen über HTTP die Wiederverwendung des Tokens, `Cache-Control: no-store` und beide Übermittlungswege. Fehlen Sitzung, Token oder Ursprung oder sind sie ungültig, erfolgt vor dem Schreibzugriff die Antwort `403`. Die Tests prüfen außerdem den Rückgriff auf `Referer`, eine Route ohne ausgewählte Erweiterung und die Ablehnung des alten Tokens nach Erneuerung der Kennung.
+
+<Code code={test} lang="java" title="CsrfProtectionExampleTest.java" />
+
+## Nächster Schritt
+
+Als Nächstes [stimmst du An- und Abmeldung aufeinander ab](../login-logout/), um die Prüfung der Anmeldedaten mit dem Sitzungszustand und dem Schutz von Schreibzugriffen zu verbinden.

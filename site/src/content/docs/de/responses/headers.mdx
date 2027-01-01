@@ -1,0 +1,54 @@
+---
+title: "Antwort-Header setzen und prüfen"
+description: "Ersetze oder ergänze Antwort-Header, lies ihre Werte aus und speichere vor weiteren Änderungen unveränderliche Momentaufnahmen."
+next:
+  label: "Anfrage umleiten"
+  link: ../redirects/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/06-responses/src/main/java/io/github/suppierk/shoostr/example/responses/ResponseHeadersExample.java?raw';
+import test from '../../../../../../examples/06-responses/src/test/java/io/github/suppierk/shoostr/example/responses/ResponseHeadersExampleTest.java?raw';
+
+## Beschreibung
+
+Mit `setHeader(...)` ersetzt du die Werte eines Felds, mit `addHeader(...)` fügst du ein separates Feld hinzu. Beim Auslesen bleiben die Felder getrennt und Kommas innerhalb eines Werts bleiben erhalten.
+
+Bei Feldnamen spielt die Groß- und Kleinschreibung auch in Momentaufnahmen keine Rolle. Übergib einen String direkt oder lies den zu übertragenden Namen mit `value()` aus einer `HttpHeaders`-Konstanten aus.
+
+| Ziel | Methode |
+| --- | --- |
+| Alle Werte durch einen einzigen ersetzen | `setHeader(name, value)` |
+| Ein weiteres Feld hinzufügen | `addHeader(name, value)` |
+| Alle gleichnamigen Felder entfernen | `removeHeader(name)` |
+| Den ersten Wert lesen | `header(name)` gibt `null` zurück, wenn das Feld fehlt. |
+| Alle Werte der Reihe nach lesen | `headers(name)` gibt eine leere Liste zurück, wenn das Feld fehlt. |
+| Eine Momentaufnahme aller Felder erstellen | `headerMap()` |
+
+`headers(name)` und `headerMap()` geben unveränderliche Momentaufnahmen zurück. Spätere Änderungen an der Antwort wirken sich nicht auf sie aus.
+
+Shoostr verwaltet `Content-Length` und `Transfer-Encoding` als Teil des HTTP-Framings. Wenn du eines dieser Felder über die API für Antwort-Header setzt, ergänzt oder entfernst, wird eine `IllegalArgumentException` ausgelöst.
+
+## Beispiel
+
+Der Endpunkt `/headers` erfasst zwei `Link`-Felder in einer Momentaufnahme. Danach fügt er ein weiteres hinzu, ersetzt ein Modusfeld und entfernt ein temporäres Feld. Der Body enthält die aktuellen Werte und die unveränderten Werte der Momentaufnahme. `HttpHeaders` stellt Standardnamen bereit und unterstützt eigene Namen über `HttpHeaders.of(...)`.
+
+Setze die Header, bevor die Antwort festgeschrieben wird. Greife nur während der Anfrageverarbeitung und nur vom zuständigen Thread auf das aktive `Response`-Objekt zu. Unter [HTTP-Feldzeilen](https://www.rfc-editor.org/rfc/rfc9110.html#section-5.2) erfährst du, wie Empfänger wiederholte Felder auswerten.
+
+<Code code={application} lang="java" title="ResponseHeadersExample.java" />
+
+`HttpHeaders.of(name)` prüft einen benutzerdefinierten Namen und behält seine Schreibweise bei, ohne ihn zu registrieren. `HttpHeaders.httpHeader(name)` sucht unter den integrierten Headernamen unabhängig von Groß- und Kleinschreibung. Bei unbekannten Namen liefert die Methode ein leeres `Optional`. Die Suche umfasst historische und reservierte Einträge. Der reservierte Name `CLOSE` bezeichnet eine Verbindungsoption. Verwende ihn nicht als Antwortfeld.
+
+## Test
+
+Die HTTP-Tests erstellen die Anwendung mit `ResponseHeadersExample.application()`. `TestServer` startet sie auf einem freien Loopback-Port und beendet sie beim Schließen der Testumgebung.
+
+Der Client empfängt drei separate `Link`-Felder. Das erste behält beide durch Komma getrennten Einträge in einem Wert. `X-Mode` ändert sich zu `ready` und `X-Temporary` wird entfernt. Die frühere Momentaufnahme enthält weiterhin `draft` und zwei `Link`-Felder.
+
+Der Test für Momentaufnahmen prüft die Suche ohne Beachtung der Groß- und Kleinschreibung, ein fehlendes Feld und die Unveränderlichkeit der Map und ihrer Listen. Der Framing-Test stellt sicher, dass alle drei Änderungsmethoden `Content-Length` und `Transfer-Encoding` mit einer `IllegalArgumentException` ablehnen. Shoostr sendet in der Testantwort dennoch `Content-Length: 7`.
+
+<Code code={test} lang="java" title="ResponseHeadersExampleTest.java" />
+
+## Nächster Schritt
+
+[Leite als Nächstes eine Anfrage um](../redirects/) und wähle dafür das Ziel und den Statuscode.

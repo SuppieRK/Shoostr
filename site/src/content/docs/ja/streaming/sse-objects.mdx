@@ -1,0 +1,54 @@
+---
+title: "オブジェクトをサーバー送信イベント（SSE）として送信する"
+description: "コーデックで変換したオブジェクトを UTF-8 の SSE イベントデータとして送信します。通常のイベント、コメント、ハートビートも引き続き送信できます。"
+next:
+  label: "WebSocket メッセージを処理する"
+  link: ../../websockets/managed/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/10-streaming/sse/src/main/java/io/github/suppierk/shoostr/example/sse/TypedSseExample.java?raw';
+import test from '../../../../../../examples/10-streaming/sse/src/test/java/io/github/suppierk/shoostr/example/sse/TypedSseExampleTest.java?raw';
+
+## 説明
+
+Java の値を SSE データとして送信します。`Codec` が値をバイト列にエンコードし、イベントライターがそのバイト列を UTF-8 として読み取り、テキストを SSE イベントの形式に整えます。この例では、進捗の更新を JSON で送信します。
+
+1. 起動前に `app.codec(codec)` を呼び出します。このコーデックを使うルートを登録するための `Shoostr.Typed` ビューが返されます。[コーデックの設定](../../json/codec/)を参照してください。
+2. そのビューの `.routes(...)` コールバックで、`routes.sse(...)` を使って GET エンドポイントを登録します。ハンドラーは `Response.Typed` を受け取ります。
+3. `response.startEventStream()` を呼び出して `Response.EventStream.Typed` を取得します。
+4. `sendObject(value)` を呼び出すと、値をエンコードし、データフィールドを書き込み、イベントをフラッシュします。
+
+同じライターで、文字列、`SseEvent` の値、コメント、ハートビートも送信できます。これらの呼び出しではコーデックを使いません。イベントの履歴と再送は、引き続きアプリケーションが管理します。名前、ID、再送については、[SSE ガイド](../sse/)を参照してください。
+
+:::note[オブジェクトイベントには UTF-8 テキストが必要です]
+JSON など、テキストを出力するコーデックを使ってください。バイナリの値は、イベントとして送信する前に UTF-8 テキストにエンコードします。クライアントは、イベントデータに含まれるその表現を解析します。
+:::
+
+- `sendObject(...)` は、コーデックによる変換が成功し、その出力が UTF-8 の検証を通過した場合にだけイベントを書き込みます。
+- `startEventStream()` の時点で HTTP ヘッダーは確定しています。エンコードに失敗しても、それまでに送信したイベントは取り消されません。
+
+ライターは、ハンドラーの実行中に、そのスレッドから使用してください。[ストリーミングの有効期間とバックプレッシャーの規則](../output/)を参照してください。
+
+## 実装例
+
+`/progress` エンドポイントは、次の順に 4 つのフレームを送信します。
+
+1. コメント `ready`。
+2. JSON データの `Progress(10)`。
+3. ハートビート。
+4. JSON データの `Progress(100)`。
+
+このエンドポイントが送信する更新は 1 種類だけなので、`ProgressCodec` がエンコードするのは `Progress` の値だけです。このレコードは `0` から `100` までのパーセント値を受け付けます。
+
+<Code code={application} lang="java" title="TypedSseExample.java" />
+
+## テスト
+
+`TestServer` は、`TypedSseExample.application()` で作成したアプリケーションをループバックインターフェースの空きポートで起動し、停止も受け持ちます。テストでは、ステータス `200`、コンテンツタイプ `text/event-stream; charset=utf-8`、およびコメント、2 つの JSON イベント、ハートビートとして実際に送信された内容を正確に確認します。
+
+<Code code={test} lang="java" title="TypedSseExampleTest.java" />
+
+## 次のステップ
+
+次に、[WebSocket メッセージを処理](../../websockets/managed/)し、双方向にメッセージをやり取りできる接続を使ってみましょう。

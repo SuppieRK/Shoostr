@@ -1,0 +1,65 @@
+---
+title: "Autenticar con un cliente directo de pac4j"
+description: "Usa un cliente directo de pac4j para validar credenciales HTTP Basic y autorizar perfiles verificados en las rutas elegidas sin crear sesiones."
+next:
+  label: "Conservar el estado de la sesión y renovar su identificador"
+  link: ../sessions/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/14-security/src/main/java/io/github/suppierk/shoostr/example/authentication/Pac4jAuthenticationExample.java?raw';
+import test from '../../../../../../examples/14-security/src/test/java/io/github/suppierk/shoostr/example/authentication/Pac4jAuthenticationExampleTest.java?raw';
+
+## Descripción
+
+Usa el adaptador `Pac4j` de Shoostr cuando cada solicitud protegida incluya sus propias credenciales. Un `DirectClient` de pac4j lee esas credenciales de la solicitud actual y las valida para obtener un perfil de usuario. Los flujos de inicio de sesión en el navegador con redirecciones y callbacks usan clientes indirectos y requieren una integración aparte.
+
+:::note[Bibliotecas necesarias]
+- `io.github.suppierk:shoostr-pac4j` — el adaptador de pac4j de Shoostr.
+- `org.pac4j:pac4j-http` — el `DirectBasicAuthClient` utilizado en este ejemplo.
+
+Consulta la [instalación con Maven y Gradle](../../start/libraries/) para conocer las coordenadas publicadas de Shoostr.
+:::
+
+1. Configura el autenticador del cliente directo. Para conocer los tipos de cliente y los formatos de credenciales, consulta la [referencia de clientes HTTP de pac4j 6.6](https://www.pac4j.org/6.6.x/docs/clients/http.html).
+2. Crea `Pac4j` con el cliente configurado y un desafío `WWW-Authenticate`. Este ejemplo también pasa un autorizador para comprobar el rol. No cambies la configuración del cliente mientras la aplicación atiende solicitudes.
+3. Llama a `lifecycle.withExtension(authentication)` en el `Lifecycle` que recibe la función de configuración de la ruta o el grupo. Shoostr configura el adaptador la primera vez que se selecciona. Para la herencia y las exclusiones, consulta [la autenticación de rutas](../authentication/).
+
+El adaptador rechaza los campos `Authorization` duplicados antes de llamar al cliente. Con las solicitudes que superan esa comprobación, sigue estos pasos en orden.
+
+1. Pide al cliente directo que extraiga y valide las credenciales.
+2. Obtiene un perfil a partir de las credenciales validadas y comprueba que no haya caducado.
+3. Asocia el sujeto del perfil a la solicitud.
+4. Pasa el perfil al autorizador configurado.
+
+Si las credenciales faltan o se rechazan, o si el perfil falta o ha caducado, la respuesta es `401` con el desafío configurado. Si un autorizador deniega un perfil verificado, la respuesta es `403`.
+
+## Ejemplo
+
+El ejemplo selecciona un adaptador para el grupo `/accounts`. El autenticador verifica las cuentas locales y asigna a `admin` el rol `administrator`.
+
+| Ruta | Resultado |
+| --- | --- |
+| `/accounts/me` | Devuelve el nombre del solicitante autenticado. |
+| `/accounts/admin` | Devuelve `permitted` si el solicitante tiene el rol `administrator`. |
+
+Las contraseñas fijas son para pruebas locales. Sustituye la validación de prueba por la validación de credenciales de tu aplicación. Usa HTTPS para las credenciales HTTP Basic fuera de una prueba local controlada. Consulta las [consideraciones de seguridad de HTTP Basic](https://www.rfc-editor.org/rfc/rfc7617.html#section-4).
+
+Los ajustes de sesión y de proxy corresponden a la aplicación.
+
+- El adaptador autentica cada solicitud protegida sin crear una sesión ni guardar un perfil en ella, incluso cuando la aplicación tiene habilitadas las sesiones.
+- El contexto de seguridad de pac4j usa `request.isEffectivelySecure()`. Si hay un protocolo reenviado de confianza, usa ese valor. En caso contrario, comprueba si la conexión directa usa TLS. Si un proxy termina TLS, configura la confianza de forma explícita antes de depender del esquema reenviado. Consulta [los proxies de confianza](../proxies/).
+
+<Code code={application} lang="java" title="Pac4jAuthenticationExample.java" />
+
+## Prueba
+
+Las pruebas inician `Pac4jAuthenticationExample.application()` con `TestServer` en un puerto libre de la interfaz de bucle local. El entorno de prueba se encarga de detener la aplicación.
+
+Las pruebas envían credenciales HTTP Basic y comprueban el sujeto resultante y la decisión sobre el rol. Las solicitudes con credenciales ausentes, rechazadas o duplicadas reciben `401`. En `/accounts/admin`, un lector autenticado recibe `403` y un administrador autenticado obtiene acceso. Con las sesiones habilitadas, las pruebas comprueban que la autenticación no establece ninguna cookie de sesión y que una solicitud posterior sigue sin tener sesión.
+
+<Code code={test} lang="java" title="Pac4jAuthenticationExampleTest.java" />
+
+## Siguiente paso
+
+A continuación, [usa sesiones HTTP nativas](../sessions/) para conservar el estado de la aplicación entre las solicitudes del navegador.

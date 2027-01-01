@@ -1,0 +1,54 @@
+---
+title: "객체를 서버 전송 이벤트(SSE)로 보내기"
+description: "코덱으로 변환한 객체를 UTF-8 SSE 이벤트 데이터로 전송합니다. 일반 이벤트, 주석, 하트비트도 계속 보낼 수 있습니다."
+next:
+  label: "WebSocket 메시지 처리하기"
+  link: ../../websockets/managed/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/10-streaming/sse/src/main/java/io/github/suppierk/shoostr/example/sse/TypedSseExample.java?raw';
+import test from '../../../../../../examples/10-streaming/sse/src/test/java/io/github/suppierk/shoostr/example/sse/TypedSseExampleTest.java?raw';
+
+## 설명
+
+Java 값을 SSE 데이터로 전송합니다. `Codec`이 값을 바이트로 인코딩하면, 이벤트 작성기가 그 바이트를 UTF-8로 읽어 SSE 이벤트 형식으로 구성합니다. 이 예제는 진행 상황을 JSON으로 전송합니다.
+
+1. 시작하기 전에 `app.codec(codec)`를 호출합니다. 이 코덱을 사용하는 라우트를 등록할 수 있는 `Shoostr.Typed` 뷰가 반환됩니다. [코덱 구성](../../json/codec/)을 참고하세요.
+2. 해당 뷰의 `.routes(...)` 콜백에서 `routes.sse(...)`로 GET 엔드포인트를 등록합니다. 핸들러는 `Response.Typed`를 받습니다.
+3. `response.startEventStream()`를 호출하여 `Response.EventStream.Typed`를 얻습니다.
+4. `sendObject(value)`를 호출하면 값을 인코딩하고 데이터 필드를 쓴 뒤 이벤트를 플러시합니다.
+
+같은 작성기로 문자열, `SseEvent` 값, 주석, 하트비트도 보낼 수 있습니다. 이러한 호출은 코덱을 거치지 않습니다. 이벤트 기록과 재전송은 여전히 애플리케이션이 관리합니다. 이름, ID, 재전송은 [SSE 가이드](../sse/)를 참고하세요.
+
+:::note[객체 이벤트에는 UTF-8 텍스트가 필요합니다]
+JSON처럼 텍스트를 생성하는 코덱을 사용하세요. 바이너리 값은 이벤트로 보내기 전에 UTF-8 텍스트로 인코딩하세요. 클라이언트는 이벤트 데이터에서 그 표현을 파싱합니다.
+:::
+
+- `sendObject(...)`는 코덱이 성공하고 출력이 UTF-8 검증을 통과한 뒤에만 이벤트를 씁니다.
+- `startEventStream()`에서 이미 HTTP 헤더가 커밋되었습니다. 인코딩에 실패하기 전에 보낸 이벤트는 취소되지 않습니다.
+
+핸들러가 실행되는 동안 핸들러 스레드에서만 작성기를 사용하세요. [스트리밍 수명과 배압 규칙](../output/)을 참고하세요.
+
+## 예제
+
+`/progress` 엔드포인트는 다음 순서로 프레임 네 개를 전송합니다.
+
+1. 주석 `ready`.
+2. JSON 데이터로 보내는 `Progress(10)`.
+3. 하트비트.
+4. JSON 데이터로 보내는 `Progress(100)`.
+
+이 엔드포인트는 한 종류의 업데이트만 보내므로 `ProgressCodec`은 `Progress` 값만 인코딩합니다. 이 레코드는 `0`부터 `100`까지의 백분율을 받습니다.
+
+<Code code={application} lang="java" title="TypedSseExample.java" />
+
+## 테스트
+
+`TestServer`는 `TypedSseExample.application()`으로 만든 애플리케이션을 루프백 인터페이스에서 사용 가능한 포트로 시작하고 종료도 담당합니다. 테스트는 상태 코드 `200`, 콘텐츠 유형 `text/event-stream; charset=utf-8`, 그리고 주석, 두 JSON 이벤트, 하트비트가 실제로 전송된 내용을 정확히 확인합니다.
+
+<Code code={test} lang="java" title="TypedSseExampleTest.java" />
+
+## 다음 단계
+
+다음으로 [WebSocket 메시지를 처리](../../websockets/managed/)하면서 메시지를 양방향으로 주고받는 연결을 사용해 보세요.

@@ -1,0 +1,41 @@
+---
+title: "조건에 따라 라우트 활성화하기"
+description: "라우트 등록을 변경하지 않고 런타임 플래그나 요청 조건으로 라우트 사용 가능 여부를 제어합니다."
+next:
+  label: "요청 수명 주기 훅을 실행하고 요청 완료 확인하기"
+  link: ../../lifecycle/hooks/
+---
+
+import { Code } from '@astrojs/starlight/components';
+import application from '../../../../../../examples/03-routing/src/main/java/io/github/suppierk/shoostr/example/routing/ConditionalRoutesExample.java?raw';
+import test from '../../../../../../examples/03-routing/src/test/java/io/github/suppierk/shoostr/example/routing/ConditionalRoutesExampleTest.java?raw';
+
+## 설명
+
+애플리케이션을 실행하는 동안 라우트를 켜거나 끕니다. 라우트는 한 번만 등록하고, 이후에는 동적 플래그나 요청 조건으로 사용 가능 여부를 제어합니다. 자격 증명과 권한을 확인하는 방법은 [라우트와 그룹에 인증 요구하기](../../security/authentication/)를 참고하세요.
+
+`when(...)`을 사용해 조건부 라우트를 등록합니다. `BooleanSupplier`는 애플리케이션의 플래그를 읽고, `Predicate<Request>`는 현재 요청을 검사합니다.
+
+Shoostr는 메서드와 경로로 라우트를 선택합니다. 요청이 필요한 인증을 비롯한 허용 여부 검사를 통과하면 선택된 라우트의 조건을 바깥 범위부터 안쪽으로 평가합니다. 처음 `false`가 나오면 `404`와 함께 `Cache-Control: no-store`를 반환하고 다른 일치 라우트는 시도하지 않습니다.
+
+허용 메서드는 등록된 라우트를 기준으로 결정합니다. 현재 사용할 수 없는 라우트의 메서드도 자동 생성되는 `405` 응답의 `Allow` 헤더에 포함될 수 있습니다.
+
+## 예제
+
+`application(...)`에 동적 플래그를 전달합니다. `/preview/latest`는 이 플래그가 true를 반환하고 쿼리에 `preview=true`가 있을 때만 사용할 수 있습니다. 다른 미리보기 경로는 포괄 라우트가 처리합니다. 단, 선택된 엔드포인트의 조건이 충족되지 않았을 때 포괄 라우트를 다시 시도하지는 않습니다.
+
+<Code code={application} lang="java" title="ConditionalRoutesExample.java" />
+
+## 테스트
+
+HTTP 테스트에서는 `ConditionalRoutesExample.application(...)`로 애플리케이션을 생성합니다. `TestServer`는 루프백 인터페이스에서 사용 가능한 포트로 애플리케이션을 시작하고, 픽스처를 닫을 때 애플리케이션도 종료합니다.
+
+동적 플래그 테스트는 애플리케이션을 재시작하지 않고 플래그를 켰다가 끄면서 `404`, `200`, `404`를 차례로 받습니다. 플래그가 켜져 있어도 라우트에는 여전히 `preview=true`가 필요합니다. 포괄 라우트 테스트는 `/preview/latest`가 `404`를 반환하는 동안에도 `/preview/other`는 대체 라우트에 도달하는지 확인합니다. 조건부 라우트를 사용할 수 없을 때도 `PUT /preview/latest`는 `405`를 받으며 `Allow`에는 `GET`과 `POST`가 들어 있습니다. 별도의 테스트는 예제의 팩토리 메서드가 null 플래그를 거부하는지 확인합니다.
+
+평가 순서 테스트는 `preview=%FF`를 보냅니다. 플래그가 꺼져 있으면 안쪽 조건이 쿼리를 읽기 전에 요청이 `404`를 받습니다. 플래그가 켜져 있으면 안쪽 조건이 값을 디코딩하려다 `400`이 발생합니다.
+
+<Code code={test} lang="java" title="ConditionalRoutesExampleTest.java" />
+
+## 다음 단계
+
+다음으로 [요청 수명 주기 훅을 실행하고 요청 완료를 확인](../../lifecycle/hooks/)하여 각 훅이 무엇에 접근할 수 있는지 알아보세요.

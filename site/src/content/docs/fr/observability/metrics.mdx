@@ -1,0 +1,70 @@
+---
+title: "Mesurer les requêtes HTTP avec Micrometer"
+description: "Mesurez les requêtes HTTP avec Micrometer. Suivez les requêtes actives, enregistrez leur nombre et leur durée par modèle de route et gardez la maîtrise du registre de métriques."
+next:
+  label: "Tracer les requêtes HTTP avec OpenTelemetry"
+  link: ../tracing/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/15-observability/micrometer/src/main/java/io/github/suppierk/shoostr/example/metrics/RequestMetricsExample.java?raw';
+import test from '../../../../../../examples/15-observability/micrometer/src/test/java/io/github/suppierk/shoostr/example/metrics/RequestMetricsExampleTest.java?raw';
+
+## Description
+
+Mesurez les requêtes HTTP dans le `MeterRegistry` que votre application possède et configure. L’extension `MicrometerMetrics` de Shoostr observe chaque requête sélectionnée jusqu’à sa fin définitive. Cet exemple mesure un groupe d’API et laisse son point de terminaison de contrôle d’état en dehors de la sélection.
+
+Installez l’extension et choisissez où elle s’exécute.
+
+1. Passez votre `MeterRegistry` à `new MicrometerMetrics(registry)`, fourni par `shoostr-micrometer`.
+2. Dans la fonction de configuration d’une route ou d’un groupe, appelez `lifecycle.withExtension(metrics)` sur l’objet `Lifecycle` fourni. Shoostr configure automatiquement l’extension partagée.
+3. Pour définir une valeur par défaut dans toute l’application, appelez `app.withExtension(metrics)` avant d’enregistrer les routes. Utilisez `lifecycle.withoutExtension(metrics)` pour les exclusions locales.
+
+L’extension enregistre une observation sur chaque point de terminaison sélectionné. Seules les requêtes correspondant à un point de terminaison sélectionné sont mesurées.
+
+| Instrument de mesure | Type | Grandeur mesurée |
+| --- | --- | --- |
+| `http.server.requests` | Minuteur | Le nombre et la durée des requêtes terminées, avec les étiquettes `method`, `route`, `status` et `error`. |
+| `http.server.requests.active` | Minuteur de tâches longues | Les requêtes encore actives, du début de l’observation jusqu’à la fin du nettoyage de l’application et du transport. |
+
+Le minuteur des requêtes terminées utilise les valeurs d’étiquette suivantes.
+
+- `method` contient le nom de la méthode HTTP reconnue, ou `OTHER` si la méthode est inconnue.
+- `route` contient le modèle de route composé, tel que `/api/items/{id}`. Les requêtes portant sur des identifiants d’élément différents partagent un même minuteur lorsque leurs autres étiquettes correspondent.
+- `status` contient le code d’état final engagé. `0` signifie que Shoostr n’a engagé aucune réponse finale.
+- `error` vaut `transport` en cas d’échec du transport, `application` en cas d’échec de l’application, `server` pour un code d’état 5xx sans échec enregistré, et `none` dans les autres cas. Les échecs du transport sont prioritaires. L’étiquette ne contient pas le texte de l’exception.
+
+Micrometer documente les statistiques que chaque instrument de mesure peut fournir selon le système de supervision. [Référence du minuteur](https://docs.micrometer.io/micrometer/reference/concepts/timers.html) · [Référence du minuteur de tâches longues](https://docs.micrometer.io/micrometer/reference/concepts/long-task-timers.html)
+
+Consultez le [guide d’installation avec Maven et Gradle](../../start/libraries/) pour connaître les coordonnées publiées de l’intégration.
+
+## Exemple
+
+L’exemple active les métriques sur `/api`. Les requêtes vers `/api/items/{id}` sont donc mesurées. `/health` se trouve en dehors de ce groupe et n’est pas mesuré.
+
+Votre application gère le registre.
+
+- Configurez ses filtres, ses exportateurs et ses destinations d’exportation.
+- Gardez le registre prêté ouvert jusqu’à la fin de Shoostr et de toutes les tâches de l’appelant qui l’utilisent. Fermez le registre vous-même.
+- N’incluez pas d’identifiants d’utilisateur ni d’informations d’identification dans les étiquettes des métriques.
+
+<Code code={application} lang="java" title="RequestMetricsExample.java" />
+
+## Test
+
+Les tests démarrent `RequestMetricsExample.application(registry)` avec `TestServer`, qui ouvre un port sur l’interface de bouclage et se charge d’arrêter l’application. Ils collectent via `afterRequest(...)` des résumés `RequestOutcome` détachés de la requête et les attendent avant de vérifier les instruments de mesure d’une requête terminée.
+
+Les tests inspectent le `SimpleMeterRegistry` de Micrometer au sein du même processus.
+
+- Les requêtes portant sur les éléments `41` et `42` incrémentent le même minuteur. Une requête vers `/health` ne crée aucun minuteur de requêtes terminées.
+- Une requête en pause conserve un échantillon actif. Lorsqu’elle se termine, le nombre de requêtes actives revient à zéro et le minuteur des requêtes terminées enregistre une requête.
+- Une exception levée enregistre `status=500` et `error=application`, et son message n’apparaît pas dans les identifiants des instruments de mesure.
+- Le registre enregistre une mesure sur le minuteur `application.work` de l’application pendant que le serveur fonctionne.
+
+L’ingestion des données par le système de supervision ne fait pas partie de ces vérifications.
+
+<Code code={test} lang="java" title="RequestMetricsExampleTest.java" />
+
+## Étape suivante
+
+Ensuite, [tracez les opérations des requêtes](../tracing/) pour suivre les traitements associés au-delà des limites de chaque service.

@@ -1,0 +1,54 @@
+---
+title: "Lire les paramètres de la requête"
+description: "Lisez séparément les valeurs extraites du chemin, les paramètres de requête et les champs de formulaire encodés au format URL."
+next:
+  label: "Envoyer du texte, des octets ou une réponse à HEAD"
+  link: ../../responses/bodies/
+prev:
+  label: "Comparer les chemins et extraire les paramètres"
+  link: ../../routing/patterns/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/04-request/src/main/java/io/github/suppierk/shoostr/example/request/ParametersExample.java?raw';
+import test from '../../../../../../examples/04-request/src/test/java/io/github/suppierk/shoostr/example/request/ParametersExampleTest.java?raw';
+
+## Description
+
+Shoostr distingue les valeurs capturées dans le chemin, les paramètres de la chaîne de requête et les champs de formulaire encodés en URL, même lorsqu’ils portent le même nom.
+
+Dans cet exemple, le gestionnaire lit chaque source à partir de l’objet `Request` qu’il reçoit. Choisissez un accesseur selon la provenance des données et le nombre de valeurs souhaité.
+
+| Source | Première valeur pour un nom | Toutes les valeurs pour un nom, dans l’ordre d’arrivée | Toutes les entrées |
+|--------|---------------------|-------------------------------------------|-------------------|
+| Chemin | `pathParam(...)` | Une seule valeur par nom | `pathParamMap()` |
+| Chaîne de requête | `queryParam(...)` | `queryParams(...)` | `queryParamMap()` |
+| Formulaire | `formParam(...)` | `formParams(...)` | `formParamMap()` |
+
+Les noms sont sensibles à la casse. Une valeur vide envoyée par le client est considérée comme présente. Une recherche sur un nom absent renvoie un `Optional` vide ou une liste vide.
+
+Les chaînes de requête et les formulaires encodés en URL utilisent UTF-8 et interprètent `+` comme une espace. Les valeurs capturées dans le chemin conservent le caractère `+` littéral. Le décodage n’a lieu qu’une fois. Dans la chaîne de requête, `%2520` donne le texte littéral `%20`. La couche de transport par défaut refuse ce double encodage dans le chemin.
+
+Consultez le guide sur la [correspondance des chemins](../../routing/patterns/) pour connaître la syntaxe des motifs et les règles de sélection des routes. Pour lire du texte brut ou des octets, consultez le guide sur le [corps des requêtes](../../bodies/buffered/). Pour les envois de fichiers, utilisez les [champs et fichiers multipart](../../bodies/multipart/).
+
+## Exemple
+
+Le gestionnaire `GET` lit la catégorie et les étiquettes de recherche. Le gestionnaire `POST` lit les étiquettes dans le corps encodé en URL et indique séparément celles qui figurent dans la chaîne de requête. Envoyez les données du formulaire au format `application/x-www-form-urlencoded` sans paramètre de jeu de caractères ou avec une déclaration UTF-8 prise en charge.
+
+Le premier accès à un paramètre de la chaîne de requête ou à un champ de formulaire encodé en URL valide l’ensemble de la chaîne ou du formulaire. Une seule valeur mal formée entraîne le rejet de l’ensemble, même si vous avez demandé un autre nom. Shoostr renvoie `400` si l’encodage est incorrect ou si les paires sont trop nombreuses, et `413` si le corps du formulaire dépasse la taille maximale. Un type de contenu absent ou non pris en charge, ou un jeu de caractères non pris en charge, entraîne une réponse `415`. La couche de transport peut rejeter les requêtes non valides avant l’exécution de ces accesseurs.
+
+<Code code={application} lang="java" title="ParametersExample.java" />
+
+## Test
+
+Les tests HTTP créent l’application avec `ParametersExample.application()`. `TestServer` la démarre sur un port disponible de l’interface de bouclage et l’arrête à la fermeture de l’environnement de test.
+
+Les tests vérifient qu’un chemin tel que `/search/caf%C3%A9+books` donne `café+books` et que les valeurs répétées conservent leur ordre. Ils couvrent le décodage des noms, les recherches sensibles à la casse, la différence entre valeur vide et valeur absente, et la séparation entre les valeurs du formulaire et celles de la chaîne de requête. Le test de décodage unique vérifie `%2520` dans une chaîne de requête et son rejet dans un chemin par la couche de transport par défaut.
+
+Les tests d’entrées non valides vérifient qu’une valeur mal formée entraîne le rejet de toute la chaîne de requête ou de tout le formulaire. Ils vérifient aussi les réponses `415` lorsque le type de contenu est absent, ou que le type de média ou le jeu de caractères n’est pas pris en charge. Un autre test vérifie que les maps de paramètres et les listes de valeurs de la chaîne de requête et du formulaire sont des instantanés immuables. Consultez [état propre à la requête](../state/) pour connaître la durée de vie des instantanés et les particularités de ceux des attributs.
+
+<Code code={test} lang="java" title="ParametersExampleTest.java" />
+
+## Étape suivante
+
+Découvrez ensuite comment [envoyer du texte, des octets ou une réponse à HEAD](../../responses/bodies/) depuis un gestionnaire.

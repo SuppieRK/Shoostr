@@ -1,0 +1,70 @@
+---
+title: "プロキシヘッダーを信頼し、転送されたメタデータを解析する"
+description: "指定した接続元のプロキシヘッダーを信頼し、クライアントアドレスと有効な URL を特定します。転送された HTTPS 情報と実際の接続の TLS を区別します。"
+next:
+  label: "クライアントのアドレスとリクエストのメタデータを確認する"
+  link: ../../request/metadata/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/14-security/src/main/java/io/github/suppierk/shoostr/example/authentication/TrustedProxyExample.java?raw';
+import test from '../../../../../../examples/14-security/src/test/java/io/github/suppierk/shoostr/example/authentication/TrustedProxyExampleTest.java?raw';
+
+## 説明
+
+リバースプロキシは、元のクライアントアドレスとリクエストのスキームを転送ヘッダーで伝えることができます。これらの情報は自分で管理するプロキシからのみ受け入れます。物理的な接続元とは、Shoostr に直接接続するホストのことです。
+
+1. 自分で管理するプロキシの IP アドレスを特定し、スレッドセーフでブロックしない判定関数で選別します。
+2. 起動前に `trustedProxies(...)` を呼び出し、その判定関数と `ForwardedHeaders` のヘッダー形式を 1 つ渡します。`RFC7239` は標準の `Forwarded` フィールドを読み取り、引数が 1 つのオーバーロードではこれがデフォルトです。`X_FORWARDED` は従来のフィールドを読み取ります。Shoostr が使うのは選択した形式だけです。[RFC 7239](https://www.rfc-editor.org/rfc/rfc7239.html) を参照してください。
+
+Shoostr は転送ヘッダーを読み取る前に、直接の接続元の IP アドレスを確認します。信頼しない接続元からの転送情報は無視します。
+
+- 信頼する接続元の場合、右端のエントリーから左に向かって信頼するプロキシのアドレスをたどります。最初に見つかった信頼できないホップまたはアドレスが非公開のホップを使います。左端まで到達した場合は左端のエントリーを使います。
+- エッジプロキシで信頼できない転送情報を削除するか、そのホップで観測した値を末尾に追加するよう設定してください。[RFC 7239 のヘッダーの完全性に関する指針](https://www.rfc-editor.org/rfc/rfc7239.html#section-8.1)も参照してください。
+- 信頼する接続元からの入力で、選択した形式のフィールドに不備があると `400` が返ります。
+
+一部のプロキシは TLS を終端した後、`https` または `wss` の URL を持つリクエストを平文の HTTP で送信します。HTTP/2 プロキシでは `:scheme` フィールドで指定できます。こうしたリクエストに対し Shoostr は `421` を返します。ただし `trustedProxies(...)` が直接の接続元を信頼する場合は受け入れます。
+
+クライアントアドレスも `isEffectivelySecure()` も不要なら、代わりに [`allowSchemeMismatch`](../../application/server-options/) を有効にできます。この設定ではどの接続元からもこうしたリクエストを受け入れ、転送ヘッダーは一切信頼しません。クライアントが必ず自分のプロキシを経由してリスナーに接続する環境でのみ使ってください。
+
+`isEffectivelySecure()` は信頼する転送情報のプロトコルが HTTPS かどうかを示します。プロトコル情報がなければ直接の接続で TLS を使っているかを示します。平文の HTTP では URL が `https` というだけで `true` が返ることはありません。選択したヘッダー形式で元のプロトコルも送信するようプロキシを設定してください。
+
+Jetty の `ForwardedRequestCustomizer` を [`modifyHttpConfiguration(...)`](../../application/native-configuration/) で追加しても、`trustedProxies(...)` の代わりにはなりません。このカスタマイザーはすべての接続元から転送ヘッダーを受け入れるためです。
+
+従来の形式ではクライアントアドレスに `X-Forwarded-For` を、オリジンに `X-Forwarded-Host`、`X-Forwarded-Proto`、`X-Forwarded-Port` を使います。多くのプロキシは `X-Forwarded-For` にアドレスを追加しますが、オリジンの各フィールドには値を 1 つだけ送ります。
+
+- オリジンの値が 1 つなら、`X-Forwarded-For` のアドレス数にかかわらず、選択したホップに適用されます。
+- `X-Forwarded-Port` には `X-Forwarded-Host` が必要で、ホストの値にポートが含まれる場合はそのポートと一致しなければなりません。違反すると `400` が返ります。
+- オリジンの値が複数ある場合は、`X-Forwarded-For` と同じ数のエントリーが必要です。数が異なると `400` が返ります。
+- 値が 1 つだけの場合、Shoostr にはどのプロキシが設定したのか分かりません。Shoostr に直接接続するプロキシでオリジンの 3 つのフィールドすべてを設定または削除してください。そうしないと、アプリケーションに伝わるスキーム、ホスト、ポートをクライアントが選べてしまいます。
+
+## 実装例
+
+`GET /metadata` は、`clientAddress()` で解決したクライアントアドレスと `effectiveUrl()` でプロキシ情報を反映した URL を返します。ファクトリーは起動前に信頼するプロキシのアドレス集合をコピーし、その固定した集合で信頼性を判定します。両方の形式を検証するテストでは、フィクスチャが `127.0.0.1` を信頼し、実行ごとに `RFC7239` または `X_FORWARDED` を選択します。
+
+| アクセサー | 判定内容 |
+| --- | --- |
+| `isSecure()` | Shoostr への直接の接続で TLS を使っているかどうか。 |
+| `isEffectivelySecure()` | 信頼する転送情報にプロトコルがあれば HTTPS かどうか、なければ直接の接続が安全かどうか。pac4j アダプターはこのアクセサーを使います。 |
+
+信頼するプロキシが HTTPS で受信して平文の HTTP で転送し、HTTPS という情報が受け入れられた場合、`isEffectivelySecure()` は `true` を返します。直接の接続は平文なので、`isSecure()` は `false` を返します。セキュリティの判定にはこの 2 つのアクセサーを使ってください。`effectiveUrl()` のスキームはリクエストの URL 文字列に由来することもあります。[リクエストのメタデータ](../../request/metadata/)と [pac4j アダプター](../pac4j/)を参照してください。
+
+<Code code={application} lang="java" title="TrustedProxyExample.java" />
+
+## テスト
+
+テストでは、`TrustedProxyExample.application(trustedPeers, family)` で作成したアプリケーションを、`TestServer` を使ってループバックインターフェースの空きポートで起動します。停止はテストフィクスチャが担当します。
+
+- 両方の形式が存在しても、選択した形式のクライアントアドレスと URL が使われます。
+- 信頼するアドレスの探索は、信頼できない最初のホップで止まります。直接の接続元が信頼できない場合は転送情報を無視します。
+- `X-Forwarded-For` に複数のアドレスがある場合でも、従来の形式のプロトコルの値が 1 つならその値が適用されます。
+- 信頼する接続元の転送情報が不正な場合や、従来の形式のオリジンの値が複数ありアドレス数と一致しない場合は `400` が返ることを確認します。
+- アプリケーションの構築後に元の集合にアドレスを追加しても、設定済みの信頼対象は変わりません。
+
+HTTP テストでは、平文の接続で信頼できる HTTPS の情報を受け取った場合に `transportSecure=false` と `effectiveSecure=true` になることを確認します。
+
+<Code code={test} lang="java" title="TrustedProxyExampleTest.java" />
+
+## 次のステップ
+
+次は、[解決後のリクエストメタデータを確認](../../request/metadata/)し、ハンドラーで使える値を見てみましょう。

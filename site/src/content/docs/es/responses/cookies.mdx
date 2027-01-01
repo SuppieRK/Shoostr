@@ -1,0 +1,49 @@
+---
+title: "Establecer o eliminar una cookie en la respuesta"
+description: "Establece cookies en la respuesta con un ámbito explícito y elimínalas con el mismo nombre, ruta y dominio."
+next:
+  label: "Conservar el estado de la sesión y renovar su identificador"
+  link: ../../security/sessions/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/06-responses/src/main/java/io/github/suppierk/shoostr/example/responses/ResponseCookiesExample.java?raw';
+import test from '../../../../../../examples/06-responses/src/test/java/io/github/suppierk/shoostr/example/responses/ResponseCookiesExampleTest.java?raw';
+
+## Descripción
+
+Establece una cookie con `response.cookie(cookie)`. Shoostr usa el valor, el ámbito y los atributos del objeto `Cookie` para enviar un campo `Set-Cookie`. Antes de establecer el valor, codifica los datos de la aplicación de acuerdo con la sintaxis de las cookies. Shoostr envía el valor sin codificación de URL. En solicitudes posteriores, los [métodos de acceso a las cookies de la solicitud](../../request/headers-cookies/) leen el valor sin decodificación de URL.
+
+Para eliminar la cookie, usa de nuevo el nombre, la ruta y el dominio originales. La cabecera `Cookie` entrante contiene nombres y valores, pero no la ruta ni el dominio originales. Pasa el objeto `Cookie` original a `response.removeCookie(cookie)` para conservar su ámbito y sus atributos de seguridad y enviar un valor vacío, `Max-Age=0` y una fecha de caducidad pasada.
+
+Consulta la [especificación de cookies](https://www.rfc-editor.org/rfc/rfc6265.html#section-4.1.2) para obtener más información sobre el ámbito y la caducidad.
+
+## Ejemplo
+
+Los manejadores de `/preferences/theme` establecen, leen y eliminan una preferencia de tema. La cookie solo es válida para el host que la emitió, se aplica a las rutas bajo `/preferences` y dura como máximo una hora. Trata el valor como una preferencia proporcionada por el cliente. Usa [sesiones en el servidor](../../security/sessions/) para el estado de la sesión y [protección contra CSRF](../../security/csrf/) para las operaciones de escritura autenticadas con cookies.
+
+Si en la misma respuesta estableces otra cookie con el mismo nombre, dominio y ruta, se sustituye el campo ya preparado para ese ámbito. Los demás ámbitos conservan sus propios campos `Set-Cookie`.
+
+Los manejadores de `/secure-preference` muestran cómo usar `Secure`, `HttpOnly` y `SameSite` a través de HTTPS. Shoostr exige `Secure` y la ruta `/` para una cookie `__Host-`. No establezcas `Domain`.
+
+Crea la cookie con `Cookie.secure(...)` antes de llamar a `withSameSite(Cookie.SameSite.NONE)`. Shoostr valida de inmediato cada copia inmutable y rechaza `SameSite.NONE` si `Secure` no está ya establecido.
+
+Si se establecen tanto `Max-Age` como `Expires`, los clientes que admiten `Max-Age` lo usan para determinar la caducidad. Configura por separado la política de caché de la respuesta.
+
+<Code code={application} lang="java" title="ResponseCookiesExample.java" />
+
+## Prueba
+
+Las pruebas HTTP crean la aplicación con `ResponseCookiesExample.application()`. `TestServer` la inicia en un puerto libre de la interfaz de bucle local y la detiene al cerrar el entorno de prueba.
+
+El almacén de cookies del cliente envía la preferencia de tema bajo `/preferences` hasta que la respuesta de eliminación la hace caducar. La prueba también comprueba que al guardar la preferencia no se establece `Cache-Control`. Una ruta exclusiva de las pruebas sustituye y hace caducar una cookie `theme` limitada a una ruta concreta, sin tocar la cookie `theme` de la raíz. La prueba de la cookie segura comprueba que la respuesta de eliminación conserva la ruta original, `Secure`, `HttpOnly` y `SameSite`.
+
+La prueba de caducidad comprueba que la cabecera incluye una fecha `Expires` explícita junto con un `Max-Age` positivo. La prueba de copia verifica que el original no cambia y que las combinaciones de atributos no válidas lanzan `IllegalArgumentException` en cuanto se crea la copia.
+
+Las comprobaciones de cabeceras verifican los atributos enviados. Para comprobar que el navegador aplica `Secure`, `HttpOnly` y `SameSite`, se necesitan pruebas en un navegador.
+
+<Code code={test} lang="java" title="ResponseCookiesExampleTest.java" />
+
+## Siguiente paso
+
+A continuación, [mantén el estado de la sesión y renueva sus identificadores](../../security/sessions/) para gestionar el estado en el servidor.

@@ -1,0 +1,70 @@
+---
+title: "Micrometer로 HTTP 요청 측정하기"
+description: "Micrometer로 HTTP 요청을 측정합니다. 처리 중인 요청을 추적하고 라우트 템플릿별로 요청 수와 소요 시간을 기록하며 레지스트리는 직접 관리합니다."
+next:
+  label: "OpenTelemetry로 HTTP 요청 추적하기"
+  link: ../tracing/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/15-observability/micrometer/src/main/java/io/github/suppierk/shoostr/example/metrics/RequestMetricsExample.java?raw';
+import test from '../../../../../../examples/15-observability/micrometer/src/test/java/io/github/suppierk/shoostr/example/metrics/RequestMetricsExampleTest.java?raw';
+
+## 설명
+
+애플리케이션이 소유하고 설정하는 `MeterRegistry`에서 HTTP 요청을 측정합니다. Shoostr의 `MicrometerMetrics` 확장 기능은 선택된 각 요청을 최종 완료까지 관측합니다. 이 예제는 API 그룹을 측정하고 상태 확인 엔드포인트는 대상에서 제외합니다.
+
+확장 기능을 설치하고 적용할 위치를 선택합니다.
+
+1. `shoostr-micrometer`의 `new MicrometerMetrics(registry)`에 `MeterRegistry`를 전달합니다.
+2. 라우트 또는 그룹 설정 콜백에서 전달받은 `Lifecycle`의 `lifecycle.withExtension(metrics)`를 호출합니다. Shoostr가 공유 확장 기능을 자동으로 설정합니다.
+3. 애플리케이션 전체의 기본값으로 지정하려면 라우트를 등록하기 전에 `app.withExtension(metrics)`를 호출합니다. 개별적으로 제외할 때는 `lifecycle.withoutExtension(metrics)`를 사용합니다.
+
+확장 기능은 선택된 각 엔드포인트에 관측을 등록합니다. 선택된 엔드포인트와 일치하는 요청만 측정됩니다.
+
+| 측정 항목 | 유형 | 측정 대상 |
+| --- | --- | --- |
+| `http.server.requests` | 타이머 | 완료된 요청의 수와 소요 시간. `method`, `route`, `status`, `error` 태그가 붙습니다. |
+| `http.server.requests.active` | 장기 작업 타이머 | 관측 시작부터 애플리케이션 정리와 전송 완료까지 아직 처리 중인 요청. |
+
+완료된 요청의 타이머는 다음 태그 값을 사용합니다.
+
+- `method`에는 인식된 HTTP 메서드 이름이 들어가고, 알 수 없는 메서드에는 `OTHER`가 들어갑니다.
+- `route`에는 `/api/items/{id}`처럼 조합된 라우트 템플릿이 들어갑니다. 다른 태그가 같으면 항목 ID가 서로 다른 요청도 하나의 타이머를 공유합니다.
+- `status`에는 최종 커밋된 상태 코드가 들어갑니다. `0`은 Shoostr가 최종 응답을 커밋하지 않았다는 뜻입니다.
+- `error`는 전송 실패이면 `transport`, 애플리케이션 실패이면 `application`, 기록된 실패 없이 5xx 상태이면 `server`, 그 밖에는 `none`입니다. 전송 실패가 우선합니다. 이 태그에는 예외 텍스트가 포함되지 않습니다.
+
+각 측정 항목이 보고할 수 있는 통계는 백엔드에 따라 다르며 Micrometer 문서에 설명되어 있습니다. [타이머 참조 문서](https://docs.micrometer.io/micrometer/reference/concepts/timers.html) · [장기 작업 타이머 참조 문서](https://docs.micrometer.io/micrometer/reference/concepts/long-task-timers.html)
+
+게시된 통합 라이브러리의 좌표는 [Maven 및 Gradle 설치 안내](../../start/libraries/)를 참고하세요.
+
+## 예제
+
+이 예제는 `/api`에 메트릭을 선택하므로 `/api/items/{id}` 요청이 측정됩니다. `/health`는 이 그룹 밖에 있어 측정되지 않습니다.
+
+애플리케이션이 레지스트리를 관리합니다.
+
+- 필터, 익스포터, 내보낼 대상을 설정하세요.
+- Shoostr와 이 레지스트리를 사용하는 호출자 소유의 작업이 모두 끝날 때까지 레지스트리를 열어 두세요. 레지스트리는 직접 닫아야 합니다.
+- 사용자 식별자와 자격 증명을 메트릭 태그에 넣지 마세요.
+
+<Code code={application} lang="java" title="RequestMetricsExample.java" />
+
+## 테스트
+
+테스트는 `TestServer`로 `RequestMetricsExample.application(registry)`를 시작합니다. 이 테스트 서버는 루프백 포트를 열고 애플리케이션 종료도 담당합니다. 테스트는 요청에서 분리된 `RequestOutcome` 요약을 `afterRequest(...)`로 수집하고, 이를 기다린 뒤 완료된 요청의 측정 항목을 확인합니다.
+
+테스트는 같은 프로세스 안에서 Micrometer의 `SimpleMeterRegistry`를 검사합니다.
+
+- 항목 `41`과 `42`에 대한 요청은 같은 타이머의 값을 증가시킵니다. `/health` 요청은 완료된 요청의 타이머를 만들지 않습니다.
+- 일시 정지된 요청은 활성 샘플 하나를 유지합니다. 요청이 완료되면 활성 개수는 0으로 돌아가고 완료된 요청의 타이머에 요청 하나가 기록됩니다.
+- 예외가 발생하면 `status=500`과 `error=application`이 기록되고, 측정 항목 ID에는 예외 메시지가 포함되지 않습니다.
+- 서버가 실행되는 동안 레지스트리는 애플리케이션의 `application.work` 타이머에 측정값을 기록합니다.
+
+백엔드의 데이터 수집은 이 검사의 범위에 포함되지 않습니다.
+
+<Code code={test} lang="java" title="RequestMetricsExampleTest.java" />
+
+## 다음 단계
+
+다음으로 [요청 작업을 추적](../tracing/)해 서비스 경계를 넘나드는 관련 작업을 따라가 보세요.

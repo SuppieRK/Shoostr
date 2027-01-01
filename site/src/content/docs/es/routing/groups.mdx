@@ -1,0 +1,50 @@
+---
+title: "Agrupar y reutilizar rutas"
+description: "Reutiliza definiciones de rutas con distintos prefijos y aplica la configuración heredada a un grupo."
+next:
+  label: "Leer y escribir JSON"
+  link: ../../json/codec/
+prev:
+  label: "Leer el cuerpo de la solicitud como texto o bytes"
+  link: ../../bodies/buffered/
+---
+
+import { Code } from '@astrojs/starlight/components';
+import application from '../../../../../../examples/03-routing/src/main/java/io/github/suppierk/shoostr/example/routing/RouteGroupsExample.java?raw';
+import test from '../../../../../../examples/03-routing/src/test/java/io/github/suppierk/shoostr/example/routing/RouteGroupsExampleTest.java?raw';
+
+## Descripción
+
+Agrupa los endpoints relacionados bajo un prefijo común y configúralos una sola vez. Las rutas hijas heredan la configuración del grupo.
+
+Usa `path(...)` para crear un grupo. Su función de registro recibe un objeto `Routes` para ese grupo. Pasa el mismo método de registro a varios grupos para reutilizar las definiciones de los endpoints. Cada prefijo es relativo al del grupo superior, aunque empiece por `/`. Un grupo con el prefijo `/v1` dentro de `/api` registra sus rutas bajo `/api/v1`.
+
+Usa un prefijo vacío para compartir la configuración sin añadir un segmento a la ruta. Para registrar un endpoint en el propio prefijo del grupo, usa `get(handler)`. Usa `get("/", handler)` para registrar por separado el endpoint con barra final.
+
+La función de configuración recibe un objeto `Lifecycle`. Llama a su método `beforeRouteHandler(...)` para añadir un hook de solicitud que heredarán las rutas hijas. El hook se ejecuta después de seleccionar la ruta y de la autenticación, si se requiere, y antes del manejador del endpoint. También puedes [registrar un renderizador de excepciones](../../errors/exceptions/) para el grupo.
+
+## Ejemplo
+
+El ejemplo usa `notes(...)` para registrar los mismos endpoints bajo `/api/v1/notes` y `/api/v2/notes`. Ambos grupos heredan el hook que establece `X-API`. El grupo `/api/v2/notes` añade un hook que establece `X-Version`. El grupo sin prefijo establece `X-Group` en `/status`. La ruta `/public` pertenece al ámbito raíz. La ruta anidada de la cuenta lee `accountId` de la ruta superior e `id` de la suya propia.
+
+Shoostr ejecuta la función de configuración de cada grupo antes que su función de registro. Ambas se ejecutan durante la preparación, antes de que se inicie la aplicación. Los hooks que registran se ejecutan al procesar las solicitudes.
+
+<Code code={application} lang="java" title="RouteGroupsExample.java" />
+
+Las funciones de registro y configuración se ejecutan de forma síncrona en el hilo que las invoca, bajo el bloqueo de registro compartido de la aplicación. Las llamadas de registro desde otros hilos esperan a que termine la función completa, incluidos sus grupos anidados. Completa el registro en ese mismo hilo. La función no debe esperar a que otro hilo registre rutas o cierre la misma aplicación.
+
+Shoostr no permite iniciar la aplicación desde una función de registro. Si otro hilo solicita el cierre, espera a que la función termine antes de finalizar el registro y empezar a liberar los recursos.
+
+Los ámbitos de rutas comparten el estado de registro que gestiona la aplicación y no tienen una operación de limpieza propia.
+
+## Prueba
+
+Las pruebas HTTP crean la aplicación con `RouteGroupsExample.application()`. `TestServer` la inicia en un puerto libre de la interfaz de bucle local y la detiene al cerrar el entorno de prueba.
+
+Las pruebas envían solicitudes a ambas versiones de `/notes` y comprueban que `/api/v1/notes/` llega a otro manejador. También verifican que las cabeceras de cada grupo no salen de su ámbito y que la ruta de la cuenta lee los dos parámetros de la ruta. Las solicitudes como `/v1/notes` devuelven `404`, lo que confirma que Shoostr resuelve `/v1` en relación con `/api`.
+
+<Code code={test} lang="java" title="RouteGroupsExampleTest.java" />
+
+## Siguiente paso
+
+A continuación, aprende a [leer y escribir JSON](../../json/codec/) para usar valores de Java en los cuerpos de las solicitudes y respuestas.

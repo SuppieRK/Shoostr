@@ -1,0 +1,62 @@
+---
+title: "Leer y escribir JSON"
+description: "Lee solicitudes JSON y escribe respuestas JSON con funciones de conversión de tipos que usan el códec proporcionado por la aplicación."
+next:
+  label: "Gestionar excepciones en la aplicación y en grupos de rutas"
+  link: ../../errors/exceptions/
+prev:
+  label: "Agrupar y reutilizar rutas"
+  link: ../../routing/groups/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/07-json/src/main/java/io/github/suppierk/shoostr/example/json/JsonCodecExample.java?raw';
+import test from '../../../../../../examples/07-json/src/test/java/io/github/suppierk/shoostr/example/json/JsonCodecExampleTest.java?raw';
+
+## Descripción
+
+Usa la biblioteca de serialización que prefieras. Implementa `Codec.read(...)` para convertir bytes en valores de Java y `Codec.write(...)` para codificar valores en cuerpos HTTP, mensajes WebSocket o eventos SSE. Tu aplicación elige el formato de datos y las reglas de validación. Este ejemplo usa JSON.
+
+Llama a `app.codec(codec)` y registra las rutas con `.routes(...)` en la vista tipada que devuelve. Java infiere `Request.Typed` y `Response.Typed` en las lambdas de los endpoints HTTP y en las lambdas de `exception(...)` del ámbito. La misma vista proporciona callbacks de WebSocket tipados y un escritor de eventos SSE. Los registros normales con `app.routes(...)` usan `Request` y `Response`.
+
+| Método auxiliar | Operación del códec | Resultado |
+|--------------------------------------|---------------------|------------------------------------------------------------------------------|
+| `request.body(Class<T>)` | `read(bytes, type)` | Decodifica el cuerpo de la solicitud almacenado en búfer en la clase solicitada. |
+| `response.body(MediaType, Object)` | `write(value)` | Codifica un objeto y prepara sus bytes con metadatos de medio explícitos. |
+| `response.body(String, Object)` | `write(value)` | Codifica un objeto y prepara sus bytes con un tipo de medio indicado como cadena. |
+| `socket.onObject(Class<T>, handler)` | `read(bytes, type)` | Decodifica un [mensaje binario de WebSocket](../../websockets/objects/) completo. |
+| `connection.sendObject(Object)` | `write(value)` | Codifica y envía un [mensaje binario de WebSocket](../../websockets/objects/). |
+| `events.sendObject(Object)` | `write(value)` | Codifica texto UTF-8 como [datos de un evento SSE](../../streaming/sse-objects/). |
+
+`response.body(MediaType.APPLICATION_JSON, user)` establece el tipo de medio de la respuesta en `application/json` y llama al códec para codificar `user`. Los manejadores tipados también pueden usar `text(...)` y `body(..., byte[])` sin llamar al códec.
+
+El método de lectura recibe un `Class<T>`, por lo que no puede expresar un tipo parametrizado como `List<User>`. Si tu códec admite `User[]`, puedes leer un array JSON con `request.body(User[].class)`.
+
+- Configura el códec antes de registrar las rutas y asegúrate de que los manejadores HTTP y los callbacks de WebSocket puedan usarlo de forma concurrente. Tu aplicación se encarga de liberar los recursos del códec, si los tiene.
+- Cada lectura tipada de un cuerpo HTTP vuelve a decodificar los bytes. Los [límites del cuerpo de solicitud almacenado en búfer](../../bodies/buffered/) siguen aplicándose.
+- Shoostr comprueba el límite de bytes de las respuestas HTTP finitas después de la codificación. Los objetos enviados por WebSocket y SSE no están sujetos a ese límite.
+- El búfer del transporte no puede limitar la memoria que asigna el códec ni su tiempo de ejecución.
+
+## Ejemplo
+
+`POST /users` devuelve el usuario validado como JSON con el código de estado `201`. `/help` usa salida de texto normal.
+
+El códec usa `jackson-databind` de Jackson 2. Llama a `readValue(...)` para la clase solicitada y a `writeValueAsBytes(...)` para el objeto de salida. Jackson mapea el record `User` sin anotaciones y el constructor del record exige un nombre que no esté en blanco.
+
+El códec notifica el JSON mal formado y las entradas no válidas como `BadRequestException`. El manejador de excepciones del ámbito usa el mismo códec para escribir un mapa de errores como respuesta JSON `400`. Usa [renderizadores de excepciones](../../errors/exceptions/) para compartir la gestión de errores o devuelve [Problem Details](../../errors/problem-details/) cuando los clientes necesiten un formato de error estándar.
+
+El manejador selecciona explícitamente la salida JSON. El ejemplo acepta cualquier JSON de usuario válido, sea cual sea el `Content-Type` de la solicitud, y envía JSON sea cual sea `Accept`. Define tu propia política sobre los tipos de medio de entrada y usa la [negociación de contenido](../negotiation/) cuando la respuesta deba ajustarse a las preferencias del cliente.
+
+<Code code={application} lang="java" title="JsonCodecExample.java" />
+
+## Prueba
+
+Las pruebas HTTP crean la aplicación con `JsonCodecExample.application()`. `TestServer` la inicia en un puerto libre de la interfaz de bucle local y la detiene al cerrar el entorno de prueba.
+
+Las pruebas comprueban Unicode y los caracteres de escape en el JSON devuelto, un JSON `400` para entradas mal formadas o no válidas y la respuesta en texto plano de `/help`. También envían JSON válido con `Content-Type: text/plain` y `Accept: application/xml` y comprueban que el ejemplo sigue devolviendo JSON con el código de estado `201`.
+
+<Code code={test} lang="java" title="JsonCodecExampleTest.java" />
+
+## Siguiente paso
+
+A continuación, [gestiona los fallos de la aplicación](../../errors/exceptions/) para elegir una política común de respuestas de error.

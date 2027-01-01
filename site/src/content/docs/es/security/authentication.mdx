@@ -1,0 +1,62 @@
+---
+title: "Exigir autenticación en rutas y grupos"
+description: "Elige un autenticador para rutas o grupos, expón la identidad verificada y distingue el desafío de autenticación 401 de la denegación 403 tras autenticar al cliente."
+next:
+  label: "Autenticar con un cliente directo de pac4j"
+  link: ../pac4j/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/14-security/src/main/java/io/github/suppierk/shoostr/example/authentication/RouteAuthenticationExample.java?raw';
+import test from '../../../../../../examples/14-security/src/test/java/io/github/suppierk/shoostr/example/authentication/RouteAuthenticationExampleTest.java?raw';
+
+## Descripción
+
+Si faltan las credenciales o no son válidas en una ruta protegida, la respuesta `401` solicita autenticación. Si ya se ha verificado la identidad del solicitante pero este carece de permisos para la operación, devuelve `403`.
+
+La autenticación comprueba las credenciales y determina quién envía la solicitud. El autenticador asocia esa identidad a la solicitud como sujeto (principal). La autorización determina qué puede hacer ese sujeto.
+
+Implementa `handle(request, response)` en una instancia de `AuthenticationExtension`. Shoostr lo invoca con los objetos `Request` y `Response` en curso antes de ejecutar los hooks de admisión locales y de la aplicación y el manejador del endpoint.
+
+1. Valida las credenciales en `handle(...)`. Si faltan o no son válidas, lanza `AuthenticationRequiredException(challenge)` para enviar una respuesta `401` con la cabecera `WWW-Authenticate`.
+2. Asigna la identidad verificada con `request.principal(...)`. El sujeto registra la identidad que ha determinado el autenticador. La verificación de las credenciales corre a cargo de tu código.
+3. Comprueba si esa identidad tiene permiso para realizar la operación. En este ejemplo, el endpoint de administración lanza `ForbiddenException` para devolver `403` cuando el solicitante autenticado no tiene permiso.
+
+Shoostr proporciona la implementación final de `configure(...)`. El autenticador combina `ApplicationExtension`, que define los valores predeterminados de la aplicación, con `RouteExtension`, que permite seleccionarlo en una ruta o grupo.
+
+Usa el [`Lifecycle` que recibe el callback de configuración de la ruta o el grupo](../../extensions/route-metadata/#descripción) para elegir el autenticador en ese ámbito.
+
+- Llama a `lifecycle.withExtension(authentication)` para proteger la ruta o el grupo. Shoostr configura el autenticador la primera vez que se selecciona y se encarga de liberar sus recursos. Las rutas hijas heredan la selección del grupo.
+- Para proteger las rutas de forma predeterminada, llama a `app.withExtension(authentication)` antes de registrarlas. En una ruta o grupo público, llama a `lifecycle.withoutExtension(authentication)` para excluir esa instancia.
+- Llama a `lifecycle.withExtension(authentication)` en una ruta o grupo descendiente para restaurar la misma instancia. Tras la exclusión, esa rama solo puede seleccionar la instancia original del autenticador.
+- Puedes usar autenticadores distintos en ámbitos separados. Cada endpoint puede exigir como máximo una instancia. Shoostr rechaza selecciones incompatibles durante el registro.
+
+## Ejemplo
+
+El ejemplo protege el grupo `/private` y comprueba la identidad `admin` en uno de sus endpoints.
+
+| Ruta | Acceso |
+| --- | --- |
+| `/public` | Público |
+| `/private/me` | Cualquier identidad verificada por el autenticador |
+| `/private/admin` | Solo la identidad `admin` verificada |
+
+El autenticador exige exactamente una cabecera `Authorization` y solo asigna un sujeto si reconoce el token de tipo Bearer. Los manejadores de los endpoints leen ese sujeto durante la solicitud.
+
+Los tokens Bearer fijos son para pruebas locales. Sustituye la búsqueda por la validación de credenciales y las comprobaciones de permisos que requiera el formato de tus tokens. Tras el despliegue, atiende las solicitudes con tokens Bearer por HTTPS. Consulta [Uso de tokens Bearer](https://www.rfc-editor.org/rfc/rfc6750.html#section-5.3).
+
+Para usar un cliente de credenciales configurado y un autorizador basado en roles, consulta el [adaptador de pac4j](../pac4j/). Para iniciar sesión desde el navegador con una sesión nativa, consulta [Inicio y cierre de sesión con cookies de sesión](../login-logout/).
+
+<Code code={application} lang="java" title="RouteAuthenticationExample.java" />
+
+## Prueba
+
+Las pruebas inician `RouteAuthenticationExample.application()` con `TestServer` en un puerto libre de la interfaz de bucle local. La utilidad de pruebas se encarga de cerrar la aplicación.
+
+En ambas rutas privadas, las solicitudes HTTP con credenciales ausentes, no válidas o duplicadas reciben una respuesta `401` que solicita autenticación. Un token válido identifica al solicitante en `/private/me`. En `/private/admin`, un lector autenticado recibe `403` y un administrador autenticado obtiene acceso. El endpoint público sigue respondiendo aunque las credenciales no sean válidas. Las pruebas también comprueban que `Bearer` admite una combinación de mayúsculas y minúsculas y que puede haber varios espacios entre el esquema y el token.
+
+<Code code={test} lang="java" title="RouteAuthenticationExampleTest.java" />
+
+## Siguiente paso
+
+A continuación, [autentica con pac4j](../pac4j/) para conectar un cliente de credenciales ya configurado.

@@ -1,0 +1,59 @@
+---
+title: "Servir una interfaz local de OpenAPI con acceso restringido"
+description: "Sirve Swagger UI en local, protege la página, sus recursos y el documento OpenAPI, y autoriza llamadas a la API sin cookies del navegador ni credenciales en caché."
+next:
+  label: "Exigir autenticación en rutas y grupos"
+  link: ../../security/authentication/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/16-openapi/src/main/java/io/github/suppierk/shoostr/example/openapi/OpenApiUiExample.java?raw';
+import test from '../../../../../../examples/16-openapi/src/test/java/io/github/suppierk/shoostr/example/openapi/OpenApiUiExampleTest.java?raw';
+
+## Descripción
+
+Sirve Swagger UI de forma local para que los lectores puedan explorar tu documento OpenAPI en el navegador. Registra la página, los recursos y la especificación JSON generada en rutas separadas. Si la descripción de la API es privada, protege los tres registros.
+
+:::note[Bibliotecas necesarias]
+- `io.github.suppierk:shoostr-openapi` proporciona el documento OpenAPI y el manejador de la interfaz local.
+- `io.github.suppierk:shoostr-pac4j` proporciona el adaptador de pac4j para la autenticación de rutas.
+- `org.pac4j:pac4j-http` proporciona el `DirectBasicAuthClient` que se usa para la autenticación Basic en este ejemplo.
+
+Consulta la [instalación con Maven y Gradle](../../start/libraries/) para conocer las coordenadas publicadas de Shoostr.
+:::
+
+Crea una instancia de `OpenApi` y selecciónala con `withExtension(docs)` en las operaciones que quieras describir. La primera selección configura la generación del documento. Crea el manejador de la interfaz con `docs.uiHandler("/docs/", "/openapi.json")` y añade estas rutas GET.
+
+1. Sirve `docs.handler()` en `/openapi.json`.
+2. Sirve el manejador de la interfaz en `/docs/`, con la barra final.
+3. Reutiliza el manejador de la interfaz en la ruta comodín de recursos `/docs/{*asset}`.
+
+El manejador de la interfaz sirve cuatro recursos preparados. Son la página HTML en `/docs/`, `swagger-ui.css`, `swagger-ui-bundle.js` y `swagger-initializer.js`. Las demás rutas de recursos devuelven `404`. Shoostr incluye localmente la hoja de estilos y el JavaScript y desactiva el validador externo de especificaciones.
+
+Este ejemplo selecciona la misma instancia de `Pac4j` en las funciones de configuración `Lifecycle` de la ruta de la especificación y del grupo de la interfaz. Shoostr configura el adaptador en la primera selección. La autenticación del grupo se aplica tanto a la página como a la ruta de recursos. El cliente Basic configurado verifica las credenciales antes de que Shoostr sirva esos recursos.
+
+Las credenciales fijas son para pruebas locales. En el despliegue, usa un verificador de credenciales real y HTTPS. Consulta el [ejemplo con pac4j](../../security/pac4j/).
+
+## Ejemplo
+
+`GET /me` tiene su propia autenticación de ruta. La declaración de seguridad de OpenAPI indica a la interfaz qué credenciales espera la operación.
+
+- Usa **Authorize** para proporcionar de forma explícita las credenciales de la API. Introdúcelas de nuevo después de recargar la página.
+- La solicitud de la especificación, al ser del mismo origen, puede usar el inicio de sesión de la documentación. Las llamadas a la API omiten las cookies del navegador y las credenciales HTTP en caché.
+- Usa un cliente independiente para las operaciones de la API que requieran cookies de sesión del navegador.
+
+Usa rutas literales del mismo origen para la interfaz y la especificación. Si el grupo de la interfaz hereda los valores predeterminados de documentación, llama a `hidden()` en su configuración de `OpenApi` para omitir del documento la página y su ruta comodín. Para los esquemas y los metadatos de las operaciones, consulta [describir operaciones HTTP con OpenAPI](../documents/).
+
+<Code code={application} lang="java" title="OpenApiUiExample.java" />
+
+## Prueba
+
+Las pruebas inician `OpenApiUiExample.application()` con `TestServer` en un puerto libre de la interfaz de bucle local. El entorno de prueba se encarga de detener la aplicación. Las pruebas comprueban el desafío Basic en la página, en cada recurso y en la especificación, así como el rechazo y la aceptación de credenciales en `/me`. Obtienen los recursos locales, comprueban que un recurso desconocido devuelve `404` e inspeccionan el inicializador y la declaración de seguridad generada.
+
+El paquete de JavaScript supera el límite predeterminado de `Options` para respuestas finitas. La prueba lo obtiene correctamente con la configuración predeterminada porque el manejador de la interfaz lo envía mediante streaming. Estas comprobaciones cubren las respuestas HTTP y los ajustes del inicializador. La ejecución de Swagger UI en el navegador queda fuera de su alcance.
+
+<Code code={test} lang="java" title="OpenApiUiExampleTest.java" />
+
+## Siguiente paso
+
+A continuación, [revisa la política de autenticación](../../security/authentication/) para proteger las especificaciones y los recursos privados.

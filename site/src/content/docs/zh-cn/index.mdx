@@ -1,0 +1,128 @@
+---
+title: 用于构建 HTTP API 的 Java Web 框架
+description: 使用 Shoostr 构建 HTTP API。Shoostr 是基于 Jetty 的 Java 21 Web 框架。通过完整示例和 HTTP 测试，了解如何用链式调用注册路由、按类型读写请求体和响应体，以及流式传输数据。
+template: splash
+head:
+  - tag: meta
+    attrs:
+      property: og:type
+      content: website
+  - tag: script
+    attrs:
+      type: application/ld+json
+    content: |
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareSourceCode",
+        "name": "Shoostr",
+        "description": "基于 Jetty 的 Java Web 框架，用于构建 HTTP API。",
+        "url": "https://suppierk.github.io/Shoostr/zh-cn/",
+        "codeRepository": "https://github.com/SuppieRK/Shoostr",
+        "programmingLanguage": "Java",
+        "license": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+hero:
+  title: 用纯 Java 编写 HTTP API
+  tagline: >-
+    Shoostr 是基于 <a href="https://jetty.org/">Jetty</a> 的 Java Web 框架，用于构建 HTTP API。
+  actions:
+    - text: 创建第一个端点
+      link: start/first-request/
+      icon: right-arrow
+      variant: primary
+pagefind: false
+---
+
+import { Code } from '@astrojs/starlight/components';
+import { reasonExamples } from '../../../homepage-example.mjs';
+
+<div className="landing-content not-content">
+  <section aria-labelledby="why-shoostr">
+    <h2 id="why-shoostr">为什么选择 Shoostr？</h2>
+    <div className="landing-reasons">
+      <div>
+        <div><h3>用 Java 定义路由</h3><p><a href="routing/methods/">调用一次方法</a>即可将路径与处理器关联起来，无需注解。</p></div>
+        <Code code={reasonExamples.routes} lang="java" meta="wrap {3-4}" />
+      </div>
+      <div>
+        <div><h3>通过可运行的示例学习</h3><p>每篇实践指南都提供完整的应用及其对应的 <a href="start/first-request/">HTTP 测试</a>。</p></div>
+        <Code code={reasonExamples.test} lang="java" meta="wrap {5-8}" />
+      </div>
+      <div>
+        <div><h3>自由选择 JSON 库</h3><p>为你正在使用的库编写一个简单的<a href="json/codec/">编解码器</a>。</p></div>
+        <Code code={reasonExamples.json} lang="java" meta="wrap {2,4-5}" />
+      </div>
+      <div>
+        <div><h3>为整组路由统一设置规则</h3><p>为路由组自定义<a href="errors/exceptions/">错误响应</a>。在这个例子中，如果重建任务已经在运行，<code>Jobs.rebuild</code> 就会抛出异常，客户端会收到状态码 409。</p></div>
+        <Code code={reasonExamples.group} lang="java" meta="wrap {4-6}" />
+      </div>
+      <div>
+        <div><h3>实时传输数据</h3><p>通过<a href="streaming/sse/">服务器发送事件（SSE）</a>推送数据，或建立 <a href="websockets/managed/">WebSocket</a> 连接。</p></div>
+        <Code code={reasonExamples.events} lang="java" meta="wrap {3-7}" />
+      </div>
+      <div>
+        <div><h3>直接配置 Jetty</h3><p>启动前即可<a href="application/native-configuration/">直接配置服务器</a>。</p></div>
+        <Code code={reasonExamples.jetty} lang="java" meta="wrap {2-3}" />
+      </div>
+    </div>
+  </section>
+  <section aria-labelledby="choose-task">
+    <h2 id="choose-task">你想构建什么？</h2>
+    <div className="landing-projects">
+      <div>
+        <div><h3>JSON API</h3><p>接收和返回对象。</p></div>
+        <ol>
+          <li><a href="json/codec/">读写 JSON</a></li>
+          <li><a href="request/parameters/">读取参数</a></li>
+          <li><a href="errors/problem-details/">返回清晰的错误信息</a></li>
+          <li><a href="openapi/documents/">编写 API 文档</a></li>
+        </ol>
+      </div>
+      <div>
+        <div><h3>实时仪表盘</h3><p>数据一有变化，浏览器就会收到更新。</p></div>
+        <ol>
+          <li><a href="streaming/sse/">发送事件</a></li>
+          <li><a href="streaming/sse-objects/">将对象作为事件发送</a></li>
+          <li><a href="lifecycle/stream-admission/">限制同时打开的流数量</a></li>
+        </ol>
+      </div>
+      <div>
+        <div><h3>聊天应用</h3><p>双向收发消息。</p></div>
+        <ol>
+          <li><a href="websockets/managed/">处理消息</a></li>
+          <li><a href="websockets/objects/">交换对象</a></li>
+          <li><a href="security/login-logout/">实现用户登录</a></li>
+        </ol>
+      </div>
+      <div>
+        <div><h3>文件服务</h3><p>接收上传的文件，并提供下载。</p></div>
+        <ol>
+          <li><a href="bodies/multipart/">读取上传的文件</a></li>
+          <li><a href="bodies/persist-upload/">保存文件</a></li>
+          <li><a href="resources/downloads/">提供文件下载</a></li>
+        </ol>
+      </div>
+      <div>
+        <div><h3>MCP 服务器</h3><p>为 AI 应用提供可调用的工具。</p></div>
+        <ol>
+          <li><a href="mcp/server/">提供工具</a></li>
+          <li><a href="mcp/security/">控制访问权限</a></li>
+          <li><a href="mcp/interactions/">请求客户端输入数据</a></li>
+        </ol>
+      </div>
+      <div>
+        <div><h3>上线运行</h3><p>了解应用在生产环境中的运行情况。</p></div>
+        <ol>
+          <li><a href="observability/metrics/">收集请求指标</a></li>
+          <li><a href="observability/tracing/">追踪请求</a></li>
+          <li><a href="lifecycle/shutdown/">安全关闭应用</a></li>
+        </ol>
+      </div>
+    </div>
+  </section>
+  <section aria-labelledby="application-fit">
+    <h2 id="application-fit">开始之前</h2>
+    <p>你需要 Java 21 或更高版本。请<a href="start/libraries/">使用 Maven 或 Gradle 安装 Shoostr</a>。</p>
+    <p>Shoostr 采用 <a href="https://github.com/SuppieRK/Shoostr/blob/main/LICENSE">Apache 2.0</a> 许可证。</p>
+  </section>
+</div>

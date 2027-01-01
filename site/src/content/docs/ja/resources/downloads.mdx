@@ -1,0 +1,43 @@
+---
+title: "ファイルをダウンロード用に送信する"
+description: "ファイル全体をメモリに読み込まずに、UTF-8 のファイル名で添付ファイルとして送信するか、インラインで配信します。対応する HEAD ハンドラーも登録します。"
+next:
+  label: "ファイルの範囲指定と条件付きリクエストを処理する"
+  link: ../caching/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/09-resources/src/main/java/io/github/suppierk/shoostr/example/resources/DownloadExample.java?raw';
+import test from '../../../../../../examples/09-resources/src/test/java/io/github/suppierk/shoostr/example/resources/DownloadExampleTest.java?raw';
+
+## 説明
+
+アプリケーションが選んだファイルを、全体をメモリに読み込まずに送信します。インラインで表示させるには `response.file(...)` を、`Content-Disposition` でダウンロード時のファイル名を提案するには `response.attachment(...)` を使います。どちらも、ファイルのバイト列をそのまま送信します。
+
+- ファイルに合ったメディアタイプを指定します。必要に応じて文字セットも含めてください。
+- Shoostr は、提案する添付ファイル名を ASCII の `filename` と UTF-8 の `filename*` の 2 つの形式で送信します。
+- 添付ファイル名は空にできません。Shoostr は ASCII 制御文字とパス区切り文字を拒否します。
+
+パスはアプリケーションのコードで選択します。パスに影響するリクエストの入力は、ファイルシステムに渡す前に検証してください。ファイル出力は、デフォルトのファイルシステム上にある読み取り可能な通常のファイルに対応します。ファイル転送、有限長のボディ、ストリーミングは別々のモードなので、レスポンスごとに出力モードを 1 つだけ選んでください。ディレクトリをマウントするには[静的リソース](../static/)を使います。
+
+## 実装例
+
+`/file` エンドポイントは CSV レポートをインラインで送信します。`/download` エンドポイントは、同じバイト列を `résumé.csv` として提供します。どちらのエンドポイントも `HEAD` を明示的に登録しているため、クライアントは表現のヘッダーだけを確認できます。
+
+転送が完了するまで、ファイルを読み取り可能な状態に保ち、内容を変更しないでください。Shoostr はハンドラーの実行中に転送を準備し、ハンドラーが戻った後にファイルを送信します。ハンドラーの `finally` ブロックは転送より前に実行されるため、一時ファイルの削除は転送が完了するまで待ってください。
+
+準備した転送も失敗することがあります。[エラーへの置き換え](../../errors/exceptions/)ができるのは、レスポンスが確定する前だけです。
+
+<Code code={application} lang="java" title="DownloadExample.java" />
+
+## テスト
+
+`TestServer` は、`DownloadExample.application(report)` で作成したアプリケーションをループバックインターフェースの空きポートで起動し、フィクスチャを閉じるとアプリケーションも停止します。
+
+ダウンロードのテストでは、Java の `BodyHandlers.ofFile(...)` で HTTP レスポンスを別のファイルに保存し、両方の形式のファイル名を確認します。保存したコピーは、サーバーを閉じた後に検証します。ほかのテストでは、インライン出力と添付ファイルを区別し、明示的に登録した 2 つの `HEAD` ルートを呼び出します。さらに、停止後に元のレポートを読み取り、そのファイルの管理が呼び出し元にあることを確認します。
+
+<Code code={test} lang="java" title="DownloadExampleTest.java" />
+
+## 次のステップ
+
+次に、[条件付きのファイルリクエストを処理](../caching/)し、バリデーターと選択したバイト範囲に対応します。

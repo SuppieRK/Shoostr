@@ -66,7 +66,16 @@ export default defineConfig({
             title: 'Shoostr',
             description,
             defaultLocale: 'root',
-            locales: {root: {label: 'English', lang: 'en'}},
+            locales: {
+                root: {label: 'English', lang: 'en'},
+                'zh-cn': {label: '简体中文', lang: 'zh-CN'},
+                ja: {label: '日本語', lang: 'ja'},
+                ko: {label: '한국어', lang: 'ko'},
+                ru: {label: 'Русский', lang: 'ru'},
+                es: {label: 'Español', lang: 'es'},
+                de: {label: 'Deutsch', lang: 'de'},
+                fr: {label: 'Français', lang: 'fr'},
+            },
             favicon: '/favicon.svg',
             plugins: documentationExports ? [documentationExports.plugin] : [],
             social: [
@@ -95,6 +104,7 @@ export default defineConfig({
             ],
             customCss: ['./src/styles/brand.css'],
             components: {
+                EditLink: './src/components/EditLink.astro',
                 Head: './src/components/SearchHead.astro',
                 Hero: './src/components/HomepageHero.astro',
                 LanguageSelect: './src/components/LanguageSelect.astro',

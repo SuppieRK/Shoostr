@@ -1,0 +1,50 @@
+---
+title: "Guardar un archivo subido"
+description: "Guarda el archivo subido con un nombre generado y consérvalo tras liberar los recursos de la solicitud."
+next:
+  label: "Ofrecer archivos para descargar"
+  link: ../../resources/downloads/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/05-bodies/src/main/java/io/github/suppierk/shoostr/example/bodies/PersistUploadExample.java?raw';
+import test from '../../../../../../examples/05-bodies/src/test/java/io/github/suppierk/shoostr/example/bodies/PersistUploadExampleTest.java?raw';
+
+## Descripción
+
+Conserva un archivo subido después de que termine la solicitud guardándolo en una ruta elegida por tu aplicación. En el manejador, llama a `persistTo(Path)` en el objeto `Upload` con ese destino.
+
+Una vez guardado el archivo, tu aplicación decide si lo conserva o lo elimina. Guarda el `Path` devuelto para trabajos posteriores. Usa el objeto `Upload` y sus flujos de contenido solo mientras se ejecuta el manejador.
+
+Elige un directorio controlado por tu aplicación y genera ahí los nombres de destino. Nunca construyas la ruta de destino con un nombre de archivo proporcionado por el cliente. Ese nombre es un metadato que no es de confianza y puede contener secuencias para salir del directorio. Consulta [campos y archivos multipart](../multipart/) para el acceso a las partes, los límites del analizador y el comportamiento de los archivos temporales.
+
+## Ejemplo
+
+El manejador de `/documents` guarda un archivo subido en este orden.
+
+1. Lee la parte de archivo `document`. Lanza `BadRequestException` si falta.
+2. Reserva un destino único con `Files.createTempFile()`.
+3. Llama a `persistTo(...)` con esa ruta. Si lanza una `IOException` o una excepción en tiempo de ejecución, intenta eliminar solo el destino reservado y vuelve a lanzar la excepción.
+4. Devuelve el nombre de archivo generado con el código de estado `201`.
+
+Una vez guardado el archivo, su contenido sigue disponible aunque falle el envío de la respuesta.
+
+El ejemplo crea el directorio de almacenamiento antes del arranque y lo usa tanto para los archivos temporales como para los guardados. Mantiene los límites multipart predeterminados, incluido el umbral de 16 384 bytes para conservar en memoria las partes de archivo. El [ejemplo multipart](../multipart/) reduce ese umbral a 128 bytes para mostrar la escritura en disco con archivos pequeños.
+
+`persistTo(...)` funciona tanto con archivos subidos que aún están en memoria como con los que se han guardado en disco. No des por hecho que las transferencias entre sistemas de archivos sean atómicas.
+
+<Code code={application} lang="java" title="PersistUploadExample.java" />
+
+## Prueba
+
+Las pruebas HTTP crean la aplicación con `PersistUploadExample.application(directory)`. `TestServer` la inicia en un puerto libre de la interfaz de bucle local y la detiene al cerrar el entorno de prueba.
+
+Después de cerrar la aplicación, las pruebas vuelven a leer un archivo subido de 4 bytes y otro de 20 000 bytes. Dos archivos enviados con el mismo nombre, que contiene secuencias para salir del directorio, reciben nombres generados distintos, y un archivo existente conserva su contenido. Las pruebas usan Awaitility, una biblioteca de pruebas adicional, para esperar a que la limpieza deje solo los archivos previstos.
+
+Si falta el archivo, se devuelve `400` y no se crea ningún destino. Antes del arranque, el ejemplo crea el directorio de almacenamiento si no existe y rechaza un archivo normal o `null` como directorio de destino.
+
+<Code code={test} lang="java" title="PersistUploadExampleTest.java" />
+
+## Siguiente paso
+
+A continuación, [envía un archivo para descargar](../../resources/downloads/) y devuelve un archivo guardado que elija la aplicación.

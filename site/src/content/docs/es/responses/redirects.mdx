@@ -1,0 +1,49 @@
+---
+title: "Redirigir una solicitud"
+description: "Devuelve una redirección, elige si la siguiente solicitud conserva el método POST y controla el trabajo restante del manejador."
+next:
+  label: "Ver la dirección del cliente y los metadatos de la solicitud"
+  link: ../../request/metadata/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/06-responses/src/main/java/io/github/suppierk/shoostr/example/responses/RedirectExample.java?raw';
+import test from '../../../../../../examples/06-responses/src/test/java/io/github/suppierk/shoostr/example/responses/RedirectExampleTest.java?raw';
+
+## Descripción
+
+Elige el código de estado de la redirección según lo que deba recibir el destino. Shoostr envía el destino en la cabecera de respuesta `Location`. Si el cliente sigue la redirección, el código de estado determina su siguiente solicitud.
+
+| Estado | Llamada | Si el cliente sigue la redirección |
+| --- | --- | --- |
+| `302 Found` | `redirect(location)` | El cliente puede cambiar `POST` por `GET`. |
+| `303 See Other` | `redirect(location, HttpStatusCodes.SEE_OTHER)` | El cliente puede obtener el destino con `GET` o `HEAD`. Úsalo para llevar al cliente a un comprobante después de un `POST`. |
+| `307 Temporary Redirect` | `redirect(location, HttpStatusCodes.TEMPORARY_REDIRECT)` | El cliente repite la solicitud con el método y el cuerpo originales. |
+
+Consulta la [semántica de las redirecciones HTTP](https://www.rfc-editor.org/rfc/rfc9110.html#section-15.4) para conocer todas las reglas de los códigos de estado.
+
+Determina en el código de la aplicación los destinos permitidos. `redirect(...)` acepta referencias relativas y esquemas distintos de HTTP. Si un parámetro de consulta puede sugerir un destino, asócialo a uno que tu aplicación haya aprobado antes de llamar a `redirect(...)`.
+
+## Ejemplo
+
+El endpoint `/old` redirige a `/current`. Después de `POST /submit`, el cliente obtiene `/receipt` con `GET`. Después de `POST /forward`, envía el cuerpo original del `POST` a `/receiver`. El ejemplo usa rutas relativas constantes para todos los destinos. Una prueba confirma que, aunque se añada un destino a la consulta, `/old` sigue apuntando a `/current`.
+
+El código situado después de `redirect(...)` se sigue ejecutando. La redirección borra el cuerpo preparado y las cabeceras relacionadas con él, como `Content-Type`, y conserva las demás. La respuesta aún no está confirmada, por lo que el código posterior todavía puede cambiarla. Sal del manejador si quieres detener el trabajo en ese punto. Para rechazar una solicitud antes de que se ejecute su manejador, consulta [hooks del ciclo de vida de la solicitud](../../lifecycle/hooks/).
+
+Si un manejador responde antes de leer el cuerpo de la solicitud, la conexión HTTP/1 puede cerrarse. En ese caso, seguir la redirección requiere otra conexión. Un cliente que sigue una redirección `307` envía igualmente el método y el cuerpo originales.
+
+<Code code={application} lang="java" title="RedirectExample.java" />
+
+## Prueba
+
+Las pruebas HTTP crean la aplicación con `RedirectExample.application()`. `TestServer` la inicia en un puerto libre de la interfaz de bucle local y la detiene al cerrar el entorno de prueba.
+
+Con el seguimiento automático desactivado, las pruebas comprueban cada código de estado y la cabecera `Location`. Cuando el cliente de prueba sigue una redirección `303`, el comprobante recibe `GET`. Cuando sigue una `307`, el receptor recibe `POST` y el cuerpo original, incluso con datos que ocupan varios búferes de entrada.
+
+La prueba del destino comprueba que un parámetro de consulta no cambia el valor `/current` de la cabecera `Location`. Un manejador exclusivo de las pruebas añade una cabecera después de llamar a `redirect(...)`. La respuesta final contiene esa cabecera y otra no relacionada que se estableció antes, con el cuerpo vacío y sin el `Content-Type` del texto preparado anteriormente.
+
+<Code code={test} lang="java" title="RedirectExampleTest.java" />
+
+## Siguiente paso
+
+A continuación, [inspecciona la dirección del cliente y los metadatos de la solicitud](../../request/metadata/) para conocer la URL y la autoridad de las que dispone un manejador al decidir una redirección.

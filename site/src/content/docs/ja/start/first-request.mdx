@@ -1,0 +1,44 @@
+---
+title: 最初の HTTP リクエストを処理する
+description: Java で HTTP サーバーを起動し、テキストを返します。テストでは実際に HTTP リクエストを送ってレスポンスを確認します。
+next:
+  label: HTTP メソッドを登録する
+  link: ../../routing/methods/
+prev:
+  label: 概要
+  link: ../../
+---
+
+import { Code } from '@astrojs/starlight/components';
+import application from '../../../../../../examples/01-hello/src/main/java/io/github/suppierk/shoostr/example/hello/HelloExample.java?raw';
+import test from '../../../../../../examples/01-hello/src/test/java/io/github/suppierk/shoostr/example/hello/HelloExampleTest.java?raw';
+
+## 説明
+
+最初のアプリケーションは、`GET /hello` に対して `Hello, Shoostr!` というプレーンテキストを返します。ルートの登録から、リクエストがハンドラーに渡るまでの流れをたどり、HTTP 経由でレスポンスを確認します。
+
+`Shoostr` のインスタンスがアプリケーションそのものです。サーバーの設定と、起動前に登録したルートを保持します。**ルート**は HTTP メソッドとパスの組み合わせを**ハンドラー**に関連付けます。ハンドラーはリクエストを処理する Java のコールバックです。Shoostr はこのコールバックに 2 つのオブジェクトを渡します。`Request` から受信データを読み取り、`Response` にレスポンスのステータス、ヘッダー、ボディを設定します。このエンドポイントは Shoostr のコアモジュールだけで動作します。追加の連携モジュールは不要です。
+
+この例では、`routes(...)` がルート登録用のインターフェースを提供します。`get(...)` で `HTTP GET` のパスとハンドラーを関連付け、`response.text(...)` でテキストのレスポンスを用意します。
+
+Java 21 のプロジェクトに Shoostr のコアモジュールを追加し、既存の SLF4J のログ設定をそのまま使います。アプリケーションとテストに必要な依存関係については、「[Maven または Gradle で Shoostr をインストールする](../libraries/)」を参照してください。公開 API は安定しており、新しいバージョンでも引き続きサポートされます。
+
+## 実装例
+
+以下にクラスのコード全体を示します。アプリケーションの設定と起動を別々のメソッドで行います。`application()` は起動前のアプリケーションを返し、`main(...)` がリスナーを起動します。
+
+デフォルトでは、リスナーはループバックを含むすべての IPv4 インターフェースのポート `8080` でリクエストを受け付けます。アプリケーションを作成すると、Shoostr は JVM にシャットダウンフックも登録します。JVM が正常に終了すると、このフックが実行中のアプリケーションを閉じます。インスタンスを自分で管理する場合は、一度も起動していなくても必ず閉じてください。
+
+<Code code={application} lang="java" title="HelloExample.java" />
+
+## テスト
+
+起動コードとテストはどちらも `HelloExample.application()` を呼び出します。これにより、例で説明した動作をそのままテストできます。
+
+`TestServer` は Shoostr の HTTP テスト用フィクスチャです。ループバックインターフェースの空きポートでアプリケーションを起動し、フィクスチャを閉じるとアプリケーションも停止します。テストでは HTTP 経由で `GET /hello` を送信し、レスポンスのステータス、ボディ、コンテンツタイプを確認します。
+
+<Code code={test} lang="java" title="HelloExampleTest.java" />
+
+## 次のステップ
+
+次に、[HTTP メソッドを登録](../../routing/methods/)して、同じパスへのリクエストをメソッドごとに異なる方法で処理します。

@@ -1,0 +1,53 @@
+---
+title: "ファイルの範囲指定と条件付きリクエストを処理する"
+description: "ファイルの単一のバイト範囲を返し、If-None-Match を検証します。If-Range には強いバージョン識別子を使い、HTTP バリデーターとアプリケーションキャッシュを区別します。"
+next:
+  label: "静的ファイルとクラスパス上のリソースを配信する"
+  link: ../static/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/09-resources/src/main/java/io/github/suppierk/shoostr/example/resources/FileCachingExample.java?raw';
+import test from '../../../../../../examples/09-resources/src/test/java/io/github/suppierk/shoostr/example/resources/FileCachingExampleTest.java?raw';
+
+## 説明
+
+クライアントが手元にあるファイルを再利用したり、中断したダウンロードを再開したりできるようにします。アプリケーションが選んだファイルを `response.file(...)` で配信してください。Shoostr はファイルのバリデーターを付け、条件付きヘッダーを評価し、一度に 1 つのバイト範囲を返せます。保存したコピーの管理はクライアントが行います。
+
+次の `GET` エンドポイントでは、Shoostr は範囲を検討する前に事前条件を確認します。事前条件を満たさない場合、部分レスポンスは返しません。`If-Match` は `If-Unmodified-Since` より優先され、`If-None-Match` は `If-Modified-Since` より優先されます。
+
+| リクエストの条件 | レスポンス |
+|--------------------------------------------------------------------|---------------------------------------------------|
+| `If-None-Match` が一致する、または有効な日付条件でファイルに変更がない | `304`（ボディと `Content-Type` なし） |
+| 有効な `If-Match` または `If-Unmodified-Since` の事前条件を満たさない | `412`（ボディなし） |
+| 満たせるバイト範囲が 1 つ | `Content-Range` と選択されたバイトを含む `206` |
+| 有効だが満たせない範囲 | `Content-Range: bytes */length` を含む `416` |
+| サポートされない範囲、複数の範囲、不正な形式の範囲 | `200` で全体を返す |
+
+Shoostr が `Range` を考慮するのは、本来のレスポンスがステータス `200` になる `GET` リクエストだけです。
+
+[強い ETag](https://www.rfc-editor.org/rfc/rfc9110.html#section-8.8.1) は特定のバージョンを正確に識別するもので、ファイルのバイト列が変わるたびに必ず変更しなければなりません。リクエストに `If-Range` が含まれる場合、Shoostr は、その値がファイルの現在の強い ETag と一致するときだけ範囲指定に応じます。`If-Range` の値が弱いタグ、一致しないタグ、日付の場合は、ファイル全体を返します。
+
+転送が完了するまで、選択したファイルを読み取り可能な状態に保ち、内容を変更しないでください。[ファイルのダウンロード](../downloads/)を参照してください。
+
+## 実装例
+
+この例では、ファイルの固定された 1 つのバージョンを配信します。クライアントが `If-Range` で送信できるように、ファイルを選択する前に強い ETag `"revision-1"` を設定します。
+
+この文字列は、この例の固定バージョンだけに使ってください。内容が変わるファイルでは、バージョンに対応する強いタグを指定するか、Shoostr にバリデーターを生成させます。
+
+ファイルのレスポンスと[静的リソースのマウント](../static/)は、どちらも条件付きリクエストを処理します。非公開ファイルを選択する前に、必ずアクセス権を確認してください。条件付きリクエストや範囲リクエストでも同様です。
+
+<Code code={application} lang="java" title="FileCachingExample.java" />
+
+## テスト
+
+`TestServer` は、`FileCachingExample.application(file)` で作成したアプリケーションをループバックインターフェースの空きポートで起動し、フィクスチャを閉じるとアプリケーションも停止します。
+
+テストでは 10 バイトのファイルを使い、選択した範囲と全体のレスポンスで、返されるバイト列が正確に一致することを確認します。ETag の条件が日付の条件より優先されることと、事前条件を満たさない場合に範囲の選択より前に `412` が返ることも確認します。
+
+<Code code={test} lang="java" title="FileCachingExampleTest.java" />
+
+## 次のステップ
+
+次に、[静的リソースを配信](../static/)し、ディレクトリやクラスパス上のリソースをまとめてマウントします。

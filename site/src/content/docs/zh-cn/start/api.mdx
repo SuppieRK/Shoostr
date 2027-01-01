@@ -1,0 +1,64 @@
+---
+title: 查阅 Java API
+description: 查找 Shoostr 核心模块和集成模块中的类型、方法签名、重载和异常，以及使用这些类型的指南。
+---
+
+export const libraries = SHOOSTR_VERSIONS.libraries;
+export const javadoc = (module, path = 'index.html') =>
+  `${import.meta.env.BASE_URL.replace(/\/$/, '')}/javadoc/${module}/latest/${path}`;
+export const prefix = 'io/github/suppierk/shoostr/';
+
+通过以下 Javadoc 可以查阅各类型所属的包、方法签名、重载和异常。这些文档对应的版本与 [Maven 和 Gradle 安装指南](../libraries/)中列出的版本一致。
+
+## 核心类型
+
+| 类型 | 用途 | 指南 |
+| --- | --- | --- |
+| <a href={javadoc('core', prefix + 'Shoostr.html')}><code>Shoostr</code></a> | 配置、启动并关闭 HTTP 应用。 | [第一个 HTTP 请求](../first-request/) |
+| <a href={javadoc('core', prefix + 'Routes.html')}><code>Routes</code></a> | 注册端点和路由组。 | [路由组](../../routing/groups/) |
+| <a href={javadoc('core', prefix + 'Handler.html')}><code>Handler</code></a> | 在一次 HTTP 交互中执行应用代码。 | [HTTP 方法](../../routing/methods/) |
+| <a href={javadoc('core', prefix + 'Request.html')}><code>Request</code></a> | 读取当前收到的请求。 | [请求参数](../../request/parameters/) |
+| <a href={javadoc('core', prefix + 'Response.html')}><code>Response</code></a> | 为当前 HTTP 交互设置响应状态码、响应头和输出内容。 | [响应体](../../responses/bodies/) |
+| <a href={javadoc('core', prefix + 'Lifecycle.html')}><code>Lifecycle</code></a> | 配置局部钩子并选择扩展。 | [请求钩子](../../lifecycle/hooks/) |
+| <a href={javadoc('core', prefix + 'Extension.html')}><code>Extension</code></a> | 定义扩展提供者的初始化方法和所有权移交方法。 | [创建扩展](../../extensions/route-metadata/) |
+| <a href={javadoc('core', prefix + 'ApplicationExtension.html')}><code>ApplicationExtension</code></a> | 允许扩展提供者设置应用的默认值。 | [创建扩展](../../extensions/route-metadata/) |
+| <a href={javadoc('core', prefix + 'RouteExtension.html')}><code>RouteExtension</code></a> | 允许扩展提供者为选定的路由或路由组指定配置和行为。 | [创建扩展](../../extensions/route-metadata/) |
+| <a href={javadoc('core', prefix + 'RequestObservation.html')}><code>RequestObservation</code></a> | 在调用期间关联请求上下文，并观察请求何时完成。 | [端点执行](../../lifecycle/executors/) |
+| <a href={javadoc('core', prefix + 'RequestOutcome.html')}><code>RequestOutcome</code></a> | 请求完成后，提供独立于原请求对象的状态和失败信息。 | [请求钩子](../../lifecycle/hooks/) |
+| <a href={javadoc('core', prefix + 'Options.html')}><code>Options</code></a> | 在构建应用之前配置监听器、执行方式和资源限制。 | [服务器选项](../../application/server-options/) |
+| <a href={javadoc('core', prefix + 'Codec.html')}><code>Codec</code></a> | 在 Java 值和字节之间进行双向转换。 | [JSON 编解码器](../../json/codec/) |
+| <a href={javadoc('core', prefix + 'Upload.html')}><code>Upload</code></a> | 允许在请求有效期内访问提交的文件。 | [multipart 请求](../../bodies/multipart/) |
+| <a href={javadoc('core', prefix + 'MultipartOptions.html')}><code>MultipartOptions</code></a> | 设置 multipart 请求的解析限制和存储阈值。 | [multipart 请求](../../bodies/multipart/) |
+| <a href={javadoc('core', prefix + 'SseEvent.html')}><code>SseEvent</code></a> | 保存 SSE 数据、事件名称、ID 和建议的重试间隔。 | [服务器发送事件](../../streaming/sse/) |
+| <a href={javadoc('core', prefix + 'WebSocketConnection.html')}><code>WebSocketConnection</code></a> | 通过已接受的 WebSocket 连接发送消息，并可关闭该连接。 | [托管的 WebSocket 连接](../../websockets/managed/) |
+| <a href={javadoc('http', prefix + 'http/MediaType.html')}><code>MediaType</code></a> | 标识 HTTP 表示的媒体类型。 | [响应体](../../responses/bodies/) |
+| <a href={javadoc('http', prefix + 'http/HttpHeaders.html')}><code>HttpHeaders</code></a> | 提供 HTTP 请求头和响应头的字段名。 | [响应头](../../responses/headers/) |
+| <a href={javadoc('http', prefix + 'http/HttpStatusCodes.html')}><code>HttpStatusCodes</code></a> | 提供带名称的 HTTP 状态码。 | [自动生成的状态码](../../errors/statuses/) |
+| <a href={javadoc('test', prefix + 'testing/TestServer.html')}><code>TestServer</code></a> | 在本机环回地址上启动用于测试的应用，并负责将其关闭。 | [测试第一个 HTTP 请求](../first-request/#测试) |
+
+## 集成模块中的类型
+
+| 类型 | 用途 | 指南 |
+| --- | --- | --- |
+| <a href={javadoc('pac4j', prefix + 'pac4j/Pac4j.html')}><code>Pac4j</code></a> | 使用已配置的 pac4j 直接客户端进行身份验证。 | [pac4j 身份验证](../../security/pac4j/) |
+| <a href={javadoc('micrometer', prefix + 'micrometer/MicrometerMetrics.html')}><code>MicrometerMetrics</code></a> | 将请求指标记录到你的 Micrometer 注册表中。 | [请求指标](../../observability/metrics/) |
+| <a href={javadoc('opentelemetry', prefix + 'opentelemetry/OpenTelemetryTracing.html')}><code>OpenTelemetryTracing</code></a> | 使用你的 OpenTelemetry SDK 为请求创建 span。 | [请求追踪](../../observability/tracing/) |
+| <a href={javadoc('openapi', prefix + 'openapi/OpenApi.html')}><code>OpenApi</code></a> | 收集显式声明的 OpenAPI 操作描述，并对外提供生成的文档。 | [OpenAPI 文档](../../openapi/documents/) |
+| <a href={javadoc('openapi', prefix + 'openapi/OpenApiOperation.html')}><code>OpenApiOperation</code></a> | 为路由或路由组配置操作元数据。 | [OpenAPI 文档](../../openapi/documents/) |
+| <a href={javadoc('mcp', prefix + 'mcp/Mcp.html')}><code>Mcp</code></a> | 管理原生 MCP 服务器及其 Streamable HTTP 传输层。 | [MCP 服务器](../../mcp/server/) |
+| <a href={javadoc('mcp', prefix + 'mcp/McpHttpSecurity.html')}><code>McpHttpSecurity</code></a> | 配置 HTTP 请求准入、身份提取和消息策略。 | [MCP 安全](../../mcp/security/) |
+| <a href={javadoc('mcp', prefix + 'mcp/McpIdentity.html')}><code>McpIdentity</code></a> | 保存独立于请求对象的调用方身份，用于判断是否允许接入 MCP 传输层以及会话归属。 | [MCP 安全](../../mcp/security/) |
+| <a href={javadoc('mcp', prefix + 'mcp/McpSessionLimits.html')}><code>McpSessionLimits</code></a> | 设置会话分配上限和空闲超时时间。 | [MCP 安全](../../mcp/security/) |
+
+## 各模块的 Javadoc
+
+| 构件 | Javadoc |
+| --- | --- |
+| `shoostr-core` | <a href={javadoc('core')}>{libraries.core}</a> |
+| `shoostr-http` | <a href={javadoc('http')}>{libraries.http}</a> |
+| `shoostr-test` | <a href={javadoc('test')}>{libraries.test}</a> |
+| `shoostr-pac4j` | <a href={javadoc('pac4j')}>{libraries.pac4j}</a> |
+| `shoostr-micrometer` | <a href={javadoc('micrometer')}>{libraries.micrometer}</a> |
+| `shoostr-opentelemetry` | <a href={javadoc('opentelemetry')}>{libraries.opentelemetry}</a> |
+| `shoostr-openapi` | <a href={javadoc('openapi')}>{libraries.openapi}</a> |
+| `shoostr-mcp` | <a href={javadoc('mcp')}>{libraries.mcp}</a> |

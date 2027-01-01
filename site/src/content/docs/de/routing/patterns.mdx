@@ -1,0 +1,59 @@
+---
+title: "Pfade abgleichen und Parameter erfassen"
+description: "Gleiche feste Pfade, Parameter mit Bedingungen und Platzhalter für den gesamten Pfadrest in einer festgelegten Rangfolge ab."
+next:
+  label: "Anfrageparameter lesen"
+  link: ../../request/parameters/
+prev:
+  label: "HTTP-Methoden registrieren"
+  link: ../methods/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/03-routing/src/main/java/io/github/suppierk/shoostr/example/routing/PathPatternsExample.java?raw';
+import test from '../../../../../../examples/03-routing/src/test/java/io/github/suppierk/shoostr/example/routing/PathPatternsExampleTest.java?raw';
+
+## Beschreibung
+
+In jedem Pfadsegment hat ein fester Wert Vorrang vor einem eingeschränkten Parameter, einem uneingeschränkten Parameter und einer Auffangroute. In dieser Reihenfolge sucht der Router nach einer Route, die zur angeforderten Methode und zum gesamten Pfad passt.
+
+| Muster | Passender Pfad |
+|----------------------|--------------------------------|
+| `/items/latest` | Der fest vorgegebene Pfad |
+| `/items/{id:[0-9]+}` | Ein Segment, das aus Ziffern besteht |
+| `/items/{name}` | Ein beliebiges nicht leeres Segment |
+| `/items/{*tail}` | Ein oder mehrere verbleibende Segmente |
+
+Bei überlappenden Einschränkungen im selben Segment entscheidet die Registrierungsreihenfolge. Beide Routen müssen zur Methode und zum gesamten Pfad passen. `/codes/7` erfüllt beide Einschränkungen. Deshalb gewinnt die zuerst registrierte Route für eine einzelne Ziffer. `/codes/12` erfüllt nur die Einschränkung für eine bis drei Ziffern.
+
+Ein benannter Parameter erfasst ein Segment für den Handler. Über die Anfrage erhält der Handler die erfassten Werte der ausgewählten Route.
+
+Passt ein spezifischeres Muster nicht zur Methode oder zum Pfadende, kann der Router eine weniger spezifische Route prüfen. Erfüllt die ausgewählte Route eine [Verfügbarkeitsbedingung](../conditions/) nicht, endet die Auswahl mit `404`.
+
+Erfasse immer ganze Segmente. Der Platzhalter für den restlichen Pfad muss am Ende des Pfadmusters stehen und mindestens ein Segment erfassen. Als Einschränkung kannst du eine ASCII-Zeichenklasse mit begrenzter Wiederholungszahl verwenden.
+
+Shoostr lehnt ungültige Muster und strukturgleiche Muster für dieselbe Methode bei der Registrierung ab. Wenn du etwa in `/items/{name}` den Parameter `{name}` in `{other}` umbenennst, bleibt die Struktur gleich.
+
+## Beispiel
+
+Das Beispiel registriert die allgemeinen `/items`-Muster vor dem festen Pfad `/items/latest`. Trotzdem wählt `GET /items/latest` die Route mit dem festen Pfad. Groß- und Kleinschreibung sowie abschließende Schrägstriche werden unterschieden. `/status`, `/Status` und `/status/` sind verschiedene Pfade.
+
+Der Router verwendet für den Abgleich den kanonischen Pfad von Jetty. `pathParam(...)` liefert den dekodierten Pfadwert und lässt ein wörtliches `+` unverändert. Die Transportschicht kann kodierte Schrägstriche schon vor dem Routing ablehnen. Der Abschnitt [Anfrageparameter](../../request/parameters/) erklärt den Zugriff und die Unterschiede bei der Dekodierung von Pfaden, Abfragen und Formularen.
+
+Ein von einer Auffangroute erfasster Wert stammt aus der Anfrage. Prüfe ihn, bevor du ihn als Dateisystempfad verwendest.
+
+<Code code={application} lang="java" title="PathPatternsExample.java" />
+
+## Test
+
+Die HTTP-Tests erstellen die Anwendung mit `PathPatternsExample.application()`. `TestServer` startet sie auf einem freien Loopback-Port und beendet sie beim Schließen der Testumgebung.
+
+Die Tests decken die Prioritäten und die Registrierungsreihenfolge bei überlappenden Einschränkungen ab. Sie prüfen außerdem, auf welche Route der Router ausweicht, wenn Methode oder Pfadende nicht passen. `DELETE /items/latest` liefert `405` mit `GET` und `POST` in `Allow`.
+
+Die Tests prüfen außerdem die Dekodierung der erfassten Werte, die Unterscheidung von Groß- und Kleinschreibung und abschließenden Schrägstrichen sowie die Ablehnung kodierter Schrägstriche. Separate Registrierungstests prüfen, dass ungültige und strukturgleiche Muster abgelehnt werden.
+
+<Code code={test} lang="java" title="PathPatternsExampleTest.java" />
+
+## Nächster Schritt
+
+[Lies als Nächstes die Anfrageparameter aus](../../request/parameters/), um Werte aus der zugeordneten Anfrage zu verwenden.

@@ -1,0 +1,54 @@
+---
+title: "요청 매개변수 읽기"
+description: "경로에서 추출한 값, 쿼리 값, URL 인코딩된 폼 필드를 출처별로 구분해 읽습니다."
+next:
+  label: "텍스트, 바이트 또는 HEAD 응답 전송하기"
+  link: ../../responses/bodies/
+prev:
+  label: "경로 매칭 및 매개변수 추출하기"
+  link: ../../routing/patterns/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/04-request/src/main/java/io/github/suppierk/shoostr/example/request/ParametersExample.java?raw';
+import test from '../../../../../../examples/04-request/src/test/java/io/github/suppierk/shoostr/example/request/ParametersExampleTest.java?raw';
+
+## 설명
+
+Shoostr는 경로에서 캡처한 값, 쿼리 값, URL 인코딩된 폼 필드를 이름이 같더라도 서로 구분합니다.
+
+이 예제는 핸들러의 `Request`에서 출처별로 값을 읽습니다. 값의 출처와 필요한 값의 개수에 따라 접근 메서드를 선택하세요.
+
+| 출처 | 해당 이름의 첫 번째 값 | 해당 이름의 모든 값(도착 순서) | 모든 항목 |
+|--------|---------------------|-------------------------------------------|-------------------|
+| 경로 | `pathParam(...)` | 이름마다 캡처한 값 하나 | `pathParamMap()` |
+| 쿼리 | `queryParam(...)` | `queryParams(...)` | `queryParamMap()` |
+| 폼 | `formParam(...)` | `formParams(...)` | `formParamMap()` |
+
+이름은 대소문자를 구분합니다. 빈 값이 제출되어도 값이 있는 것으로 처리합니다. 없는 이름을 조회하면 빈 `Optional`이나 빈 목록이 반환됩니다.
+
+쿼리와 URL 인코딩된 폼은 UTF-8을 사용하며 `+`를 공백으로 디코딩합니다. 경로에서 캡처한 값은 `+`를 그대로 유지합니다. 디코딩은 한 번만 이루어집니다. 쿼리 값 `%2520`은 텍스트 `%20`이 됩니다. 기본 전송 계층은 경로에 이런 이중 인코딩이 있으면 거부합니다.
+
+패턴 문법과 라우트 선택 방식은 [경로 매칭](../../routing/patterns/)을 참고하세요. 원본 텍스트나 바이트를 읽는 방법은 [요청 본문](../../bodies/buffered/)을 참고하세요. 파일 업로드에는 [멀티파트 필드와 파일](../../bodies/multipart/)을 사용합니다.
+
+## 예제
+
+`GET` 핸들러는 카테고리와 검색 태그를 읽습니다. `POST` 핸들러는 URL 인코딩된 본문에서 태그를 읽고 쿼리의 태그는 따로 보고합니다. 폼 입력은 `application/x-www-form-urlencoded`로 전송하세요. charset 매개변수는 생략하거나 지원되는 UTF-8 선언을 사용해야 합니다.
+
+쿼리 값이나 URL 인코딩된 폼 필드에 처음 접근하면 쿼리나 폼 전체를 검증합니다. 형식이 잘못된 값이 하나라도 있으면 다른 이름을 요청했더라도 전체가 거부됩니다. 인코딩이 잘못되었거나 이름-값 쌍이 너무 많으면 `400`을, 폼 본문이 크기 제한을 초과하면 `413`을 반환합니다. 콘텐츠 유형이 없거나 지원되지 않는 경우, 또는 문자 집합이 지원되지 않는 경우에는 `415`를 반환합니다. 이 메서드들이 실행되기 전에 전송 계층이 잘못된 요청을 거부할 수도 있습니다.
+
+<Code code={application} lang="java" title="ParametersExample.java" />
+
+## 테스트
+
+HTTP 테스트에서는 `ParametersExample.application()`로 애플리케이션을 생성합니다. `TestServer`는 루프백 인터페이스에서 사용 가능한 포트로 애플리케이션을 시작하고, 픽스처를 닫을 때 애플리케이션도 종료합니다.
+
+테스트는 `/search/caf%C3%A9+books` 같은 경로에서 `café+books`를 얻는지, 반복된 값의 순서가 유지되는지 확인합니다. 이름 디코딩, 대소문자를 구분하는 조회, 빈 값과 없는 값의 차이, 폼 값과 쿼리 값의 구분도 다룹니다. 단일 디코딩 테스트는 쿼리의 `%2520`을 확인하고, 경로에 있으면 기본 전송 계층이 거부하는지 확인합니다.
+
+잘못된 입력 테스트는 형식이 잘못된 값 하나로 쿼리나 폼 전체가 거부되는지 확인합니다. 콘텐츠 유형이 없거나, 미디어 타입이나 문자 집합이 지원되지 않을 때의 `415` 응답도 확인합니다. 또 다른 테스트는 매개변수 맵과 쿼리 및 폼 값 목록이 불변 스냅샷인지 확인합니다. 스냅샷의 유효 기간과 속성 스냅샷의 차이점은 [요청 범위의 상태](../state/)를 참고하세요.
+
+<Code code={test} lang="java" title="ParametersExampleTest.java" />
+
+## 다음 단계
+
+다음으로, 핸들러에서 [텍스트, 바이트 또는 HEAD 응답을 전송하는 방법](../../responses/bodies/)을 알아보세요.

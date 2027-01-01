@@ -1,0 +1,57 @@
+---
+title: "在 Jetty 中设置 WebSocket 消息限制并按需接收事件"
+description: "选择客户端提议的 WebSocket 子协议，控制原生监听器请求下一事件的时机，复制借用的二进制缓冲区，并限制传入消息的大小。"
+head:
+  - tag: title
+    content: "原生 WebSocket 的按需接收与限制 | Shoostr"
+next:
+  label: "运行请求生命周期钩子并跟踪请求完成情况"
+  link: ../../lifecycle/hooks/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/11-websockets/src/main/java/io/github/suppierk/shoostr/example/websocket/NativeWebSocketExample.java?raw';
+import test from '../../../../../../examples/11-websockets/src/test/java/io/github/suppierk/shoostr/example/websocket/NativeWebSocketExampleTest.java?raw';
+
+## 说明
+
+如果你需要使用 Jetty 的 `Session.Listener`、显式请求事件、选择子协议或设置连接限制，请选用原生的 `routes.websocket(...)` 重载。对于采用显式请求的监听器，调用 `Session.demand()` 后，Jetty 才会交付下一个事件。
+
+Jetty 直接调用监听器。请保持回调简短，避免阻塞。如需逐条发送回复，请在回调中启动异步发送，并且仅在写入成功后再次调用 `demand()`。如果处理器需要等待数据库查询或写入，请使用[托管 WebSocket](../managed/)。
+
+工厂在 HTTP 准入检查期间运行，并为每个接受的连接创建新的监听器。监听器需要的路径或身份值，必须在工厂返回之前复制。握手请求和升级响应只能在该回调中使用。
+
+一旦你完成传给 `onWebSocketBinary(...)` 的 `Callback`，Jetty 就可以重用二进制接收缓冲区。请在完成之前复制需要保留的字节。有关异步回复，请参阅 [Jetty 的服务器端点指南](https://jetty.org/docs/jetty/12.1/programming-guide/server/websocket.html#jetty-endpoints)以及[客户端和服务器通用的发送与请求规则](https://jetty.org/docs/jetty/12.1/programming-guide/client/websocket.html#architecture)。
+
+## 示例
+
+`/native/{room}` 的工厂会先检查握手，再创建监听器。
+
+1. 要求恰好有一个 `Origin` 请求头，且值为 `https://app.example`。如果检查失败，则抛出 `ForbiddenException`，返回 `403`。
+2. 要求客户端提议 `chat.v2`。如果没有，则抛出 `BadRequestException`，返回 `400`。
+3. 选择 `chat.v2`，然后创建监听器，并使用由捕获的房间名构成的前缀。
+
+对于识别出的 WebSocket 路由，Shoostr 会跳过 HTTP CORS 和 CSRF 检查。请通过检查 Origin 来控制浏览器的接入。私有端点的身份验证应独立于 Origin 检查和子协议选择。
+
+会话打开时，监听器将传入的文本和二进制消息分别限制为 64 字节。对于文本，该限制按 UTF-8 字节数计算。Jetty 最多允许两个传出数据帧等待发送。如果外部生产者会并发发送，请限制其待处理的工作量，并将写入操作串行化。
+
+监听器在连接打开时调用 `demand()`。它在文本回复前加上房间名，并在确认接收之前复制二进制输入，使回显使用自己的字节副本。写入成功后，监听器再次调用 `demand()`。如果写入失败，它会断开会话。会话由 Jetty 管理，并在连接或应用关闭时释放其传输资源。
+
+如需启用 HTTP/2 WebSocket，请在创建应用之前调用 `options.setHttp2(true)`。通过 HTTP/1.1 `GET` 进行的升级仍然可用。
+
+- 在 HTTP/2 上，Shoostr 对使用 `websocket` 协议的扩展 `CONNECT` 执行握手。普通 `CONNECT` 遵循普通的 HTTP 路由。
+- 两种传输方式以相同的方法注册 WebSocket 路由。Shoostr 使用 `GET` 查找路由，而对于 HTTP/2，`Request` 和 `RequestOutcome` 会报告实际的 `CONNECT` 方法。
+
+<Code code={application} lang="java" title="NativeWebSocketExample.java" />
+
+## 测试
+
+测试通过 `TestServer` 在环回接口的可用端口上启动 `NativeWebSocketExample.application()`。应用的关闭由测试服务器负责。使用 `openWebSocket(...)` 可以发送分片、读取完整的回复并检查关闭代码。测试借此验证重复请求事件、分片二进制消息的回显、64 字节限制，以及握手响应 `400` 和 `403`。其中一个测试使用 JDK 客户端的 `getSubprotocol()`，检查服务器从提议的值中选择了 `chat.v2`。
+
+这些测试覆盖 HTTP/1.1 升级。HTTP/2 协商需要支持扩展 `CONNECT` 的客户端。
+
+<Code code={test} lang="java" title="NativeWebSocketExampleTest.java" />
+
+## 下一步
+
+接下来，[观察请求完成](../../lifecycle/hooks/)，了解 HTTP 交互结束时 Shoostr 会报告什么。

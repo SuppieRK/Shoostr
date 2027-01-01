@@ -1,0 +1,70 @@
+---
+title: "Micrometer で HTTP リクエストを計測する"
+description: "Micrometer で HTTP リクエストを計測します。処理中のリクエストを追跡し、ルートテンプレート別に件数と所要時間を記録します。レジストリはアプリケーションで管理します。"
+next:
+  label: "OpenTelemetry で HTTP リクエストをトレースする"
+  link: ../tracing/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/15-observability/micrometer/src/main/java/io/github/suppierk/shoostr/example/metrics/RequestMetricsExample.java?raw';
+import test from '../../../../../../examples/15-observability/micrometer/src/test/java/io/github/suppierk/shoostr/example/metrics/RequestMetricsExampleTest.java?raw';
+
+## 説明
+
+アプリケーションが所有し設定する `MeterRegistry` で HTTP リクエストを計測します。Shoostr の `MicrometerMetrics` 拡張機能は、選択された各リクエストを最終的な完了まで観測します。この例では API グループを計測し、ヘルスチェック用のエンドポイントは対象外とします。
+
+拡張機能を組み込み、適用する範囲を選択します。
+
+1. `shoostr-micrometer` の `new MicrometerMetrics(registry)` に、使用する `MeterRegistry` を渡します。
+2. ルートまたはグループの設定コールバックで、渡された `Lifecycle` の `lifecycle.withExtension(metrics)` を呼び出します。共有される拡張機能は Shoostr が自動的に設定します。
+3. アプリケーション全体のデフォルトにする場合は、ルートを登録する前に `app.withExtension(metrics)` を呼び出します。個別に除外するには `lifecycle.withoutExtension(metrics)` を使います。
+
+拡張機能は、選択された各エンドポイントに観測処理を登録します。計測されるのは、選択されたエンドポイントに一致したリクエストだけです。
+
+| メーター | 種類 | 計測内容 |
+| --- | --- | --- |
+| `http.server.requests` | タイマー | 完了したリクエストの件数と所要時間。`method`、`route`、`status`、`error` のタグが付きます。 |
+| `http.server.requests.active` | ロングタスクタイマー | 観測の開始から、アプリケーションの後処理と転送の完了までの間、処理中であるリクエスト。 |
+
+完了したリクエストのタイマーは、次のタグ値を使います。
+
+- `method` には認識された HTTP メソッド名が入ります。不明なメソッドの場合は `OTHER` です。
+- `route` には、`/api/items/{id}` のような合成後のルートテンプレートが入ります。ほかのタグが同じなら、アイテム ID が異なるリクエストも同じタイマーを共有します。
+- `status` には、最終的に確定したステータスコードが入ります。`0` は、Shoostr が最終レスポンスを確定しなかったことを意味します。
+- `error` は、転送エラーなら `transport`、アプリケーションのエラーなら `application`、エラーが記録されていない 5xx ステータスなら `server`、それ以外は `none` です。転送エラーが優先されます。このタグに例外のテキストは含まれません。
+
+各メーターが報告できる統計はバックエンドによって異なります。詳しくは Micrometer のドキュメントを参照してください。[タイマーのリファレンス](https://docs.micrometer.io/micrometer/reference/concepts/timers.html) · [ロングタスクタイマーのリファレンス](https://docs.micrometer.io/micrometer/reference/concepts/long-task-timers.html)
+
+公開されている連携ライブラリの座標については、[Maven と Gradle のインストールガイド](../../start/libraries/)を参照してください。
+
+## 実装例
+
+この例では `/api` にメトリクスを選択しているため、`/api/items/{id}` へのリクエストが計測されます。`/health` はこのグループの外にあるため、計測されません。
+
+レジストリはアプリケーションが管理します。
+
+- フィルター、エクスポーター、エクスポート先を設定してください。
+- 貸し出したレジストリは、Shoostr と、それを使用する呼び出し元所有のタスクがすべて終了するまで開いたままにします。レジストリは自分で閉じてください。
+- ユーザー識別子や認証情報をメトリクスのタグに含めないでください。
+
+<Code code={application} lang="java" title="RequestMetricsExample.java" />
+
+## テスト
+
+テストでは、`TestServer` を使って `RequestMetricsExample.application(registry)` を起動します。これによりループバックのポートが開き、アプリケーションの停止も自動的に行われます。テストは、リクエストから切り離された `RequestOutcome` の要約を `afterRequest(...)` で収集し、それを待ってから、完了したリクエストのメーターを確認します。
+
+テストは、同じプロセス内で Micrometer の `SimpleMeterRegistry` を検査します。
+
+- アイテム `41` と `42` へのリクエストは、同じタイマーに加算されます。`/health` へのリクエストでは、完了リクエストのタイマーは作成されません。
+- 一時停止中のリクエストは、処理中のサンプルを 1 つ保持します。完了すると処理中の数はゼロに戻り、完了リクエストのタイマーに 1 件のリクエストが記録されます。
+- 例外がスローされると、`status=500` と `error=application` が記録されます。例外メッセージはメーター ID に含まれません。
+- サーバーの稼働中に、レジストリはアプリケーションの `application.work` タイマーに測定値を 1 件記録します。
+
+バックエンドへのデータの取り込みは、これらの検証の対象外です。
+
+<Code code={test} lang="java" title="RequestMetricsExampleTest.java" />
+
+## 次のステップ
+
+次に、[リクエストの処理をトレース](../tracing/)し、サービスの境界を越えて関連する作業を追跡します。

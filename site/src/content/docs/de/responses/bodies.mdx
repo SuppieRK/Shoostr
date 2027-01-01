@@ -1,0 +1,54 @@
+---
+title: "Text, Bytes oder eine Antwort auf HEAD senden"
+description: "Setze den Antwortstatus, kodiere Text mit dem gewählten Zeichensatz oder sende vorhandene Bytes. Gib leere Antworten oder Antworten auf HEAD-Anfragen zurück."
+next:
+  label: "Anfrageinhalt als Text oder Bytes lesen"
+  link: ../../bodies/buffered/
+prev:
+  label: "Anfrageparameter lesen"
+  link: ../../request/parameters/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/06-responses/src/main/java/io/github/suppierk/shoostr/example/responses/ResponseBodyExample.java?raw';
+import test from '../../../../../../examples/06-responses/src/test/java/io/github/suppierk/shoostr/example/responses/ResponseBodyExampleTest.java?raw';
+
+## Beschreibung
+
+Wähle die Ausgabeform für die Antwort. Verwende `text(value)` für UTF-8, `text(value, charset)` für eine andere Kodierung oder `body(...)` für bereits kodierte Bytes. Setze den Status mit `status(...)`, beispielsweise `status(HttpStatusCodes.CREATED.value())` für `201`.
+
+Die Textmethoden geben in `Content-Type` den zum Kodieren verwendeten Zeichensatz an. Die Kodierung folgt `String.getBytes(Charset)`. Fehlerhafte Eingaben und nicht darstellbare Zeichen werden durch Ersatzbytes ersetzt. Verwende für Java-Objekte einen [expliziten JSON-Codec](../../json/codec/).
+
+Übergib für kodierte Bytes einen passenden `MediaType`. `MediaType.of(...)` normalisiert die reine Angabe `type/subtype` und lehnt Parameter, Bereiche, Platzhalter und umgebende Leerzeichen ab. `withCharset(...)` kennzeichnet den Zeichensatz. Kodiere die Daten in diesem Zeichensatz, bevor du die Bytes an `body(...)` übergibst. Für beliebige Parameter verwende die Überladung mit einem Inhaltstyp als `String`. `body(...)` kopiert das Byte-Array. Spätere Änderungen daran beeinflussen die Antwort nicht.
+
+[Registriere die `HEAD`-Route explizit](../../routing/methods/). Shoostr sendet die Metadaten der Darstellung und lässt die Bytes des Bodys weg.
+
+Setze bei `204`, `205` und `304` keinen Body. Außer bei `HEAD` lehnt Shoostr beim Abschluss einen vorbereiteten, nicht leeren Body ab und gibt bei standardmäßiger Fehlerbehandlung `500` zurück. Verwende [`304 Not Modified`](https://www.rfc-editor.org/rfc/rfc9110.html#section-15.4.5) für eine bedingte `GET`- oder `HEAD`-Anfrage, wenn der Client seine vorhandene Darstellung wiederverwenden kann.
+
+## Beispiel
+
+Der Nachrichtenendpunkt gibt `201` mit UTF-8-Text zurück. `/bytes` sendet Binärdaten und `/latin1` wählt über die Texthilfsmethode ISO-8859-1 aus. Der DELETE-Handler gibt `204` zurück. Die Handler für `GET` und `HEAD` unter `/message` wählen dieselbe Darstellung, wobei HEAD die Übertragung des Bodys unterdrückt.
+
+Das Beispiel begrenzt endliche Antwortbodys mit `maxResponseBytes` auf 64 Byte. Überschreitet das Byte-Array diese Grenze, wirft `body(...)` eine `IllegalArgumentException`, bevor die vorbereitete Ausgabe ersetzt wird.
+
+Endliche Ausgaben bleiben bis zur erfolgreichen Rückkehr des Handlers vorgemerkt. Ein neuer Body ersetzt den bisherigen. Nach dem Festschreiben der Antwort lassen sich Status, Header und bereits gesendete Bytes nicht mehr ändern. Unter [Ausnahmebehandlung](../../errors/exceptions/) erfährst du, was Shoostr bei Fehlern noch senden kann.
+
+Verwende `Response` nur auf dem zuständigen Thread und nur während der Anfrageverarbeitung. Shoostr übernimmt den Abschluss und das Schließen.
+
+Wie du Dateien sendest und die längere Übertragungsdauer berücksichtigst, erklärt die [Anleitung für Downloads](../../resources/downloads/). Für schrittweise Ausgaben während der Ausführung des Handlers nutze [Antwort-Streaming](../../streaming/output/).
+
+<Code code={application} lang="java" title="ResponseBodyExample.java" />
+
+## Test
+
+Die HTTP-Tests erstellen die Anwendung mit `ResponseBodyExample.application()`. `TestServer` startet sie auf einem freien Loopback-Port und beendet sie beim Schließen der Testumgebung.
+
+Die Tests vergleichen die exakten Bytes und `Content-Type` für UTF-8-Text, ISO-8859-1-Text und Binärdaten. Für `204`, `205` und `304` erwarten sie ohne gesetzten Body eine leere Antwort. Bereitet der Handler einen nicht leeren Body vor, erwarten sie `500`. Der `HEAD`-Test prüft, dass `Content-Length` und `Content-Type` die Darstellung von `GET` beschreiben und der Body leer bleibt.
+
+Der Test zur Größenbegrenzung akzeptiert 0 und 64 Byte. Ein abgelehnter Body mit 65 Byte lässt den vorbereiteten Inhalt und `Content-Type` unverändert. Ein weiterer Test prüft, dass `body(...)` die Antwort noch nicht festschreibt und Änderungen am Quellarray die vorbereiteten Bytes nicht beeinflussen.
+
+<Code code={test} lang="java" title="ResponseBodyExampleTest.java" />
+
+## Nächster Schritt
+
+[Lies als Nächstes den Anfragebody als Text oder Bytes](../../bodies/buffered/) und begrenze die Größe der akzeptierten Nutzdaten.

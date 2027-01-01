@@ -1,0 +1,61 @@
+---
+title: "Ver la dirección del cliente y los metadatos de la solicitud"
+description: "Distingue la URL original y el host y puerto lógicos de los datos de la conexión directa, la dirección efectiva del cliente y la identidad asignada."
+next:
+  label: "Confiar en cabeceras de proxy e interpretar metadatos reenviados"
+  link: ../../security/proxies/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/04-request/src/main/java/io/github/suppierk/shoostr/example/request/MetadataExample.java?raw';
+import test from '../../../../../../examples/04-request/src/test/java/io/github/suppierk/shoostr/example/request/MetadataExampleTest.java?raw';
+
+## Descripción
+
+El esquema, el host y el puerto indicados en una solicitud pueden diferir de los de la conexión que la transporta. Shoostr ofrece por separado la URI de la solicitud, la conexión directa y la identidad asignada por la aplicación.
+
+Este ejemplo lee los metadatos de la solicitud dentro de un manejador. Elige el método de acceso según lo que necesites saber.
+
+| Pregunta | Métodos de acceso | Lo que obtienes |
+| --- | --- | --- |
+| ¿Con qué método y versión de HTTP llegó la solicitud? | `method()`, `protocol()` | Valores como `GET` y `HTTP/1.1`. |
+| ¿Qué ruta coincidió? | `routePattern()` | La plantilla de ruta registrada con sus marcadores de posición intactos. |
+| ¿Qué ruta utilizó el enrutador? | `path()` | La ruta canónica de Jetty, que puede diferir de la ruta codificada en la URL. |
+| ¿Qué URL expuso el transporte? | `url()`, `fullUrl()`, `queryString()` | `url()` omite la consulta y el fragmento. `fullUrl()` conserva la consulta sin decodificar. `queryString()` devuelve solo la consulta sin decodificar, sin el signo `?`. |
+| ¿Qué destino lógico indica la solicitud? | `scheme()`, `authority()`, `serverName()`, `serverPort()` | El esquema de URI, la autoridad normalizada y el host y puerto lógicos, con valores predeterminados o alternativos del transporte cuando proceda. |
+| ¿Qué se sabe de la conexión directa? | `localAddress()`, `remoteAddress()`, `isSecure()` | Las direcciones de los sockets local y remoto y si la conexión directa usa TLS. |
+| ¿Cuál es la dirección efectiva del cliente? | `clientAddress()` | La dirección de socket IP efectiva, cuando esté disponible. |
+| ¿Ha aplicado Shoostr la información de un proxy de confianza? | `effectiveUrl()`, `isForwarded()` | La URL completa efectiva y si Shoostr aplicó metadatos de reenvío de confianza. |
+| ¿Qué identidad asignó la aplicación? | `principal()` | El sujeto (principal) asignado por la lógica de autenticación de la aplicación, si lo hay. |
+
+Para `/inspect/caf%C3%A9`, `routePattern()` devuelve `/inspect/{name}`, `path()` devuelve `/inspect/café` y `pathParam("name")` devuelve `café`. Los métodos de acceso a la URL conservan la forma codificada de la ruta.
+
+Comprueba `isSecure()` para saber si la conexión directa usa TLS. Ni la autoridad de la solicitud ni la URL efectiva bastan para determinar que el origen de la aplicación es de confianza.
+
+Shoostr devuelve `421` antes de ejecutar cualquier manejador si la solicitud indica una URL de esquema `https` o `wss` sobre una conexión sin cifrar. El [RFC 9110](https://www.rfc-editor.org/rfc/rfc9110.html#section-7.4) exige este rechazo. Hay dos excepciones, ambas desactivadas por defecto. Shoostr admite estas solicitudes si el par directo está configurado como [proxy de confianza](../../security/proxies/) o, para cualquier par, si activas [`allowSchemeMismatch`](../../application/server-options/).
+
+## Ejemplo
+
+Este endpoint de diagnóstico devuelve los metadatos sin consumir el cuerpo ni decodificar la consulta. Restringe el acceso a los endpoints de diagnóstico si incluyes datos confidenciales de la aplicación en sus respuestas.
+
+De forma predeterminada, Shoostr no confía en las cabeceras de reenvío. En este ejemplo, `effectiveUrl()` coincide con `fullUrl()`, `isForwarded()` devuelve `false` y `clientAddress()` indica la dirección IP del par directo. Configura los [metadatos de proxies de confianza](../../security/proxies/) si la aplicación necesita usar las cabeceras de reenvío de un proxy.
+
+Usa la [lógica de autenticación](../../security/authentication/) para verificar las credenciales y asignar una identidad. El endpoint devuelve `anonymous` si no se ha asignado ningún sujeto.
+
+<Code code={application} lang="java" title="MetadataExample.java" />
+
+## Prueba
+
+Las pruebas HTTP crean la aplicación con `MetadataExample.application()`. `TestServer` la inicia en un puerto libre de la interfaz de bucle local y la detiene al cerrar el entorno de prueba.
+
+Una prueba envía directamente por un socket una solicitud con un destino absoluto que empieza por `http://docs.example:8443`. Shoostr indica `docs.example:8443` como autoridad. Las direcciones local y remota siguen correspondiendo a la conexión del socket y `isSecure()` devuelve `false`. Una segunda prueba envía una URL con esquema `https` por el mismo tipo de conexión y recibe `421`.
+
+Otra prueba envía `Forwarded`, `X-Forwarded-For`, `X-Forwarded-Proto` y `X-User`. La URL efectiva y la dirección del cliente siguen correspondiendo a la solicitud directa y el endpoint indica que el solicitante es anónimo. Las demás pruebas comparan la forma original de la URL con los valores capturados ya decodificados, comprueban que una consulta ausente sigue ausente y leen una consulta mal formada como texto sin procesar. La prueba de la URL selecciona HTTP/1.1 explícitamente antes de verificar el nombre del protocolo.
+
+Copia los valores o las [instantáneas](../state/) que necesites antes de que termine el procesamiento de la solicitud.
+
+<Code code={test} lang="java" title="MetadataExampleTest.java" />
+
+## Siguiente paso
+
+A continuación, [confía en las cabeceras de proxy y resuelve los metadatos reenviados](../../security/proxies/) en las solicitudes de los proxies que selecciones.

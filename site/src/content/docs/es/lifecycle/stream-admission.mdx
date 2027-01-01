@@ -1,0 +1,54 @@
+---
+title: "Limitar el número de flujos simultáneos"
+description: "Limita los flujos SSE activos con un Bulkhead de Resilience4j basado en semáforos y conserva cada permiso hasta que finalice el intercambio HTTP."
+next:
+  label: "Iniciar y detener la aplicación de forma segura"
+  link: ../shutdown/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/12-lifecycle/src/main/java/io/github/suppierk/shoostr/example/lifecycle/StreamBulkheadExample.java?raw';
+import test from '../../../../../../examples/12-lifecycle/src/test/java/io/github/suppierk/shoostr/example/lifecycle/StreamBulkheadExampleTest.java?raw';
+
+## Descripción
+
+Un flujo de eventos enviados por el servidor (SSE) mantiene abierto su intercambio HTTP mientras el manejador espera eventos o escribe la salida. Un hilo virtual en espera puede liberar su hilo portador para otras tareas mientras el intercambio sigue abierto. Establece un límite de admisión para controlar cuántos flujos atiende la aplicación a la vez. Consulta [ejecución de endpoints](../executors/).
+
+Añade la dependencia `io.github.resilience4j:resilience4j-bulkhead`. Un bulkhead basado en semáforos concede un permiso por cada intercambio admitido.
+
+- Establece `maxConcurrentCalls` en el número de flujos que tu carga de trabajo puede atender a la vez.
+- Establece `maxWaitDuration(Duration.ZERO)` para rechazar de inmediato cuando todos los permisos estén en uso.
+
+La aplicación gestiona el bulkhead, el productor y la respuesta a las solicitudes rechazadas.
+
+## Ejemplo
+
+`/events` envía `ready`, espera a su productor y luego envía el texto del productor. `/health` se ejecuta en el mismo servidor fuera del bulkhead y devuelve `healthy`.
+
+La función de configuración de la ruta SSE recibe `Lifecycle`, con el que se registra el comportamiento de esa ruta. La fábrica de `observe(...)` crea un indicador `AtomicBoolean` y lo guarda como atributo de la solicitud para el hook de admisión. El `RequestObservation` devuelto conserva el mismo indicador y el bulkhead para usarlos al finalizar.
+
+1. El hook `beforeRouteHandler(...)` adquiere un permiso y activa el indicador antes de que empiece el manejador. Si el bulkhead está lleno, el ejemplo convierte `BulkheadFullException` en `503` y omite el manejador.
+2. El manejador transmite datos mientras mantiene el permiso. El permiso se conserva después de que el manejador termina y se cierra el ámbito de invocación de la observación.
+3. Tras la limpieza de la aplicación y el fin del transporte, incluida la última escritura, el callback final `complete(...)` libera el permiso si el hook adquirió uno.
+
+Consulta [los hooks del ciclo de vida de la solicitud](../hooks/).
+
+La aplicación decide qué rutas comparten el bulkhead y cómo se detienen sus productores.
+
+- El productor se ejecuta en el hilo del manejador. Dale una forma de terminar o de responder a la interrupción durante el cierre.
+- Cuando un cliente se desconecta, el permiso se conserva hasta que el manejador termina y finaliza el transporte.
+- Este bulkhead cubre `/events` en esta instancia de la aplicación. Define por separado la política de admisión de los callbacks nativos de MCP.
+
+<Code code={application} lang="java" title="StreamBulkheadExample.java" />
+
+## Prueba
+
+`TestServer` inicia la aplicación desde `StreamBulkheadExample.application(...)` en un puerto libre de la interfaz de bucle local y se encarga de detenerla. Una prueba mantiene abiertos 40 flujos con un límite de 32 hilos en el grupo de hilos de plataforma de Jetty. Comprueba que `/health` sigue respondiendo, que el siguiente flujo recibe `503` y que se puede abrir un flujo nuevo cuando terminan los productores.
+
+Las demás pruebas comprueban que el permiso se mantiene hasta la última escritura. También verifican que un permiso vuelve a estar disponible tras el fallo de un productor, cuando termina el productor de un flujo desconectado y cuando el cierre avisa a un productor en espera. Los plazos indican a las pruebas cuánto esperar estos resultados.
+
+<Code code={test} lang="java" title="StreamBulkheadExampleTest.java" />
+
+## Siguiente paso
+
+A continuación, [cierra la aplicación](../shutdown/) para avisar a los productores en espera antes de liberar sus recursos.

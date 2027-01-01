@@ -1,0 +1,88 @@
+---
+title: "Configurer l’application et les limites des requêtes"
+description: "Utilisez Options pour configurer l’écoute, les délais d’attente, les limites des requêtes, le mode d’exécution, HTTP/2 et la compression gzip des réponses."
+next:
+  label: "Traiter le corps de la requête par blocs"
+  link: ../../bodies/streaming-input/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/02-application/src/main/java/io/github/suppierk/shoostr/example/application/ServerOptionsExample.java?raw';
+import test from '../../../../../../examples/02-application/src/test/java/io/github/suppierk/shoostr/example/application/ServerOptionsExampleTest.java?raw';
+
+## Description
+
+Configurez avec `Options` l’écouteur, les délais d’attente, les limites de requêtes et de réponses, le mode d’exécution, HTTP/2 et la compression des réponses. Utilisez `MultipartOptions` pour les limites propres aux champs et fichiers multipart.
+
+1. Créez les paramètres avec `new Options()`, le seul constructeur public.
+2. Appelez les setters des propriétés à modifier. Chaque nouvelle instance part des valeurs par défaut ci-dessous.
+3. Passez les paramètres à `new Shoostr(options)`, puis enregistrez les routes.
+
+Un setter valide la valeur avant de l’affecter. Si la validation échoue, la valeur précédente est conservée. Passer `null` rétablit la valeur par défaut de la propriété.
+
+Shoostr crée une copie privée lors de la construction. Les modifications ultérieures ne concernent que les applications construites ensuite. Terminez la mise à jour des options avant qu’un autre thread ne les utilise pour construire une application.
+
+| Paramètre | Valeur par défaut | Setter |
+|---|---|---|
+| `host` | `0.0.0.0` (toutes les interfaces IPv4) | `setHost` |
+| `port` | `8080` | `setPort` |
+| `maxRequestBytes` | 1 048 576 octets de requête en mémoire tampon | `setMaxRequestBytes` |
+| `maxResponseBytes` | 1 048 576 octets de réponse finie préparée | `setMaxResponseBytes` |
+| `maxRequestHeaderBytes` | 8 192 octets | `setMaxRequestHeaderBytes` |
+| `idleTimeout` | 30 secondes | `setIdleTimeout` |
+| `shutdownTimeout` | 5 secondes | `setShutdownTimeout` |
+| `earlyReplyTimeout` | 30 secondes | `setEarlyReplyTimeout` |
+| `http2` | `false` | `setHttp2` |
+| `allowSchemeMismatch` | `false` | `setAllowSchemeMismatch` |
+| `compression` | `false` | `setCompression` |
+| `maxParameters` | 1 000 paires décodées par chaîne de requête ou formulaire encodé en URL | `setMaxParameters` |
+| `multipart` | `new MultipartOptions()` | `setMultipart` |
+| `streamBufferBytes` | 8 192 octets par mémoire tampon de réponse en continu | `setStreamBufferBytes` |
+| `virtualThreads` | `false` | `setVirtualThreads` |
+
+Choisissez des valeurs dans les limites suivantes.
+
+- **Hôte et port**. Indiquez un hôte non vide. L’écouteur résout les noms d’hôte au démarrage. Les ports vont de `0` à `65535`. Utilisez `0` pour laisser le système d’exploitation choisir un port disponible, puis lisez-le avec `app.port()` après le démarrage.
+- **Délais d’attente**. Utilisez un nombre entier positif de millisecondes compatible avec le type Java `long`. `idleTimeout` mesure l’inactivité d’une connexion. `shutdownTimeout` détermine combien de temps le serveur Jetty attend la fin des requêtes en cours lors de l’arrêt. Les échéances des requêtes relèvent de l’application, et la durée totale de l’arrêt comprend aussi le nettoyage des ressources. Jetty applique un délai distinct à l’arrêt de son pool de threads de travail de plateforme.
+- **Réponses anticipées**. Lorsqu’une réponse, par exemple `413`, se termine avant que le client ait envoyé tout le corps, `earlyReplyTimeout` limite la durée pendant laquelle une connexion HTTP/1 continue d’ignorer les données reçues. Il limite le temps, pas le nombre d’octets. La connexion se ferme plus tôt si le client termine l’envoi ou s’interrompt pendant environ une seconde. Un délai très court peut fermer la connexion avant que le client ne lise la réponse.
+- **Limites en octets**. Utilisez des valeurs positives. `maxRequestBytes` doit aussi être inférieur à `Integer.MAX_VALUE`.
+- **Nombre de paramètres**. Donnez à `maxParameters` une valeur positive. Chaque chaîne de requête et chaque formulaire encodé en URL possède sa propre limite. Les noms répétés comptent comme des paires distinctes. Consultez [les paramètres de requête](../../request/parameters/).
+- **Limites multipart**. Définissez les limites du total, de chaque partie et du stockage avec [`MultipartOptions`](../../bodies/multipart/).
+
+Les paramètres booléens déterminent le comportement de l’exécution et du transport.
+
+- **Exécution**. Les threads de plateforme sont utilisés par défaut. Appelez `options.setVirtualThreads(true)` pour utiliser des threads virtuels avec les gestionnaires ordinaires et les fonctions de rappel des WebSockets gérés. Les exécuteurs explicitement associés à un point de terminaison et la configuration native du pool sont prioritaires. Consultez [le choix de l’exécuteur](../../lifecycle/executors/).
+- **HTTP/2**. Appelez `options.setHttp2(true)` pour activer HTTP/2 avec repli sur HTTP/1.1. L’écouteur utilise ALPN avec TLS et h2c sur les connexions en clair. Shoostr renvoie `400` pour les requêtes HTTP/2 qui contiennent des champs de connexion HTTP/1.1 ou un chemin non valide.
+- **Schéma d’URL discordant**. Shoostr renvoie `421` lorsqu’une requête désigne une URL `https` ou `wss` sur une connexion en clair. Certains proxys terminent TLS, puis envoient de telles requêtes. Si votre application a besoin de l’adresse du client, ou si `isEffectivelySecure()` doit refléter la connexion HTTPS du client, acceptez l’adresse du proxy avec [`trustedProxies(...)`](../../security/proxies/) et faites envoyer les en-têtes de transfert par le proxy. L’[adaptateur pac4j](../../security/pac4j/) en a également besoin. Sinon, appelez `options.setAllowSchemeMismatch(true)` pour accepter ces requêtes de n’importe quel pair.
+  - N’activez ce paramètre que si les clients peuvent atteindre l’écouteur uniquement par votre proxy. Toute personne qui se connecte directement peut choisir le schéma renvoyé par `scheme()`, `url()` et `effectiveUrl()`. CORS et CSRF comparent les origines avec ce schéma.
+  - Ce paramètre n’accorde aucune confiance aux en-têtes de transfert. Sans `trustedProxies(...)`, `isSecure()` et `isEffectivelySecure()` renvoient `false` pour ces requêtes, même si le client a utilisé HTTPS. Ne considérez pas le schéma de l’URL comme une preuve de l’utilisation de HTTPS.
+  - Marquez les cookies de session comme `Secure` avec [`setSecureCookies(true)`](../../security/sessions/) au lieu de vous fier au schéma.
+- **Compression**. Appelez `options.setCompression(true)` pour activer gzip sur les réponses éligibles. Utilisez `response.disableCompression()` pour y renoncer sur une réponse donnée. La réponse `HEAD` d’un fichier comporte les mêmes `Content-Encoding` et `ETag` que le `GET` correspondant. Les corps des requêtes entrantes ne sont pas décompressés automatiquement.
+
+Vous pouvez charger `Options` depuis une configuration externe et personnaliser Jetty avant le démarrage.
+
+- Les [fonctions de rappel Jetty](../native-configuration/) peuvent remplacer les paramètres de transport initiaux. Shoostr applique toujours ses limites aux corps de requête mis en mémoire tampon et aux réponses préparées.
+- Choisissez votre propre analyseur de configuration externe. S’il construit `Options` et n’appelle que les setters des propriétés fournies, les paramètres omis conservent leurs valeurs par défaut. La conversion des durées et les paramètres multipart imbriqués dépendent de l’analyseur et de la façon dont vous le configurez.
+
+## Exemple
+
+`ServerOptionsExample.application(String host, int port)` configure l’écouteur et enregistre `POST /echo` pour renvoyer le texte reçu dans le corps. La méthode renvoie une application non démarrée. L’appelant peut terminer sa configuration avant le démarrage et se charge de la fermer.
+
+- `setMaxRequestHeaderBytes(1024)` fixe la limite des en-têtes de requête. L’analyseur HTTP rejette avec `431` les en-têtes trop volumineux avant l’exécution du gestionnaire du point de terminaison.
+- `setMaxRequestBytes(1024)` fixe la limite du corps de requête mis en mémoire tampon. Un corps trop volumineux reçoit `413`.
+- La fabrique fixe aussi une limite de 2 048 octets pour la réponse préparée et une mémoire tampon de diffusion de 4 096 octets. Les paramètres multipart conservent leurs valeurs par défaut.
+
+<Code code={application} lang="java" title="ServerOptionsExample.java" />
+
+## Test
+
+Tous les tests démarrent une application créée par `ServerOptionsExample.application("127.0.0.1", 0)` et lui envoient des requêtes HTTP.
+
+- Le test de démarrage direct appelle `app.start()`, lit le port attribué et envoie une requête d’écho. Il vérifie aussi que l’analyseur HTTP configuré renvoie `431` pour des en-têtes trop volumineux.
+- Les autres tests utilisent `TestServer`, qui remplace l’adresse de l’écouteur par un port disponible de l’interface de bouclage et se charge d’arrêter l’application. Ils vérifient un écho ordinaire, un corps de 1 024 octets accepté et un corps de 1 025 octets qui reçoit `413`.
+
+<Code code={test} lang="java" title="ServerOptionsExampleTest.java" />
+
+## Étape suivante
+
+Ensuite, [traitez les données d’entrée en continu](../../bodies/streaming-input/) pour lire un corps sans le mettre en mémoire tampon comme une valeur unique.

@@ -1,0 +1,50 @@
+---
+title: "HTTP メソッドを登録する"
+description: "HTTP メソッドごとにハンドラーを登録し、HEAD と OPTIONS を処理します。404 と 405 の違いも確認します。"
+next:
+  label: "パスを照合してパラメーターを取り出す"
+  link: ../patterns/
+prev:
+  label: "最初の HTTP リクエストを処理する"
+  link: ../../start/first-request/
+---
+
+import { Code } from '@astrojs/starlight/components';
+import application from '../../../../../../examples/03-routing/src/main/java/io/github/suppierk/shoostr/example/routing/MethodsExample.java?raw';
+import test from '../../../../../../examples/03-routing/src/test/java/io/github/suppierk/shoostr/example/routing/MethodsExampleTest.java?raw';
+
+## 説明
+
+1 つのパスで複数の HTTP メソッドに対応できます。メソッドごとに、レスポンスを用意する Java のコールバックであるハンドラーを登録します。この例では、`GET /notes` はテキストを返し、`POST /notes` は `201` を返します。
+
+`FOO` や小文字の `get` など、Shoostr が認識しないメソッドには、どのパスでも `501` を返します。認識できるメソッドの場合、パスに一致するルートがなければ `404` を返します。パスは一致しても、要求されたメソッドを処理するルートがなければ、`Allow` ヘッダーを付けて `405` を返します。
+
+通常のルートの場合、`Allow` には、[パス全体に一致する](../patterns/)すべてのルートに登録されたメソッドが列挙されます。より具体性の低いルートも対象になります。
+
+自動生成されるレスポンスは、[ステータスレンダラー](../../errors/statuses/)でカスタマイズできます。
+
+通常の `GET` ルートは `GET` だけを処理します。この例の `/read-only` は、`HEAD` と `OPTIONS` のどちらにも `405` を返します。これらのメソッドが必要な場合は、明示的に登録してください。
+
+[静的リソースのマウント](../../resources/static/)は、存在するファイルに対する `HEAD` を処理します。[CORS ポリシー](../../security/cors/)は、許可されたプリフライトリクエストに `204` で直接応答できます。
+
+WebSocket のハンドシェイクは [WebSocket API](../../websockets/managed/) で登録します。Shoostr は、[WebSocket 用の HTTP/2 拡張 `CONNECT`](../../websockets/native/)を通常の `CONNECT` のルーティングとは別に処理します。
+
+## 実装例
+
+この例では、起動前に `/notes` へ 7 つのメソッドを登録します。`HEAD` ハンドラーは `X-Notes-Mode` を設定し、空のボディを返します。`OPTIONS` ハンドラーは `204` を返し、`/notes` に登録されたメソッドを `Allow` に設定します。
+
+専用の登録メソッドがない HTTP メソッドには `route(...)` を使います。この例では、メソッドを表す定数 `HttpMethods.PROPFIND` を渡して `/properties` を登録します。文字列を受け取るオーバーロードは、既知のメソッド名だけを大文字と小文字を区別して受け付けます。登録時に `"PROPFIND"` は受け付けますが、`"get"` と `"FETCH"` は `IllegalArgumentException` で拒否します。
+
+<Code code={application} lang="java" title="MethodsExample.java" />
+
+## テスト
+
+HTTP テストでは、`MethodsExample.application()` でアプリケーションを作成します。`TestServer` はループバックインターフェースの空きポートでアプリケーションを起動し、フィクスチャを閉じるとアプリケーションも停止します。
+
+テストでは、登録した各メソッドにリクエストを送り、明示的に登録した `HEAD` と `OPTIONS` のレスポンスを確認し、未知のパス（`404`）と未対応のメソッド（`405`）を区別します。`Allow` に複数のメソッドが並ぶ場合は集合として比較するため、ヘッダー内の順序は結果に影響しません。登録だけを対象とする別のテストでは、`"PROPFIND"` が受け付けられ、`"get"` と `"FETCH"` が拒否されることを確認します。
+
+<Code code={test} lang="java" title="MethodsExampleTest.java" />
+
+## 次のステップ
+
+次に、[パスを照合してパラメーターを取り出し](../patterns/)、URL に含まれる値を受け取ります。

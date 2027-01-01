@@ -1,0 +1,54 @@
+---
+title: "Establecer y consultar las cabeceras de respuesta"
+description: "Sustituye o añade campos de cabecera de la respuesta, lee sus valores y guarda instantáneas inmutables antes de hacer más cambios."
+next:
+  label: "Redirigir una solicitud"
+  link: ../redirects/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/06-responses/src/main/java/io/github/suppierk/shoostr/example/responses/ResponseHeadersExample.java?raw';
+import test from '../../../../../../examples/06-responses/src/test/java/io/github/suppierk/shoostr/example/responses/ResponseHeadersExampleTest.java?raw';
+
+## Descripción
+
+Usa `setHeader(...)` para sustituir los valores de un campo y `addHeader(...)` para añadir un campo independiente. Al leer los valores, cada campo se mantiene separado y las comas que contenga siguen formando parte de su valor.
+
+Los nombres de los campos no distinguen entre mayúsculas y minúsculas, tampoco en las instantáneas. Pasa una cadena directamente u obtén el nombre que se transmite a partir de una constante de `HttpHeaders` con `value()`.
+
+| Operación | Método |
+| --- | --- |
+| Sustituir todos los valores por uno | `setHeader(name, value)` |
+| Añadir un campo independiente | `addHeader(name, value)` |
+| Eliminar todos los campos con ese nombre | `removeHeader(name)` |
+| Leer el primer valor | `header(name)` devuelve `null` cuando el campo está ausente. |
+| Leer todos los valores en orden | `headers(name)` devuelve una lista vacía cuando el campo está ausente. |
+| Obtener una instantánea de todos los campos | `headerMap()` |
+
+`headers(name)` y `headerMap()` devuelven instantáneas inmutables. Los cambios posteriores en la respuesta no las alteran.
+
+Shoostr gestiona `Content-Length` y `Transfer-Encoding` como parte de la delimitación de los mensajes HTTP. Establecer, añadir o eliminar cualquiera de estos campos mediante la API de cabeceras de respuesta lanza `IllegalArgumentException`.
+
+## Ejemplo
+
+El endpoint `/headers` guarda dos campos `Link` en una instantánea antes de añadir otro, sustituir un campo de modo y eliminar un campo temporal. El cuerpo devuelve tanto los valores actuales como los de la instantánea, que no cambian. `HttpHeaders` proporciona los nombres estándar y también admite nombres personalizados explícitos con `HttpHeaders.of(...)`.
+
+Establece las cabeceras antes de que se confirme la respuesta. Accede a la `Response` activa solo desde el hilo propietario y mientras se procesa la solicitud. Consulta [líneas de campos HTTP](https://www.rfc-editor.org/rfc/rfc9110.html#section-5.2) para saber cómo interpretan los destinatarios los campos repetidos.
+
+<Code code={application} lang="java" title="ResponseHeadersExample.java" />
+
+`HttpHeaders.of(name)` valida un nombre personalizado y conserva su grafía sin registrarlo. `HttpHeaders.httpHeader(name)` busca entre los nombres integrados sin distinguir mayúsculas de minúsculas y devuelve un `Optional` vacío si el nombre es desconocido. La búsqueda incluye entradas históricas y reservadas. El nombre reservado `CLOSE` identifica una opción de conexión. No lo uses como campo de respuesta.
+
+## Prueba
+
+Las pruebas HTTP crean la aplicación con `ResponseHeadersExample.application()`. `TestServer` la inicia en un puerto libre de la interfaz de bucle local y la detiene al cerrar el entorno de prueba.
+
+El cliente recibe tres campos `Link` independientes. El primero conserva en un solo valor sus dos elementos separados por comas. `X-Mode` cambia a `ready` y `X-Temporary` se elimina, mientras que la instantánea anterior conserva `draft` y dos campos `Link`.
+
+La prueba de instantáneas comprueba la búsqueda sin distinguir mayúsculas de minúsculas, un campo ausente y la inmutabilidad tanto del mapa como de sus listas. La prueba de delimitación comprueba que los tres métodos de modificación rechazan `Content-Length` y `Transfer-Encoding` con `IllegalArgumentException`. Shoostr sigue enviando `Content-Length: 7` en la respuesta de la prueba.
+
+<Code code={test} lang="java" title="ResponseHeadersExampleTest.java" />
+
+## Siguiente paso
+
+A continuación, [redirige una solicitud](../redirects/) y elige el destino y el código de estado de la redirección.

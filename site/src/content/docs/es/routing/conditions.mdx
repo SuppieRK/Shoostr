@@ -1,0 +1,41 @@
+---
+title: "Controlar la disponibilidad de las rutas con condiciones"
+description: "Condiciona la disponibilidad de las rutas a un indicador dinámico o a un predicado sobre la solicitud sin modificar su registro."
+next:
+  label: "Ejecutar hooks del ciclo de la solicitud y detectar su fin"
+  link: ../../lifecycle/hooks/
+---
+
+import { Code } from '@astrojs/starlight/components';
+import application from '../../../../../../examples/03-routing/src/main/java/io/github/suppierk/shoostr/example/routing/ConditionalRoutesExample.java?raw';
+import test from '../../../../../../examples/03-routing/src/test/java/io/github/suppierk/shoostr/example/routing/ConditionalRoutesExampleTest.java?raw';
+
+## Descripción
+
+Activa o desactiva una ruta en tiempo de ejecución. Regístrala una sola vez y controla su disponibilidad con un indicador dinámico o una condición sobre la solicitud. Para comprobar credenciales y permisos, consulta cómo [exigir autenticación en rutas y grupos](../../security/authentication/).
+
+Usa `when(...)` para registrar rutas condicionales. Un `BooleanSupplier` consulta un indicador de la aplicación. Un `Predicate<Request>` evalúa la solicitud actual.
+
+Shoostr selecciona una ruta según el método y la ruta de la URL. Una vez superadas las comprobaciones de admisión, incluida la autenticación si se requiere, evalúa las condiciones de la ruta desde el ámbito más externo hacia el más interno. Al primer `false` devuelve `404` con `Cache-Control: no-store`, sin probar otras rutas coincidentes.
+
+Los métodos disponibles se determinan a partir de las rutas registradas. El método de una ruta no disponible puede seguir apareciendo en la cabecera `Allow` de una respuesta `405` generada por Shoostr.
+
+## Ejemplo
+
+Pasa un indicador dinámico a `application(...)`. La ruta `/preview/latest` solo está disponible mientras el indicador devuelva true y la consulta incluya `preview=true`. El comodín final atiende las demás rutas de vista previa, pero no se vuelve a intentar si falla la condición del endpoint seleccionado.
+
+<Code code={application} lang="java" title="ConditionalRoutesExample.java" />
+
+## Prueba
+
+Las pruebas HTTP crean la aplicación con `ConditionalRoutesExample.application(...)`. `TestServer` la inicia en un puerto libre de la interfaz de bucle local y la detiene al cerrar el entorno de prueba.
+
+La prueba del indicador dinámico lo activa y lo desactiva sin reiniciar la aplicación y obtiene sucesivamente `404`, `200` y `404`. Aunque el indicador esté activado, la ruta sigue exigiendo `preview=true`. La prueba del comodín final comprueba que `/preview/latest` devuelve `404` mientras que `/preview/other` sigue llegando a la ruta alternativa. `PUT /preview/latest` recibe `405` con `GET` y `POST` en `Allow` incluso cuando las rutas condicionales no están disponibles. Otra prueba comprueba que el método de fábrica del ejemplo rechaza un indicador nulo.
+
+La prueba del orden de evaluación envía `preview=%FF`. Con el indicador desactivado, la solicitud recibe `404` antes de que la condición interna lea la consulta. Con el indicador activado, la condición interna intenta decodificar el valor y provoca una respuesta `400`.
+
+<Code code={test} lang="java" title="ConditionalRoutesExampleTest.java" />
+
+## Siguiente paso
+
+A continuación, [ejecuta hooks del ciclo de vida de la solicitud y detecta su fin](../../lifecycle/hooks/) para ver a qué puede acceder cada hook.

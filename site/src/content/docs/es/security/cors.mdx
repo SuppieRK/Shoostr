@@ -1,0 +1,93 @@
+---
+title: "Permitir solicitudes de otros orígenes con CORS"
+description: "Configura CORS para los orígenes permitidos en el navegador. Admite respuestas a solicitudes con credenciales, procesa solicitudes preliminares y expón las cabeceras de respuesta elegidas."
+next:
+  label: "Confiar en cabeceras de proxy e interpretar metadatos reenviados"
+  link: ../proxies/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/14-security/src/main/java/io/github/suppierk/shoostr/example/authentication/CorsExample.java?raw';
+import test from '../../../../../../examples/14-security/src/test/java/io/github/suppierk/shoostr/example/authentication/CorsExampleTest.java?raw';
+
+## Descripción
+
+Usa el intercambio de recursos entre orígenes (CORS) para indicar al navegador qué orígenes pueden leer tus respuestas y qué pueden enviar tras una solicitud preliminar. Verifica por separado la identidad de quien llama mediante [autenticación](../authentication/).
+
+1. Crea una `CorsPolicy` con los orígenes, métodos y cabeceras de solicitud permitidos. Pásala a `new Cors(policy)`.
+2. En la función de configuración de una ruta o grupo, usa el objeto `Lifecycle` que recibes para llamar a `lifecycle.withExtension(cors)`. Shoostr realiza la configuración común la primera vez que seleccionas la extensión.
+3. Para usar la política como predeterminada en toda la aplicación, llama a `app.withExtension(cors)` antes de registrar las rutas. Llama a `lifecycle.withoutExtension(cors)` en cada ruta o grupo que quieras excluir.
+
+Un grupo transmite su selección a todos los descendientes registrados en él, incluidos los puntos de montaje de recursos estáticos y las rutas SSE. Un endpoint registrado por separado utiliza su propio ámbito aunque su URL empiece por el prefijo del grupo.
+
+- Los elementos secundarios heredan la política completa. Para sustituirla, llama a `lifecycle.withExtension(cors).policy(replacement)`.
+- La política de sustitución usa sus propios valores predeterminados para las opciones omitidas y sus propias colecciones de orígenes, métodos y cabeceras. Las políticas del elemento superior y de los demás elementos del mismo nivel siguen vigentes en sus ámbitos.
+- Selecciona la misma instancia de `Cors` para sustituir una política o restablecer la protección tras una exclusión. Seleccionarla varias veces solo aplica la extensión una vez. Si llamas varias veces a `policy(...)`, se aplica íntegramente la última política.
+
+| Opción | Valores predeterminados y restricciones de una política independiente |
+| --- | --- |
+| Orígenes | Ninguno. Especifica orígenes exactos con el esquema y el puerto si no es el predeterminado. Omite la ruta y la barra final. |
+| Métodos | `GET` y `HEAD`. Un conjunto vacío no permite ningún método. Con `allMethods()` se permite cualquier nombre de método sintácticamente válido. |
+| Cabeceras de solicitud permitidas | Solo las de la lista de cabeceras de solicitud seguras del navegador. |
+| Cabeceras de respuesta expuestas | Solo las de la lista de cabeceras de respuesta seguras del navegador. |
+| Credenciales | `false`. Para permitir el intercambio con credenciales, especifica los orígenes exactos y nombra todas las cabeceras que quieras exponer. |
+| Duración máxima | Cinco segundos. Usa `0` para desactivar la caché del navegador para las solicitudes preliminares. |
+
+Un comodín de origen o de cabecera sustituye a todos los demás valores de su colección. La respuesta preliminar enumera el método y las cabeceras solicitados que han superado la validación, incluso si se usan comodines para métodos y cabeceras de solicitud. Consulta el [protocolo CORS de Fetch](https://fetch.spec.whatwg.org/#http-cors-protocol).
+
+El navegador envía una solicitud preliminar `OPTIONS` con `Origin` y `Access-Control-Request-Method` sin incluir credenciales. Consulta las [reglas de Fetch para las credenciales](https://fetch.spec.whatwg.org/#cors-protocol-and-credentials).
+
+- Shoostr busca el destino según el método solicitado antes de la autenticación, la comprobación de CSRF y la gestión de sesiones nativas.
+- Una solicitud preliminar admitida recibe `204` con el tiempo de caché configurado y los campos `Vary` necesarios. Shoostr la procesa sin necesidad de un manejador de `OPTIONS`.
+- Los hooks de la aplicación que comprueban las cabeceras para admitir la solicitud siguen ejecutándose. Una solicitud preliminar admitida omite la autenticación, la comprobación de CSRF, la gestión de sesiones nativas, las condiciones del destino, los hooks locales y el manejador de destino.
+
+| Resultado de la solicitud preliminar | Estado |
+| --- | --- |
+| La política del destino registrado permite el intercambio | `204` |
+| La política del destino registrado deniega el intercambio o el destino no tiene política CORS | `403` |
+| Campos CORS mal formados | `400` |
+| No hay destino para la ruta o el método solicitado | El habitual `404` o `405` |
+
+Shoostr comprueba las solicitudes reales entre orígenes incluso si se ha usado una respuesta preliminar en caché. Si falta permiso, devuelve `403` antes de ejecutar el manejador y no autoriza el intercambio. Los datos CORS mal formados provocan un `400`. Una vez que CORS admite una solicitud real, tanto los fallos de autenticación como los errores generados por el framework conservan las cabeceras de intercambio y `Vary` aplicables, incluso tras restablecer la respuesta.
+
+Las solicitudes sin `Origin` y las del mismo origen siguen el enrutamiento normal. Las solicitudes `OPTIONS` ordinarias usan su propia ruta y la política correspondiente. Excluir una ruta de CORS mantiene el acceso HTTP normal y elimina tanto la autorización automática del intercambio como el rechazo en función del origen para las solicitudes reales. Protege las escrituras basadas en cookies frente a [CSRF](../csrf/). Para WebSockets, valida el origen del navegador [comprobando Origin durante el establecimiento de la conexión](../../websockets/managed/).
+
+Los métodos del constructor de políticas que reciben colecciones requieren un primer valor y aceptan argumentos adicionales opcionales. Para colecciones calculadas o explícitamente vacías, pasa un conjunto. Cada llamada sustituye esa opción y `build()` valida la política completa. Tanto `new Cors(policy)` como la sustitución en un ámbito validan y copian la política proporcionada. El configurador del ámbito solo admite cambios durante el registro.
+
+| Método | Cabeceras configuradas |
+| --- | --- |
+| `policy.allowedHeaders()` | Cabeceras de solicitud permitidas en la comprobación preliminar. |
+| `policy.exposedHeaders()` | Cabeceras de respuesta adicionales que pueden leer los scripts del navegador. |
+
+Ambos métodos devuelven conjuntos inmutables de `HttpHeaders`. Usa `cors.policy()` para obtener una copia defensiva de la política base de la extensión. Guarda la política de sustitución en una variable si otra parte de la aplicación necesita los nombres de sus cabeceras.
+
+## Ejemplo
+
+La política de la aplicación permite que `https://app.example` lea las respuestas a `GET` y `POST`. En las solicitudes preliminares se pueden solicitar `Authorization` y `Content-Type`, y los scripts pueden leer `X-Request-Id` en las respuestas reales. Se permite el intercambio con credenciales y los resultados de las solicitudes preliminares se conservan en caché durante 600 segundos.
+
+| Ámbito | Política |
+| --- | --- |
+| Valores predeterminados de la aplicación, incluida la ruta `/messages` | Usa la política de aplicación descrita arriba. |
+| Grupo `/reports` | Sustituye la política predeterminada por otra con el origen `https://reports.example` y la cabecera de solicitud `X-Report-Format`. Desactiva el intercambio con credenciales y la caché de solicitudes preliminares. |
+| `/health` | Excluye CORS y mantiene el acceso por HTTP normal. |
+| Ruta `/reports/outside` registrada por separado en las pruebas | Usa los valores predeterminados de la aplicación. |
+
+El endpoint de informes devuelve `403` al origen de la aplicación. El endpoint de mensajes devuelve `403` al origen de los informes.
+
+<Code code={application} lang="java" title="CorsExample.java" />
+
+## Prueba
+
+Las pruebas inician la aplicación creada con `CorsExample.application()` mediante `TestServer` en un puerto libre de la interfaz de bucle local. El entorno de prueba se encarga de detenerla.
+
+- Las pruebas de solicitudes preliminares verifican los campos de respuesta, la sustitución completa de la política y el rechazo de métodos, orígenes y cabeceras no permitidos.
+- Las pruebas de enrutamiento verifican que no se concede el intercambio si falta el destino. También comprueban la exclusión de la ruta de estado y los valores predeterminados de la aplicación en una ruta registrada por separado.
+- En la prueba de autenticación, el entorno lanza `AuthenticationRequiredException` al procesar la solicitud real. La solicitud preliminar tiene éxito y la solicitud real posterior recibe `401` con las cabeceras de intercambio.
+
+Estas pruebas HTTP verifican el estado y las cabeceras del servidor. Para comprobar cómo aplica el navegador la política y cómo envía las cookies se necesitan pruebas en el navegador.
+
+<Code code={test} lang="java" title="CorsExampleTest.java" />
+
+## Siguiente paso
+
+A continuación, [configura los proxies de confianza](../proxies/) para separar la política del navegador de la confianza en los datos de reenvío.

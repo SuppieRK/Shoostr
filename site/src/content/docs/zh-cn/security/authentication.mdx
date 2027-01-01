@@ -1,0 +1,62 @@
+---
+title: "为路由和路由组启用强制身份验证"
+description: "为路由或路由组选择身份验证器，提供已验证的主体信息，并区分要求身份验证的 401 和已验证身份但拒绝访问的 403。"
+next:
+  label: "使用 pac4j 直接客户端进行身份验证"
+  link: ../pac4j/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/14-security/src/main/java/io/github/suppierk/shoostr/example/authentication/RouteAuthenticationExample.java?raw';
+import test from '../../../../../../examples/14-security/src/test/java/io/github/suppierk/shoostr/example/authentication/RouteAuthenticationExampleTest.java?raw';
+
+## 说明
+
+对于受保护的路由，如果凭据缺失或无效，服务器会返回 `401`，要求调用方进行身份验证。如果调用方的身份已通过验证，但无权执行该操作，则返回 `403`。
+
+身份验证负责核实凭据，确认谁在发起请求。身份验证器将该身份作为主体关联到请求。授权则决定该主体可以执行哪些操作。
+
+请实现 `handle(request, response)` 方法，这是 `AuthenticationExtension` 要求提供的方法。在运行局部和应用级准入钩子以及端点处理器之前，Shoostr 会调用此方法，传入当前的 `Request` 和 `Response`。
+
+1. 在 `handle(...)` 中验证凭据。如果凭据缺失或无效，则抛出 `AuthenticationRequiredException(challenge)`，发送状态码为 `401` 且带有 `WWW-Authenticate` 响应头的响应。
+2. 使用 `request.principal(...)` 设置已验证的身份。主体记录身份验证器确认的身份。你的代码负责验证凭据。
+3. 检查该身份是否有权执行操作。在此示例中，如果身份已验证的调用方权限不足，管理端点就会抛出 `ForbiddenException` 并返回 `403`。
+
+Shoostr 提供了不可重写的 `configure(...)` 实现。身份验证器结合了两个接口，分别是为整个应用提供默认设置的 `ApplicationExtension` 和用于在路由或路由组上选择验证器的 `RouteExtension`。
+
+使用[传给路由或路由组配置回调的 `Lifecycle`](../../extensions/route-metadata/#说明) 为相应作用域选择身份验证器。
+
+- 调用 `lifecycle.withExtension(authentication)` 保护路由或路由组。Shoostr 在首次选用身份验证器时完成初始化，并负责清理。子路由继承路由组的选择。
+- 要默认保护路由，请在注册路由前调用 `app.withExtension(authentication)`。在公开路由或路由组上调用 `lifecycle.withoutExtension(authentication)` 即可排除该实例。
+- 在下级路由或路由组中调用 `lifecycle.withExtension(authentication)` 可以重新启用同一实例。排除后，该分支仍然只能选择原来的身份验证器实例。
+- 不同作用域可以使用不同的身份验证器。每个端点最多只能要求使用一个实例。如果选择冲突，Shoostr 会在注册时拒绝该配置。
+
+## 示例
+
+此示例保护 `/private` 路由组，并在其中一个端点检查调用方的身份是否为 `admin`。
+
+| 路由 | 访问权限 |
+| --- | --- |
+| `/public` | 公开 |
+| `/private/me` | 身份验证器验证通过的任何身份 |
+| `/private/admin` | 仅限已验证的 `admin` 身份 |
+
+身份验证器要求请求中有且仅有一个 `Authorization` 请求头，且仅在识别出 Bearer 令牌时才设置主体。端点处理器会在处理请求时读取该主体。
+
+固定的 Bearer 令牌仅用于本地测试。请根据令牌格式的要求，将查表逻辑替换为凭据验证和权限检查。部署后，请通过 HTTPS 处理携带 Bearer 令牌的请求。参见 [Bearer 令牌的使用](https://www.rfc-editor.org/rfc/rfc6750.html#section-5.3)。
+
+如需使用已配置的凭据客户端和基于角色的授权器，请参见 [pac4j 适配器](../pac4j/)。如需在浏览器中使用原生会话登录，请参见[使用会话 Cookie 登录和退出](../login-logout/)。
+
+<Code code={application} lang="java" title="RouteAuthenticationExample.java" />
+
+## 测试
+
+测试在环回接口的可用端口上启动 `RouteAuthenticationExample.application()`，使用的测试工具 `TestServer` 也负责关闭应用。
+
+在两条私有路由上，凭据缺失、无效或重复的 HTTP 请求都会收到要求身份验证的 `401` 响应。有效令牌可在 `/private/me` 标识调用方。在 `/private/admin` 上，已验证的读者会收到 `403`，已验证的管理员则能成功访问。即使凭据无效，公开端点也会响应请求。测试还覆盖了 `Bearer` 大小写混用以及身份验证方案与令牌间有多个空格的情况。
+
+<Code code={test} lang="java" title="RouteAuthenticationExampleTest.java" />
+
+## 下一步
+
+接下来，[使用 pac4j 进行身份验证](../pac4j/)，接入已配置的凭据客户端。

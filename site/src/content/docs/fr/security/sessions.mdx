@@ -1,0 +1,64 @@
+---
+title: "Conserver l’état de la session et renouveler son identifiant"
+description: "Conservez l’état des sessions HTTP avec Jetty. Configurez les cookies de session et le stockage sur fichiers, renouvelez les identifiants de session et invalidez les sessions."
+next:
+  label: "Protéger les écritures avec cookies contre les attaques CSRF"
+  link: ../csrf/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/14-security/src/main/java/io/github/suppierk/shoostr/example/authentication/SessionExample.java?raw';
+import test from '../../../../../../examples/14-security/src/test/java/io/github/suppierk/shoostr/example/authentication/SessionExampleTest.java?raw';
+
+## Description
+
+Utilisez une session HTTP pour conserver l’état de l’application entre les requêtes en l’associant à un identifiant de session. Un attribut de requête ne dure que le temps d’un échange. Le principal identifie l’appelant. Si la session contient des données de compte, vérifiez l’identité de l’appelant par [authentification](../authentication/).
+
+Cet exemple enregistre le thème choisi dans une session Jetty. Il crée une session à la demande, renouvelle son identifiant puis invalide la session et efface l’état enregistré.
+
+- Appelez `app.sessions()` pour activer les sessions ou `app.sessions(handler -> ...)` pour configurer le gestionnaire de Jetty.
+- Pour les requêtes ordinaires, Shoostr utilise un seul gestionnaire de sessions pour toute l’application. Il crée une session à la demande du code applicatif. Utilisez l’API standard de la requête pour y accéder.
+
+| Méthode | Résultat |
+| --- | --- |
+| `getSession()` | Lit la session existante sans en créer de nouvelle. Renvoie un `Optional` vide en l’absence de session ou si les sessions sont désactivées. |
+| `getOrCreateSession()` | Renvoie la `Session` native en cours, même après l’engagement de la réponse. Pour créer une session manquante, il faut que la réponse soit encore modifiable et que la gestion des sessions soit disponible. Sinon, la tentative de création lève une `IllegalStateException`. |
+| `renewSessionId()` | Modifie l’identifiant d’une session existante, conserve ses attributs et met à jour le cookie avant l’engagement de la réponse. |
+| `session.invalidate()` | Invalide la session et efface son état enregistré. |
+
+La fonction de configuration reçoit le `SessionHandler` natif après l’exécution des fonctions de rappel `modifyServer(...)` et avant le démarrage. Configurez-y les attributs du cookie, le délai d’inactivité, le cache et le stockage des données. Shoostr gère ces composants. Conservez donc les liens du gestionnaire avec le serveur et ses composants enfants. Consultez la [documentation de Jetty sur les sessions](https://jetty.org/docs/jetty/12.1/programming-guide/server/session.html).
+
+Pour réserver le cookie à l’hôte qui l’émet, laissez le domaine indéfini. Si un proxy termine la connexion TLS et transmet les requêtes à Jetty en HTTP non chiffré, utilisez `handler.setSecureCookies(true)` pour ajouter l’attribut `Secure` au cookie à chaque émission. Le seul fait de faire confiance aux informations transmises par le proxy ne modifie pas la politique de cookies configurée dans Jetty.
+
+Passez à `SessionExample.application(directory)` un répertoire privé existant, situé en dehors de tout point de montage de ressources publiques. Utilisez des attributs de session sérialisables. Conservez le répertoire de stockage et la configuration du contexte natif entre les redémarrages. Utilisez des répertoires distincts pour les espaces de stockage indépendants. La fermeture de l’application arrête les composants de session et laisse en place les fichiers gérés par l’appelant.
+
+## Exemple
+
+L’exemple émet un cookie `PREFERENCES` réservé à l’hôte courant avec les attributs `Secure`, `HttpOnly` et `SameSite=Strict`. Le paramètre `Max-Age` vaut 900 secondes et détermine combien de temps le navigateur conserve le cookie. Un délai d’inactivité distinct, également de 900 secondes, détermine combien de temps une session inutilisée reste valide dans Jetty.
+
+| Route | Comportement |
+| --- | --- |
+| `GET /preferences/session` | Crée une session si nécessaire et choisit le thème `dark` si aucun thème n’est défini. |
+| `GET /preferences/state` | Utilise `getSession()` pour lire le thème actuel ou renvoyer `absent`. |
+| `POST /preferences/renew` | Modifie l’identifiant et conserve les attributs. En l’absence de session, une `NotFoundException` produit une réponse `404`. |
+| `POST /preferences/reset` | Invalide la session si elle existe et renvoie `cleared`. |
+
+Après l’invalidation, vous pouvez appeler `getOrCreateSession()` dans la même requête avant l’engagement de la réponse. La nouvelle session possède un nouvel identifiant et aucun attribut enregistré. Accédez à l’état de la session pendant le traitement de la requête. Veillez à ce que les mises à jour d’attributs en plusieurs étapes restent sûres en cas de requêtes simultanées.
+
+Même avec `SameSite`, protégez les écritures authentifiées par cookie au moyen de [contrôles CSRF](../csrf/). Pour vérifier les identifiants, renouveler la session, fournir un nouveau jeton CSRF et gérer la déconnexion, consultez [Gérer la connexion et la déconnexion avec des cookies de session](../login-logout/). Hébergez sur des hôtes distincts les applications web qui ne se font pas mutuellement confiance et limitez leurs cookies à leur hôte respectif. Consultez les [recommandations sur les limites de confiance du navigateur](../csrf/#description).
+
+<Code code={application} lang="java" title="SessionExample.java" />
+
+## Test
+
+Les tests lancent l’application créée par `SessionExample.application(directory)` avec `TestServer` sur un port libre de l’interface de bouclage. L’environnement de test se charge de l’arrêter.
+
+Les tests vérifient les attributs du cookie et montrent qu’une requête sans cookie n’a pas accès à la préférence enregistrée. Ils confirment que le renouvellement conserve l’état sous le nouvel identifiant et que l’ancien cookie perd l’accès après le renouvellement ou l’invalidation. Un renouvellement sans session renvoie `404`. Un chemin de stockage incorrect provoque un échec avant le démarrage. Une seconde application qui utilise le même répertoire temporaire récupère la préférence.
+
+Les tests envoient explicitement le cookie en HTTP sur l’interface de bouclage pour vérifier le comportement du serveur. Dans une application déployée, le navigateur a besoin de HTTPS pour envoyer un cookie portant l’attribut `Secure`.
+
+<Code code={test} lang="java" title="SessionExampleTest.java" />
+
+## Étape suivante
+
+Ensuite, [protégez les écritures avec cookies](../csrf/) en exigeant une preuve liée à la session du navigateur.

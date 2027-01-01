@@ -1,0 +1,53 @@
+---
+title: "파일 범위 요청과 조건부 요청 처리하기"
+description: "파일의 단일 바이트 범위를 반환하고 If-None-Match 조건을 확인합니다. If-Range에는 강한 버전 식별자를 사용하고 HTTP 검증자와 애플리케이션 캐시를 구분합니다."
+next:
+  label: "정적 파일과 클래스패스 리소스 제공하기"
+  link: ../static/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/09-resources/src/main/java/io/github/suppierk/shoostr/example/resources/FileCachingExample.java?raw';
+import test from '../../../../../../examples/09-resources/src/test/java/io/github/suppierk/shoostr/example/resources/FileCachingExampleTest.java?raw';
+
+## 설명
+
+클라이언트가 이미 가지고 있는 파일을 재사용하거나 중단된 다운로드를 이어받을 수 있게 합니다. 애플리케이션이 선택한 파일을 `response.file(...)`로 제공하세요. Shoostr는 파일 검증자를 제공하고, 조건부 헤더를 평가하며, 한 번에 하나의 바이트 범위를 전송할 수 있습니다. 저장된 사본은 클라이언트가 관리합니다.
+
+아래 `GET` 엔드포인트에서 Shoostr는 범위를 고려하기 전에 전제 조건을 확인합니다. 전제 조건을 충족하지 못하면 부분 응답을 보내지 않습니다. `If-Match`는 `If-Unmodified-Since`보다 우선하고, `If-None-Match`는 `If-Modified-Since`보다 우선합니다.
+
+| 요청 조건 | 응답 |
+|--------------------------------------------------------------------|---------------------------------------------------|
+| `If-None-Match`가 일치하거나, 적용 가능한 날짜 조건에서 변경이 없음 | 본문과 `Content-Type`이 없는 `304` |
+| 적용 가능한 `If-Match` 또는 `If-Unmodified-Since` 전제 조건을 충족하지 못함 | 본문이 없는 `412` |
+| 충족할 수 있는 바이트 범위 하나 | `Content-Range`와 선택된 바이트를 포함한 `206` |
+| 유효하지만 충족할 수 없는 범위 | `Content-Range: bytes */length`를 포함한 `416` |
+| 지원되지 않거나, 여러 개이거나, 형식이 잘못된 범위 | 전체를 담은 `200` 응답 |
+
+Shoostr는 원래 응답 상태 코드가 `200`이 될 `GET` 요청에서만 `Range`를 고려합니다.
+
+[강한 ETag](https://www.rfc-editor.org/rfc/rfc9110.html#section-8.8.1)는 정확한 버전을 식별하며, 파일의 바이트가 바뀔 때마다 함께 바뀌어야 합니다. 요청에 `If-Range`가 있으면 Shoostr는 이 헤더가 파일의 현재 강한 ETag와 일치할 때만 범위를 적용합니다. `If-Range`에 약한 태그, 일치하지 않는 태그, 날짜가 있으면 전체 파일을 반환합니다.
+
+전송이 끝날 때까지 선택한 파일을 사용할 수 있게 하고 내용을 변경하지 마세요. [파일 다운로드](../downloads/)를 참고하세요.
+
+## 예제
+
+이 예제는 고정된 파일 버전 하나를 제공합니다. 파일을 선택하기 전에 강한 ETag `"revision-1"`을 설정하여 클라이언트가 `If-Range`에 이 태그를 보낼 수 있게 합니다.
+
+이 리터럴은 이 예제의 고정 버전에만 사용하세요. 내용이 바뀌는 파일에는 버전과 연결된 강한 태그를 지정하거나 Shoostr가 검증자를 생성하게 하세요.
+
+파일 응답과 [정적 마운트](../static/)는 모두 조건부 요청을 처리합니다. 비공개 파일을 선택하기 전에 반드시 권한을 확인하세요. 조건부 요청과 범위 요청도 마찬가지입니다.
+
+<Code code={application} lang="java" title="FileCachingExample.java" />
+
+## 테스트
+
+`TestServer`는 `FileCachingExample.application(file)`로 만든 애플리케이션을 루프백 인터페이스에서 사용 가능한 포트로 시작하고, 픽스처를 닫을 때 애플리케이션도 종료합니다.
+
+테스트는 10바이트 파일을 사용해 선택한 범위나 전체 응답으로 반환되는 정확한 바이트를 확인합니다. ETag 조건이 날짜 조건보다 우선하는지, 전제 조건을 충족하지 못하면 범위를 선택하기 전에 `412`를 반환하는지도 확인합니다.
+
+<Code code={test} lang="java" title="FileCachingExampleTest.java" />
+
+## 다음 단계
+
+다음으로 [정적 리소스를 제공](../static/)하면서 디렉터리나 클래스패스 리소스 모음을 마운트해 보세요.

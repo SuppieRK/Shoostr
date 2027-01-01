@@ -1,0 +1,52 @@
+---
+title: "向 MCP 客户端请求输入并启用资源订阅"
+description: "使用 MCP 采样和表单征询功能，向指定客户端发送日志和进度通知，并为资源订阅提供实时更新和会话清理。"
+head:
+  - tag: title
+    content: "MCP 客户端输入与资源订阅 | Shoostr"
+next:
+  label: "启动并安全关闭应用"
+  link: ../../lifecycle/shutdown/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/17-mcp/src/main/java/io/github/suppierk/shoostr/example/mcp/McpInteractionsExample.java?raw';
+import test from '../../../../../../examples/17-mcp/src/test/java/io/github/suppierk/shoostr/example/mcp/McpInteractionsExampleTest.java?raw';
+
+## 说明
+
+MCP 服务器可以请求已连接的客户端提供输入，或通知它资源发生了变化。征询（elicitation）请求客户端收集结构化输入，采样（sampling）请求客户端生成一条消息。通过资源订阅，客户端可以请求接收变更通知。
+
+添加可选的 `shoostr-mcp` 库。参见 [Maven 和 Gradle 安装说明](../../start/libraries/)。
+
+安装的 `Mcp` 提供者将这些原生 SDK 回调连接到应用的 HTTP 端点。`McpHttpSecurity` 提供准入策略，`McpIdentity` 表示已获准入的调用方，且不保留活动的 HTTP 请求。本示例在调用可选的交互功能之前，会先检查客户端的能力。
+
+实现原生 MCP 回调，用于请求客户端输入和通知资源订阅者。在使用[表单征询](https://modelcontextprotocol.io/specification/2025-11-25/client/elicitation)或[采样](https://modelcontextprotocol.io/specification/2025-11-25/client/sampling)之前，请检查客户端声明的能力。批准、用户交互和模型访问由客户端自身的策略控制。采样是请求该客户端生成消息，并不会让 Shoostr 成为模型提供方。
+
+这个公开演示只共享不涉及机密的服务状态。MCP 端点和 HTTP 状态更新处理器都没有身份验证，因此在引入私有操作或用户专属数据之前，请先保护这两者。[MCP 安全示例](../security/)介绍了已验证的身份和会话所有权。受众表单只要求在开发人员和运维人员之间做出选择，绝不会索要密码、API 密钥或访问令牌。
+
+## 示例
+
+该工具先捕获当前状态，请求客户端选择受众，再根据该选择请求生成摘要。如果表单响应为拒绝或取消，它会原样保留该结果，不再进行采样。它会验证已接受的输入，并拒绝空白或非文本的摘要。服务器等待每个客户端回复的时间上限为两分钟，客户端也可以设置更短的超时。
+
+MCP 日志和进度通知只发送给发起调用的客户端，而不是所有会话。进度通知使用调用方提供的 `progressToken`，在开始、接受受众和完成摘要时更新。如果调用未提供该令牌，则不会产生进度通知。
+
+HTTP 更新处理器使用 `BadRequestException` 拒绝提交的无效状态文本，返回 `400`。它会去除首尾空白，只接受一行非空白的状态文本，长度不超过 80 个 UTF-16 代码单元。更新共享值后，它借助 `mcp.server()` 提供的管理访问通知 `status://current` 的订阅者。该资源支持订阅，但不支持资源列表变更通知。更新通知只表示发生了变化，并不携带持久的历史记录。如果多次更新重叠，随后的读取可能会看到更新的值。原生服务器的清理由 Shoostr 负责，因此不要自行关闭这个借用的服务器。
+
+对征询返回 `CANCEL` 会结束本示例的摘要流程，但并不会强制取消任意的 Java 任务。HTTP 流断开后，会话拥有的原生任务仍会继续运行。显式删除会话和关闭应用会结束适配器对会话的所有权，并取消其拥有的任务，但不保证能够强制停止外部操作。[传输示例](../server/)还说明了为何不支持 SSE 重放。
+
+有关其他原生 SDK 功能，请参阅[客户端根目录](https://modelcontextprotocol.io/specification/2025-11-25/client/roots)、[提示词和资源模板的参数补全](https://modelcontextprotocol.io/specification/2025-11-25/server/utilities/completion)以及 [URL 征询](https://modelcontextprotocol.io/specification/2025-11-25/client/elicitation)的协议参考。根目录并不会强制实施文件系统沙箱。接受 URL 征询只记录用户的同意，并不能证明外部流程已完成。
+
+<Code code={application} lang="java" title="McpInteractionsExample.java" />
+
+## 测试
+
+`TestServer` 是用于 HTTP 测试的测试服务器：它在环回接口的可用端口上启动应用，并负责将其关闭。
+
+真实的 SDK 客户端提供预先确定的表单和采样回复，验证仅面向单个客户端的通知，并在 HTTP 更新后收到资源变更。测试还涵盖能力缺失、拒绝和取消、无效回复、取消订阅和重新订阅、显式删除会话，以及在 HTTP 客户端保持打开时由服务器关闭流的情况。测试不会联系任何外部模型提供方。
+
+<Code code={test} lang="java" title="McpInteractionsExampleTest.java" />
+
+## 下一步
+
+接下来，[了解资源关闭](../../lifecycle/shutdown/)，协调应用和原生 SDK 的生命周期。

@@ -1,0 +1,55 @@
+---
+title: "Personnaliser les réponses d’erreur automatiques"
+description: "Personnalisez les réponses 404 et 405 générées, conservez l’en-tête Allow et choisissez une fonction de rendu d’erreur locale pour une route indisponible."
+next:
+  label: "Définir les conditions de disponibilité des routes"
+  link: ../../routing/conditions/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/08-errors/src/main/java/io/github/suppierk/shoostr/example/errors/GeneratedStatusExample.java?raw';
+import test from '../../../../../../examples/08-errors/src/test/java/io/github/suppierk/shoostr/example/errors/GeneratedStatusExampleTest.java?raw';
+
+## Description
+
+Personnalisez les réponses `404`, `405` et `501` que Shoostr génère avant d’appeler le gestionnaire d’un point de terminaison. Cet exemple utilise des fonctions de rendu par code d’état pour fournir son propre texte pour `404` et `405`. L’enregistrement fonctionne de la même manière pour `501`.
+
+| Origine du code d’état | Qui fournit la réponse |
+| ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------- |
+| Shoostr ne reconnaît la méthode de la requête sur aucun chemin (`501`). | La fonction de rendu par code d’état de l’application, si elle est enregistrée. |
+| La méthode est reconnue, mais aucun chemin ne correspond (`404`) ou le chemin ne la prend pas en charge (`405`). | La fonction de rendu par code d’état de l’application, si elle est enregistrée. |
+| Une condition `when(...)` rend le point de terminaison sélectionné indisponible (`404`). | La fonction de rendu locale si elle est configurée, sinon celle de l’application. |
+| Un gestionnaire lève une exception `NotFoundException` (`404`). | Une [fonction de rendu d’exceptions](../exceptions/) si elle est enregistrée, sinon la réponse d’erreur par défaut de Shoostr. |
+| Un gestionnaire définit `404` avec `response.status(...)`. | Le gestionnaire fournit la réponse. |
+
+Enregistrez les fonctions de rendu de l’application avec `app.status(status, handler)` avant le démarrage. Cet exemple utilise `HttpStatusCodes.NOT_FOUND.value()` pour `404` et `HttpStatusCodes.METHOD_NOT_ALLOWED.value()` pour `405`. Shoostr définit le code d’état avant d’appeler la fonction de rendu et conserve l’en-tête `Allow`, obligatoire avec `405`. Il rejette une seconde fonction de rendu de l’application pour le même code. Le [guide du routage par méthode](../../routing/methods/) explique comment Shoostr choisit entre ces codes.
+
+## Exemple
+
+L’appel à `path(...)` regroupe les points de terminaison sous `/reports`. Sa fonction de configuration reçoit `Lifecycle`, l’objet intégré à Shoostr pour configurer les routes et les groupes. Appelez sa méthode `status(...)` pour enregistrer la fonction de rendu `404` du groupe.
+
+`when(() -> false, ...)` rend `/reports/daily` indisponible une fois la route sélectionnée. La réponse `404` générée conserve `Cache-Control: no-store`. Le [guide du routage conditionnel](../../routing/conditions/) explique quand Shoostr évalue ces conditions.
+
+La configuration locale des codes d’état suit le point de terminaison sélectionné. Dans cet exemple, si aucune route ne correspond, c’est la fonction de rendu de l’application qui s’applique, même lorsque l’URL commence par `/reports`.
+
+| Requête | Résultat |
+| ---------------------- | ----------------------------------------------------------------------------------- |
+| `GET /reports/daily` | `404` avec `Report unavailable`, produit par la fonction de rendu du groupe. |
+| `GET /reports/missing` | `404` avec `Route not found`, produit par la fonction de rendu de l’application. |
+| `POST /reports/daily` | `405` avec `Method unavailable`, produit par la fonction de rendu de l’application. `Allow` indique `GET`. |
+| `GET /thrown` | `404` avec le corps par défaut de l’exception, `Not Found`. |
+| `GET /manual` | `404` avec le corps `Chosen by the handler`. |
+
+<Code code={application} lang="java" title="GeneratedStatusExample.java" />
+
+## Test
+
+`TestServer` démarre l’application créée par `GeneratedStatusExample.application()` sur un port disponible de l’interface de bouclage et l’arrête à la fermeture de l’environnement de test.
+
+Les tests HTTP distinguent les réponses générées par le routeur des exceptions levées et des codes d’état définis par le gestionnaire. Ils vérifient que le point de terminaison indisponible utilise la fonction de rendu locale et conserve `Cache-Control: no-store`, et que les réponses `405` conservent les méthodes autorisées dans `Allow`.
+
+<Code code={test} lang="java" title="GeneratedStatusExampleTest.java" />
+
+## Étape suivante
+
+Ensuite, [contrôlez la disponibilité des routes](../../routing/conditions/) pour distinguer la correspondance conditionnelle des échecs du gestionnaire.

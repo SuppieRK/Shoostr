@@ -1,0 +1,93 @@
+---
+title: "Autoriser les requêtes interorigines avec CORS"
+description: "Configurez CORS pour les origines autorisées dans le navigateur. Acceptez les réponses aux requêtes avec informations d’identification, traitez les requêtes préliminaires et exposez les en-têtes de réponse choisis."
+next:
+  label: "Exploiter les en-têtes et métadonnées des proxys de confiance"
+  link: ../proxies/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/14-security/src/main/java/io/github/suppierk/shoostr/example/authentication/CorsExample.java?raw';
+import test from '../../../../../../examples/14-security/src/test/java/io/github/suppierk/shoostr/example/authentication/CorsExampleTest.java?raw';
+
+## Description
+
+Le partage de ressources entre origines (CORS) indique aux navigateurs quelles origines peuvent lire vos réponses et ce qu’elles peuvent envoyer après une requête préliminaire. Vérifiez séparément l’identité des appelants par [authentification](../authentication/).
+
+1. Créez une `CorsPolicy` avec les origines, méthodes et en-têtes de requête autorisés. Passez-la à `new Cors(policy)`.
+2. Dans la fonction de configuration d’une route ou d’un groupe, utilisez l’objet `Lifecycle` fourni pour appeler `lifecycle.withExtension(cors)`. Shoostr effectue la configuration commune lors de la première sélection.
+3. Pour appliquer la politique par défaut à toute l’application, appelez `app.withExtension(cors)` avant d’enregistrer les routes. Appelez `lifecycle.withoutExtension(cors)` pour chaque route ou groupe à exclure.
+
+Un groupe transmet sa sélection à tous les descendants enregistrés sous ce groupe, y compris les points de montage de ressources statiques et les routes SSE. Un point de terminaison enregistré séparément conserve sa propre portée, même si son URL commence par le préfixe du groupe.
+
+- Un enfant hérite de toute la politique. Remplacez-la avec `lifecycle.withExtension(cors).policy(replacement)`.
+- La politique de remplacement utilise ses propres valeurs par défaut pour les paramètres omis et ses propres ensembles d’origines, de méthodes et d’en-têtes. Les politiques du parent et des autres enfants restent en vigueur dans leurs portées respectives.
+- Sélectionnez la même instance de `Cors` pour remplacer une politique ou rétablir la protection après une exclusion. Même après plusieurs sélections, l’extension ne s’applique qu’une fois. Si vous appelez `policy(...)` plusieurs fois, la dernière politique s’applique dans son intégralité.
+
+| Paramètre | Valeurs par défaut et contraintes d’une politique autonome |
+| --- | --- |
+| Origines | Aucune. Indiquez les origines exactes avec le schéma et le port si celui-ci diffère du port par défaut. Omettez le chemin et la barre oblique finale. |
+| Méthodes | `GET` et `HEAD`. Un ensemble vide n’autorise aucune méthode. L’appel à `allMethods()` autorise tout nom de méthode syntaxiquement valide. |
+| En-têtes de requête autorisés | Uniquement ceux de la liste des en-têtes de requête considérés comme sûrs par le navigateur. |
+| En-têtes de réponse exposés | Uniquement ceux de la liste des en-têtes de réponse considérés comme sûrs par le navigateur. |
+| Informations d’identification | `false`. Pour autoriser le partage avec des informations d’identification, précisez les origines exactes et nommez chaque en-tête exposé. |
+| Durée maximale | Cinq secondes. Utilisez `0` pour désactiver la mise en cache des requêtes préliminaires par le navigateur. |
+
+Un caractère générique pour les origines ou les en-têtes remplace toutes les autres valeurs de l’ensemble concerné. La réponse préliminaire énumère la méthode et les en-têtes demandés qui ont passé la validation, même si la politique utilise des caractères génériques pour les méthodes et les en-têtes de requête. Consultez le [protocole CORS de la spécification Fetch](https://fetch.spec.whatwg.org/#http-cors-protocol).
+
+Le navigateur envoie une requête préliminaire `OPTIONS` avec les en-têtes `Origin` et `Access-Control-Request-Method` sans informations d’identification. Consultez les [règles de Fetch sur les informations d’identification](https://fetch.spec.whatwg.org/#cors-protocol-and-credentials).
+
+- Shoostr recherche la cible à partir de la méthode demandée avant l’authentification, le contrôle CSRF et la gestion native des sessions.
+- Une requête préliminaire admise reçoit le code `204` avec la durée de mise en cache configurée et les champs `Vary` requis. Shoostr la traite sans gestionnaire `OPTIONS`.
+- Les hooks d’admission de l’application qui vérifient les en-têtes s’exécutent toujours. Pour une requête préliminaire admise, Shoostr ignore l’authentification, le contrôle CSRF, la gestion native des sessions, les conditions de la cible, les hooks locaux et le gestionnaire cible.
+
+| Résultat de la requête préliminaire | Code |
+| --- | --- |
+| La politique de la cible enregistrée autorise le partage | `204` |
+| La politique de la cible enregistrée refuse le partage ou la cible n’a pas de politique CORS | `403` |
+| Champs CORS mal formés | `400` |
+| Aucune cible pour le chemin ou la méthode demandés | Réponse habituelle `404` ou `405` |
+
+Shoostr vérifie les requêtes interorigines réelles même si le navigateur a utilisé un résultat préliminaire en cache. En cas de refus, Shoostr renvoie `403` avant l’exécution du gestionnaire et n’accorde aucun partage. Des données CORS mal formées entraînent une réponse `400`. Une fois la requête réelle admise par CORS, les échecs d’authentification et les erreurs produites par le framework conservent les en-têtes de partage et `Vary` applicables, même après réinitialisation de la réponse.
+
+Les requêtes sans `Origin` et les requêtes de même origine suivent le routage habituel. Les requêtes `OPTIONS` ordinaires utilisent leur propre route et sa politique. Exclure une route de CORS préserve l’accès HTTP ordinaire et supprime le partage automatique ainsi que le rejet selon l’origine pour les requêtes réelles. Protégez les écritures avec cookies contre les [attaques CSRF](../csrf/). Pour les WebSockets, validez l’origine du navigateur en [vérifiant Origin lors de la négociation initiale](../../websockets/managed/).
+
+Les méthodes du constructeur de politique qui acceptent des collections exigent une première valeur et permettent des arguments supplémentaires facultatifs. Passez un ensemble pour les collections calculées ou explicitement vides. Chaque appel remplace le paramètre concerné et `build()` valide la politique complète. L’appel à `new Cors(policy)` et le remplacement dans une portée vérifient et copient la politique fournie. Le configurateur de portée n’accepte des modifications que pendant l’enregistrement.
+
+| Accesseur | En-têtes configurés |
+| --- | --- |
+| `policy.allowedHeaders()` | En-têtes de requête autorisés lors de la vérification préliminaire. |
+| `policy.exposedHeaders()` | En-têtes de réponse supplémentaires que les scripts du navigateur peuvent lire. |
+
+Les deux accesseurs renvoient des ensembles immuables de `HttpHeaders`. Utilisez `cors.policy()` pour obtenir une copie défensive de la politique de base de l’extension. Conservez la politique de remplacement dans une variable si une autre partie de l’application a besoin des noms de ses en-têtes.
+
+## Exemple
+
+La politique de l’application permet à `https://app.example` de lire les réponses aux requêtes `GET` et `POST`. Elle autorise les requêtes préliminaires à demander `Authorization` et `Content-Type` et les scripts à lire `X-Request-Id` dans les réponses réelles. Elle active le partage avec informations d’identification et fixe à 600 secondes la durée de mise en cache des réponses préliminaires.
+
+| Portée | Politique |
+| --- | --- |
+| Paramètres par défaut de l’application, y compris `/messages` | Applique la politique décrite ci-dessus. |
+| Groupe `/reports` | Remplace la politique par défaut par une politique qui autorise l’origine `https://reports.example` et l’en-tête de requête `X-Report-Format`. Le partage avec informations d’identification et le cache des requêtes préliminaires sont désactivés. |
+| `/health` | Exclut CORS et reste accessible en HTTP ordinaire. |
+| Route `/reports/outside` enregistrée séparément dans les tests | Applique les paramètres par défaut de l’application. |
+
+Le point de terminaison des rapports renvoie `403` à l’origine de l’application. Celui des messages renvoie `403` à l’origine des rapports.
+
+<Code code={application} lang="java" title="CorsExample.java" />
+
+## Test
+
+Les tests lancent l’application créée par `CorsExample.application()` avec `TestServer` sur un port libre de l’interface de bouclage. L’environnement de test se charge de l’arrêter.
+
+- Les tests des requêtes préliminaires vérifient les champs de réponse, le remplacement intégral de la politique et le rejet des méthodes, origines et en-têtes non autorisés.
+- Les tests de routage vérifient qu’aucun partage n’est accordé en l’absence de cible. Ils vérifient également l’exclusion de la route de contrôle d’état et l’application des paramètres par défaut à une route enregistrée séparément.
+- Dans le test d’authentification, l’environnement lève une `AuthenticationRequiredException` lors de la requête réelle. La requête préliminaire aboutit, puis la requête réelle reçoit une réponse `401` avec les en-têtes de partage.
+
+Ces tests HTTP vérifient les codes et les en-têtes renvoyés par le serveur. Pour contrôler l’application des règles et l’envoi des cookies par le navigateur, il faut effectuer des tests dans un navigateur.
+
+<Code code={test} lang="java" title="CorsExampleTest.java" />
+
+## Étape suivante
+
+Ensuite, [configurez les proxys de confiance](../proxies/) pour distinguer la politique du navigateur des règles de confiance accordée aux informations de transfert.

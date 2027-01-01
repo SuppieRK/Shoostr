@@ -1,0 +1,54 @@
+---
+title: "응답 헤더 설정 및 확인하기"
+description: "응답 헤더 필드를 교체하거나 추가하고 값을 읽습니다. 변경을 계속하기 전에 불변 스냅샷을 저장합니다."
+next:
+  label: "요청 리디렉션하기"
+  link: ../redirects/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/06-responses/src/main/java/io/github/suppierk/shoostr/example/responses/ResponseHeadersExample.java?raw';
+import test from '../../../../../../examples/06-responses/src/test/java/io/github/suppierk/shoostr/example/responses/ResponseHeadersExampleTest.java?raw';
+
+## 설명
+
+필드의 값을 교체하려면 `setHeader(...)`를, 별도의 필드를 추가하려면 `addHeader(...)`를 사용하세요. 값을 다시 읽을 때도 각 필드는 따로 유지되며, 필드 안의 쉼표는 값의 일부로 남습니다.
+
+필드 이름은 스냅샷에서도 대소문자를 구분하지 않습니다. 문자열을 직접 전달하거나 `HttpHeaders` 상수의 `value()`로 실제 전송되는 이름을 가져오세요.
+
+| 작업 | 사용 방법 |
+| --- | --- |
+| 기존 값을 모두 하나의 값으로 교체 | `setHeader(name, value)` |
+| 별도 필드 추가 | `addHeader(name, value)` |
+| 이름이 같은 필드를 모두 삭제 | `removeHeader(name)` |
+| 첫 번째 값 읽기 | `header(name)`은 해당 필드가 없을 때 `null`을 반환합니다. |
+| 모든 값을 순서대로 읽기 | `headers(name)`은 해당 필드가 없을 때 빈 목록을 반환합니다. |
+| 모든 필드의 스냅샷 생성 | `headerMap()` |
+
+`headers(name)`과 `headerMap()`은 불변 스냅샷을 반환합니다. 이후 응답을 변경해도 스냅샷은 바뀌지 않습니다.
+
+`Content-Length`와 `Transfer-Encoding`은 HTTP 메시지 프레이밍에 속하므로 Shoostr가 관리합니다. 응답 헤더 API로 이 필드를 설정, 추가 또는 삭제하면 `IllegalArgumentException`이 발생합니다.
+
+## 예제
+
+`/headers` 엔드포인트는 먼저 `Link` 필드 두 개를 스냅샷에 저장합니다. 그런 다음 필드를 하나 더 추가하고, 모드 필드를 교체하고, 임시 필드를 삭제합니다. 본문에는 현재 값과 변경되지 않은 스냅샷 값이 모두 들어 있습니다. `HttpHeaders`는 표준 이름을 제공하며, `HttpHeaders.of(...)`로 사용자 정의 이름을 명시적으로 지정할 수도 있습니다.
+
+헤더는 응답이 커밋되기 전에 설정하세요. 처리 중인 `Response`에는 소유 스레드에서, 요청을 처리하는 동안에만 접근하세요. 수신자가 반복된 필드를 해석하는 방식은 [HTTP 필드 행](https://www.rfc-editor.org/rfc/rfc9110.html#section-5.2)을 참고하세요.
+
+<Code code={application} lang="java" title="ResponseHeadersExample.java" />
+
+`HttpHeaders.of(name)`은 사용자 정의 이름을 검증하고 등록하지 않은 채 표기를 그대로 유지합니다. `HttpHeaders.httpHeader(name)`은 내장된 헤더 이름을 대소문자 구분 없이 조회하고, 알 수 없는 이름이면 빈 `Optional`을 반환합니다. 조회 대상에는 과거에 쓰이던 항목과 예약된 항목도 포함됩니다. 예약된 이름 `CLOSE`는 연결 옵션을 나타내므로 응답 필드에는 사용하지 마세요.
+
+## 테스트
+
+HTTP 테스트에서는 `ResponseHeadersExample.application()`로 애플리케이션을 생성합니다. `TestServer`는 루프백 인터페이스에서 사용 가능한 포트로 애플리케이션을 시작하고, 픽스처를 닫을 때 애플리케이션도 종료합니다.
+
+클라이언트는 별도의 `Link` 필드 세 개를 받습니다. 첫 번째 필드는 쉼표로 구분된 두 구성원을 하나의 값으로 유지합니다. `X-Mode`는 `ready`로 바뀌고 `X-Temporary`는 삭제되지만, 앞서 만든 스냅샷에는 여전히 `draft`와 `Link` 필드 두 개가 있습니다.
+
+스냅샷 테스트는 대소문자를 구분하지 않는 조회, 없는 필드, 맵과 그 안의 목록이 불변인지를 확인합니다. 프레이밍 테스트는 세 가지 변경 메서드가 모두 `Content-Length`와 `Transfer-Encoding`을 `IllegalArgumentException`으로 거부하는지 확인합니다. Shoostr는 이때도 테스트 응답에 `Content-Length: 7`을 전송합니다.
+
+<Code code={test} lang="java" title="ResponseHeadersExampleTest.java" />
+
+## 다음 단계
+
+다음으로 [요청을 리디렉션](../redirects/)하면서 목적지와 리디렉션 상태 코드를 선택해 보세요.

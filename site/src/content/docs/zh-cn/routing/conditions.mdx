@@ -1,0 +1,41 @@
+---
+title: "按条件控制路由的可用性"
+description: "根据运行时开关或请求判断条件控制路由是否可用，无需更改路由注册。"
+next:
+  label: "运行请求生命周期钩子并跟踪请求完成情况"
+  link: ../../lifecycle/hooks/
+---
+
+import { Code } from '@astrojs/starlight/components';
+import application from '../../../../../../examples/03-routing/src/main/java/io/github/suppierk/shoostr/example/routing/ConditionalRoutesExample.java?raw';
+import test from '../../../../../../examples/03-routing/src/test/java/io/github/suppierk/shoostr/example/routing/ConditionalRoutesExampleTest.java?raw';
+
+## 说明
+
+在应用运行时启用或停用路由。路由只需注册一次，之后可以通过动态标志或请求条件控制它是否可用。如需检查凭据和权限，请参阅[为路由和路由组启用身份验证](../../security/authentication/)。
+
+使用 `when(...)` 注册带条件的路由。`BooleanSupplier` 读取应用中的标志，`Predicate<Request>` 检查当前请求。
+
+Shoostr 根据方法和路径选择路由。请求通过准入检查（包括所需的身份验证）后，Shoostr 会从外层作用域到内层作用域依次判断所选路由的条件。只要有一个条件返回 `false`，它就会返回 `404` 和 `Cache-Control: no-store`，不再尝试其他匹配的路由。
+
+Shoostr 根据已注册的路由确定允许的方法。即使某个路由当前不可用，自动生成的 `405` 响应仍可能在 `Allow` 头中列出它的方法。
+
+## 示例
+
+向 `application(...)` 传入一个动态标志。只有当该标志返回 true 且查询字符串包含 `preview=true` 时，`/preview/latest` 才可用。其他预览路径由兜底路由处理，但所选端点的条件不成立时，Shoostr 不会改用兜底路由。
+
+<Code code={application} lang="java" title="ConditionalRoutesExample.java" />
+
+## 测试
+
+HTTP 测试使用 `ConditionalRoutesExample.application(...)` 创建应用。`TestServer` 在环回接口的可用端口上启动应用，并在自身关闭时停止应用。
+
+动态标志测试在不重启应用的情况下打开再关闭标志，依次收到 `404`、`200` 和 `404`。即使标志已打开，该路由仍要求 `preview=true`。兜底路由测试确认 `/preview/latest` 返回 `404`，而 `/preview/other` 仍由兜底路由处理。即使条件路由不可用，`PUT /preview/latest` 也会收到 `405`，并且 `Allow` 头中包含 `GET` 和 `POST`。另有一项测试检查示例的工厂方法是否会拒绝值为 null 的标志。
+
+判断顺序的测试发送 `preview=%FF`。标志关闭时，请求会在内层条件读取查询字符串之前收到 `404`。标志打开时，内层条件会尝试解码该值，从而产生 `400`。
+
+<Code code={test} lang="java" title="ConditionalRoutesExampleTest.java" />
+
+## 下一步
+
+接下来，[运行请求生命周期钩子并跟踪请求完成情况](../../lifecycle/hooks/)，了解每个钩子可以访问哪些内容。

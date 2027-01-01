@@ -1,0 +1,65 @@
+---
+title: Consulter l’API Java
+description: Retrouvez les types du module de base de Shoostr et de ses intégrations, les signatures et les surcharges des méthodes, les exceptions et les guides qui utilisent ces types.
+---
+
+export const libraries = SHOOSTR_VERSIONS.libraries;
+export const javadoc = (module, path = 'index.html') =>
+  `${import.meta.env.BASE_URL.replace(/\/$/, '')}/javadoc/${module}/latest/${path}`;
+export const prefix = 'io/github/suppierk/shoostr/';
+
+Consultez la Javadoc pour vérifier à quel package appartient un type et connaître les signatures, les surcharges et les exceptions de ses méthodes.
+Les versions correspondent à celles du [guide d’installation avec Maven et Gradle](../libraries/).
+
+## Types du module de base
+
+| Type | Rôle | Guide |
+| --- | --- | --- |
+| <a href={javadoc('core', prefix + 'Shoostr.html')}><code>Shoostr</code></a> | Configure, démarre et arrête une application HTTP. | [Première requête HTTP](../first-request/) |
+| <a href={javadoc('core', prefix + 'Routes.html')}><code>Routes</code></a> | Enregistre des points de terminaison et des groupes de routes. | [Groupes de routes](../../routing/groups/) |
+| <a href={javadoc('core', prefix + 'Handler.html')}><code>Handler</code></a> | Exécute le code de l’application pour un échange HTTP. | [Méthodes HTTP](../../routing/methods/) |
+| <a href={javadoc('core', prefix + 'Request.html')}><code>Request</code></a> | Lit la requête entrante pendant son traitement. | [Paramètres de requête](../../request/parameters/) |
+| <a href={javadoc('core', prefix + 'Response.html')}><code>Response</code></a> | Définit le code d’état, les en-têtes et le contenu de la réponse pour l’échange en cours. | [Corps de la réponse](../../responses/bodies/) |
+| <a href={javadoc('core', prefix + 'Lifecycle.html')}><code>Lifecycle</code></a> | Configure les hooks locaux et sélectionne les extensions. | [Hooks de requête](../../lifecycle/hooks/) |
+| <a href={javadoc('core', prefix + 'Extension.html')}><code>Extension</code></a> | Définit les méthodes qui permettent au fournisseur de configurer l’extension et de transférer la responsabilité de sa fermeture. | [Créer une extension](../../extensions/route-metadata/) |
+| <a href={javadoc('core', prefix + 'ApplicationExtension.html')}><code>ApplicationExtension</code></a> | Permet au fournisseur de définir les valeurs par défaut de l’application. | [Créer une extension](../../extensions/route-metadata/) |
+| <a href={javadoc('core', prefix + 'RouteExtension.html')}><code>RouteExtension</code></a> | Permet au fournisseur de définir les paramètres et le comportement de certaines routes ou de certains groupes. | [Créer une extension](../../extensions/route-metadata/) |
+| <a href={javadoc('core', prefix + 'RequestObservation.html')}><code>RequestObservation</code></a> | Associe le contexte de la requête pendant l’appel et observe la fin du traitement. | [Exécution des points de terminaison](../../lifecycle/executors/) |
+| <a href={javadoc('core', prefix + 'RequestOutcome.html')}><code>RequestOutcome</code></a> | Une fois la requête terminée, indique le code d’état et les éventuels échecs indépendamment de l’objet de requête initial. | [Hooks de requête](../../lifecycle/hooks/) |
+| <a href={javadoc('core', prefix + 'Options.html')}><code>Options</code></a> | Configure l’écoute, l’exécution et les limites de ressources avant la création de l’application. | [Options du serveur](../../application/server-options/) |
+| <a href={javadoc('core', prefix + 'Codec.html')}><code>Codec</code></a> | Convertit les valeurs Java en octets et inversement. | [Codec JSON](../../json/codec/) |
+| <a href={javadoc('core', prefix + 'Upload.html')}><code>Upload</code></a> | Limite l’accès au fichier envoyé à la durée de la requête. | [Entrées multipart](../../bodies/multipart/) |
+| <a href={javadoc('core', prefix + 'MultipartOptions.html')}><code>MultipartOptions</code></a> | Définit les limites d’analyse des requêtes multipart et les seuils de stockage. | [Entrées multipart](../../bodies/multipart/) |
+| <a href={javadoc('core', prefix + 'SseEvent.html')}><code>SseEvent</code></a> | Contient les données, le nom et l’identifiant d’un événement SSE ainsi que le délai suggéré avant une nouvelle tentative de connexion. | [Événements envoyés par le serveur](../../streaming/sse/) |
+| <a href={javadoc('core', prefix + 'WebSocketConnection.html')}><code>WebSocketConnection</code></a> | Permet d’envoyer des messages sur une connexion WebSocket acceptée et de la fermer. | [Connexions WebSocket gérées](../../websockets/managed/) |
+| <a href={javadoc('http', prefix + 'http/MediaType.html')}><code>MediaType</code></a> | Indique le type de média d’une représentation HTTP. | [Corps de la réponse](../../responses/bodies/) |
+| <a href={javadoc('http', prefix + 'http/HttpHeaders.html')}><code>HttpHeaders</code></a> | Fournit les noms des champs des requêtes et des réponses HTTP. | [En-têtes de réponse](../../responses/headers/) |
+| <a href={javadoc('http', prefix + 'http/HttpStatusCodes.html')}><code>HttpStatusCodes</code></a> | Fournit des constantes nommées pour les codes d’état HTTP. | [Codes d’état générés](../../errors/statuses/) |
+| <a href={javadoc('test', prefix + 'testing/TestServer.html')}><code>TestServer</code></a> | Démarre une application de test sur une adresse de bouclage et se charge de l’arrêter. | [Test de la première requête HTTP](../first-request/#test) |
+
+## Types des intégrations
+
+| Type | Rôle | Guide |
+| --- | --- | --- |
+| <a href={javadoc('pac4j', prefix + 'pac4j/Pac4j.html')}><code>Pac4j</code></a> | Assure l’authentification avec un client direct pac4j déjà configuré. | [Authentification avec pac4j](../../security/pac4j/) |
+| <a href={javadoc('micrometer', prefix + 'micrometer/MicrometerMetrics.html')}><code>MicrometerMetrics</code></a> | Enregistre les métriques des requêtes dans votre registre Micrometer. | [Métriques des requêtes](../../observability/metrics/) |
+| <a href={javadoc('opentelemetry', prefix + 'opentelemetry/OpenTelemetryTracing.html')}><code>OpenTelemetryTracing</code></a> | Crée des spans pour les requêtes à l’aide de votre SDK OpenTelemetry. | [Traçage des requêtes](../../observability/tracing/) |
+| <a href={javadoc('openapi', prefix + 'openapi/OpenApi.html')}><code>OpenApi</code></a> | Recueille les descriptions explicites des opérations OpenAPI et sert le document généré. | [Documents OpenAPI](../../openapi/documents/) |
+| <a href={javadoc('openapi', prefix + 'openapi/OpenApiOperation.html')}><code>OpenApiOperation</code></a> | Configure les métadonnées d’une opération pour une route ou un groupe. | [Documents OpenAPI](../../openapi/documents/) |
+| <a href={javadoc('mcp', prefix + 'mcp/Mcp.html')}><code>Mcp</code></a> | Gère le cycle de vie d’un serveur MCP natif et de son transport Streamable HTTP. | [Serveur MCP](../../mcp/server/) |
+| <a href={javadoc('mcp', prefix + 'mcp/McpHttpSecurity.html')}><code>McpHttpSecurity</code></a> | Configure l’admission des requêtes HTTP, l’extraction de l’identité et les règles de traitement des messages. | [Sécurité de MCP](../../mcp/security/) |
+| <a href={javadoc('mcp', prefix + 'mcp/McpIdentity.html')}><code>McpIdentity</code></a> | Conserve l’identité de l’appelant indépendamment de la requête pour contrôler l’accès au transport MCP et déterminer à qui appartient la session. | [Sécurité de MCP](../../mcp/security/) |
+| <a href={javadoc('mcp', prefix + 'mcp/McpSessionLimits.html')}><code>McpSessionLimits</code></a> | Limite l’allocation des sessions et définit leur délai d’expiration en cas d’inactivité. | [Sécurité de MCP](../../mcp/security/) |
+
+## Javadoc par module
+
+| Artefact | Javadoc |
+| --- | --- |
+| `shoostr-core` | <a href={javadoc('core')}>{libraries.core}</a> |
+| `shoostr-http` | <a href={javadoc('http')}>{libraries.http}</a> |
+| `shoostr-test` | <a href={javadoc('test')}>{libraries.test}</a> |
+| `shoostr-pac4j` | <a href={javadoc('pac4j')}>{libraries.pac4j}</a> |
+| `shoostr-micrometer` | <a href={javadoc('micrometer')}>{libraries.micrometer}</a> |
+| `shoostr-opentelemetry` | <a href={javadoc('opentelemetry')}>{libraries.opentelemetry}</a> |
+| `shoostr-openapi` | <a href={javadoc('openapi')}>{libraries.openapi}</a> |
+| `shoostr-mcp` | <a href={javadoc('mcp')}>{libraries.mcp}</a> |

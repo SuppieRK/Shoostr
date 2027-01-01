@@ -1,0 +1,55 @@
+---
+title: "Personalizar las respuestas de error automáticas"
+description: "Personaliza las respuestas 404 y 405 generadas, conserva la cabecera Allow y elige un renderizador de errores local para una ruta no disponible."
+next:
+  label: "Controlar la disponibilidad de las rutas con condiciones"
+  link: ../../routing/conditions/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/08-errors/src/main/java/io/github/suppierk/shoostr/example/errors/GeneratedStatusExample.java?raw';
+import test from '../../../../../../examples/08-errors/src/test/java/io/github/suppierk/shoostr/example/errors/GeneratedStatusExampleTest.java?raw';
+
+## Descripción
+
+Personaliza las respuestas `404`, `405` y `501` que Shoostr genera antes de llamar al manejador de un endpoint. Este ejemplo usa renderizadores de estado para proporcionar su propio texto para `404` y `405`. El mismo registro funciona para `501`.
+
+| Cómo surge el estado | Quién proporciona la respuesta |
+| ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------- |
+| Shoostr no reconoce el método de la solicitud en ninguna ruta (`501`). | El renderizador de estado de la aplicación, si está registrado. |
+| El método se reconoce, pero ninguna ruta coincide (`404`) o la ruta no lo admite (`405`). | El renderizador de estado de la aplicación, si está registrado. |
+| Una condición `when(...)` hace que el endpoint seleccionado no esté disponible (`404`). | El renderizador de estado local, si está configurado. Si no, el de la aplicación. |
+| Un manejador lanza `NotFoundException` (`404`). | Un [renderizador de excepciones](../exceptions/), si está registrado, o la respuesta de error predeterminada de Shoostr. |
+| Un manejador establece `404` con `response.status(...)`. | El manejador proporciona la respuesta. |
+
+Registra los renderizadores de la aplicación con `app.status(status, handler)` antes del arranque. Este ejemplo usa `HttpStatusCodes.NOT_FOUND.value()` para `404` y `HttpStatusCodes.METHOD_NOT_ALLOWED.value()` para `405`. Shoostr establece el estado antes de llamar al renderizador y conserva la cabecera `Allow`, obligatoria en `405`. Rechaza un segundo renderizador de la aplicación para el mismo estado. La [guía de enrutamiento por método](../../routing/methods/) explica cómo elige Shoostr entre esos estados.
+
+## Ejemplo
+
+La llamada a `path(...)` agrupa los endpoints bajo `/reports`. Su función de configuración recibe `Lifecycle`, el objeto integrado de Shoostr para configurar rutas y grupos. Llama a su método `status(...)` para registrar el renderizador de `404` del grupo.
+
+`when(() -> false, ...)` hace que `/reports/daily` deje de estar disponible una vez seleccionado. El `404` generado mantiene `Cache-Control: no-store`. La [guía de enrutamiento condicional](../../routing/conditions/) explica cuándo evalúa Shoostr estas condiciones.
+
+La configuración de estado local se aplica al endpoint seleccionado. En este ejemplo, si ninguna ruta coincide, se usa el renderizador de la aplicación, aunque la URL empiece por `/reports`.
+
+| Solicitud | Resultado |
+| ---------------------- | ----------------------------------------------------------------------------------- |
+| `GET /reports/daily` | `404` con `Report unavailable`, del renderizador del grupo. |
+| `GET /reports/missing` | `404` con `Route not found`, del renderizador de la aplicación. |
+| `POST /reports/daily` | `405` con `Method unavailable`, del renderizador de la aplicación. `Allow` incluye `GET`. |
+| `GET /thrown` | `404` con el cuerpo predeterminado `Not Found` para la excepción. |
+| `GET /manual` | `404` con el cuerpo `Chosen by the handler`. |
+
+<Code code={application} lang="java" title="GeneratedStatusExample.java" />
+
+## Prueba
+
+`TestServer` inicia la aplicación desde `GeneratedStatusExample.application()` en un puerto libre de la interfaz de bucle local y la detiene al cerrar el entorno de prueba.
+
+Las pruebas HTTP distinguen las respuestas generadas por el router de las excepciones lanzadas y de los estados que establece el manejador. Comprueban que el endpoint no disponible usa el renderizador local y mantiene `Cache-Control: no-store`, y que las respuestas `405` conservan los métodos permitidos en `Allow`.
+
+<Code code={test} lang="java" title="GeneratedStatusExampleTest.java" />
+
+## Siguiente paso
+
+A continuación, [controla la disponibilidad de las rutas](../../routing/conditions/) para distinguir la coincidencia condicional de los fallos del manejador.

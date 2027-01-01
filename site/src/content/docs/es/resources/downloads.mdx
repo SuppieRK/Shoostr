@@ -1,0 +1,43 @@
+---
+title: "Ofrecer archivos para descargar"
+description: "Envía un archivo como adjunto con nombre en UTF-8 o para mostrarlo en línea y registra los manejadores HEAD correspondientes sin cargar todo el archivo en memoria."
+next:
+  label: "Gestionar rangos de bytes de archivos y solicitudes condicionales"
+  link: ../caching/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/09-resources/src/main/java/io/github/suppierk/shoostr/example/resources/DownloadExample.java?raw';
+import test from '../../../../../../examples/09-resources/src/test/java/io/github/suppierk/shoostr/example/resources/DownloadExampleTest.java?raw';
+
+## Descripción
+
+Envía un archivo elegido por la aplicación sin cargarlo entero en memoria. Usa `response.file(...)` para mostrarlo en línea o `response.attachment(...)` para sugerir un nombre de descarga en `Content-Disposition`. Ambos envían los bytes del archivo tal como están.
+
+- Indica un tipo de medio que describa el archivo e incluye su juego de caracteres cuando corresponda.
+- Shoostr envía el nombre sugerido para el adjunto en dos formas: `filename` en ASCII y `filename*` en UTF-8.
+- Usa un nombre de adjunto que no esté vacío. Shoostr rechaza los caracteres de control ASCII y los separadores de ruta.
+
+Elige la ruta en el código de la aplicación. Valida cualquier dato de la solicitud que influya en la ruta antes de pasarlo al sistema de archivos. La salida de archivos funciona con archivos normales legibles del sistema de archivos predeterminado. Elige un solo modo de salida para la respuesta, ya que las transferencias de archivos, los cuerpos finitos y el streaming son modos distintos. Usa [recursos estáticos](../static/) para montar un directorio.
+
+## Ejemplo
+
+El endpoint `/file` envía un informe CSV en línea. El endpoint `/download` ofrece los mismos bytes como `résumé.csv`. Ambos registran `HEAD` de forma explícita para que los clientes puedan consultar solo las cabeceras de la representación.
+
+Mantén el archivo disponible para lectura y su contenido estable hasta que termine la transferencia. Shoostr prepara el envío mientras se ejecuta el manejador y lo inicia cuando este termina. El bloque `finally` del manejador se ejecuta antes del envío. Espera a que termine la transferencia para eliminar un archivo temporal.
+
+Una transferencia ya preparada todavía puede fallar. Solo se puede [sustituir la respuesta por un error](../../errors/exceptions/) antes de confirmarla.
+
+<Code code={application} lang="java" title="DownloadExample.java" />
+
+## Prueba
+
+`TestServer` inicia la aplicación desde `DownloadExample.application(report)` en un puerto libre de la interfaz de bucle local y la detiene al cerrar el entorno de prueba.
+
+La prueba de descarga guarda la respuesta HTTP en un archivo aparte con `BodyHandlers.ofFile(...)` de Java y comprueba las dos formas del nombre de archivo. Verifica la copia guardada después de cerrar el servidor. Las demás comprobaciones distinguen la salida en línea de un adjunto y usan las dos rutas `HEAD` explícitas. También leen el informe original después del cierre, lo que confirma que su almacenamiento pertenece a quien llama.
+
+<Code code={test} lang="java" title="DownloadExampleTest.java" />
+
+## Siguiente paso
+
+A continuación, [gestiona solicitudes condicionales de archivos](../caching/) para admitir validadores y un rango de bytes seleccionado.

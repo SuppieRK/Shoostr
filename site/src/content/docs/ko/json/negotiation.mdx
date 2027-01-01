@@ -1,0 +1,45 @@
+---
+title: "응답 표현 형식 선택하기"
+description: "콘텐츠 협상으로 Accept 헤더에 따라 JSON 또는 텍스트를 선택하고 Vary 헤더를 유지합니다. 둘 다 허용되지 않으면 406을 반환합니다."
+next:
+  label: "Problem Details를 JSON으로 반환하기"
+  link: ../../errors/problem-details/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/07-json/src/main/java/io/github/suppierk/shoostr/example/json/NegotiationExample.java?raw';
+import test from '../../../../../../examples/07-json/src/test/java/io/github/suppierk/shoostr/example/json/NegotiationExampleTest.java?raw';
+
+## 설명
+
+요청의 `Accept` 헤더를 사용해 같은 결과를 어떤 형식으로 보낼지 선택합니다. 이 예제에서 클라이언트는 인사말을 JSON이나 일반 텍스트로 요청할 수 있습니다. 각 표현은 본문 바이트와 미디어 메타데이터로 이루어집니다.
+
+제공할 수 있는 `MediaType` 값을 서버가 선호하는 순서대로 `response.negotiate(...)`에 전달하세요. Shoostr는 각 후보를 `Accept`의 미디어 타입 및 와일드카드와 비교합니다. 가장 구체적으로 일치하는 항목이 해당 후보의 품질 값(`q`)을 결정합니다. 핸들러는 선택된 형식으로 본문을 만듭니다.
+
+| 요청 | 결과 |
+| --------------------------------------- | -------------------------------------------------------------------- |
+| `Accept`가 하나 이상의 후보를 허용함 | 품질 값이 가장 높은 후보가 선택됩니다. 값이 같으면 서버의 선호 순서를 따릅니다. |
+| `Accept` 헤더가 없음 | Shoostr가 첫 번째 후보를 선택합니다. |
+| `Accept`가 있지만 값이 비어 있음 | `406 Not Acceptable` |
+| `Accept`가 어떤 후보도 허용하지 않음 | `406 Not Acceptable` |
+| `Accept`의 구문이 잘못됨 | `400 Bad Request` |
+
+Shoostr는 캐시가 클라이언트의 선호를 고려할 수 있도록 필요할 때 `Accept`를 `Vary`에 추가합니다. 기존 `Vary` 항목은 `406` 응답에서도 그대로 유지됩니다. `Accept` 헤더의 형식이 잘못되면 Shoostr가 `Accept`를 `Vary`에 추가하기 전에 `400`이 반환됩니다. 바탕이 되는 HTTP 규칙은 [Accept](https://www.rfc-editor.org/rfc/rfc9110.html#section-12.5.1)와 [Vary](https://www.rfc-editor.org/rfc/rfc9110.html#section-12.5.5)를 참고하세요.
+
+## 예제
+
+`/greeting` 엔드포인트는 JSON을 첫 번째 후보로 제시하므로 `Accept`가 없는 요청은 JSON을 받습니다. 두 분기 모두 본문을 UTF-8로 인코딩하고 바이트와 선택된 미디어 타입을 `response.body(...)`에 전달합니다. 객체를 변환하려면 [명시적인 JSON 코덱](../codec/)을 사용하세요. [길이가 정해진 응답의 규칙](../../responses/bodies/)은 두 형식에 모두 적용됩니다.
+
+<Code code={application} lang="java" title="NegotiationExample.java" />
+
+## 테스트
+
+`TestServer`는 `NegotiationExample.application()`으로 만든 애플리케이션을 루프백 인터페이스에서 사용 가능한 포트로 시작하고, 픽스처를 닫을 때 애플리케이션도 종료합니다.
+
+테스트는 기본 후보, 가중치가 있는 선호, 와일드카드, 동점에 대해 정확한 바이트와 미디어 타입을 확인합니다. 명시적 제외가 와일드카드보다 우선하는지도 검증합니다. 허용할 수 없거나 비어 있는 선호는 `406`을, 잘못된 구문은 `400`을 반환합니다. 또한 `Vary`가 성공 응답과 `406` 응답 모두에서 기존 항목을 유지하는지, 형식이 잘못된 헤더는 협상 과정에서 `Accept`를 추가하기 전에 실패하는지 확인합니다.
+
+<Code code={test} lang="java" title="NegotiationExampleTest.java" />
+
+## 다음 단계
+
+다음으로 [Problem Details를 반환](../../errors/problem-details/)하여 표준 미디어 타입으로 API 오류를 설명해 보세요.

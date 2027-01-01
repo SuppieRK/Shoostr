@@ -1,0 +1,88 @@
+---
+title: "Configurar la aplicación y los límites de las solicitudes"
+description: "Usa Options para configurar el listener, los tiempos de espera, los límites de las solicitudes, el modo de ejecución, HTTP/2 y la compresión gzip de las respuestas."
+next:
+  label: "Procesar el cuerpo de la solicitud por partes"
+  link: ../../bodies/streaming-input/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/02-application/src/main/java/io/github/suppierk/shoostr/example/application/ServerOptionsExample.java?raw';
+import test from '../../../../../../examples/02-application/src/test/java/io/github/suppierk/shoostr/example/application/ServerOptionsExampleTest.java?raw';
+
+## Descripción
+
+Configura con `Options` el listener, los tiempos de espera, los límites de solicitudes y respuestas, el modo de ejecución, HTTP/2 y la compresión de respuestas. Usa `MultipartOptions` para los límites propios de los campos y archivos multipart.
+
+1. Crea la configuración con `new Options()`, el único constructor público.
+2. Llama a los setters de las propiedades que quieras cambiar. Cada instancia nueva parte de los valores predeterminados que figuran a continuación.
+3. Pasa la configuración a `new Shoostr(options)` y después registra las rutas.
+
+Cada setter valida el valor antes de asignarlo. Si la validación falla, se conserva el valor anterior. Al pasar `null`, la propiedad vuelve a su valor predeterminado.
+
+Shoostr crea una copia privada durante la construcción. Los cambios posteriores solo afectan a las aplicaciones que construyas después. Termina de modificar las opciones antes de que otro hilo las use para construir una aplicación.
+
+| Ajuste | Valor predeterminado | Setter |
+|---|---|---|
+| `host` | `0.0.0.0` (todas las interfaces IPv4) | `setHost` |
+| `port` | `8080` | `setPort` |
+| `maxRequestBytes` | 1 048 576 bytes de solicitud en búfer | `setMaxRequestBytes` |
+| `maxResponseBytes` | 1 048 576 bytes de respuesta finita preparada | `setMaxResponseBytes` |
+| `maxRequestHeaderBytes` | 8192 bytes | `setMaxRequestHeaderBytes` |
+| `idleTimeout` | 30 segundos | `setIdleTimeout` |
+| `shutdownTimeout` | 5 segundos | `setShutdownTimeout` |
+| `earlyReplyTimeout` | 30 segundos | `setEarlyReplyTimeout` |
+| `http2` | `false` | `setHttp2` |
+| `allowSchemeMismatch` | `false` | `setAllowSchemeMismatch` |
+| `compression` | `false` | `setCompression` |
+| `maxParameters` | 1000 pares decodificados por cadena de consulta o formulario con codificación URL | `setMaxParameters` |
+| `multipart` | `new MultipartOptions()` | `setMultipart` |
+| `streamBufferBytes` | 8192 bytes por búfer de respuesta en streaming | `setStreamBufferBytes` |
+| `virtualThreads` | `false` | `setVirtualThreads` |
+
+Elige valores dentro de estos límites.
+
+- **Host y puerto**. Usa un host que no esté en blanco. El listener resuelve los nombres de host durante el arranque. Los puertos van de `0` a `65535`. Usa `0` para que el sistema operativo elija un puerto libre y consúltalo con `app.port()` después del arranque.
+- **Tiempos de espera**. Usa un número entero y positivo de milisegundos que quepa en un `long` de Java. `idleTimeout` mide la inactividad de la conexión. `shutdownTimeout` controla cuánto espera el servidor Jetty a que terminen las solicitudes en curso durante el cierre. Los plazos de las solicitudes son responsabilidad de la aplicación, y el tiempo total de cierre incluye también la limpieza de recursos. Jetty aplica un tiempo de espera distinto al detener su grupo de hilos de trabajo de plataforma.
+- **Respuestas anticipadas**. Cuando una respuesta, como `413`, termina antes de que el cliente haya enviado todo el cuerpo, `earlyReplyTimeout` limita cuánto tiempo sigue descartando datos una conexión HTTP/1. Limita el tiempo, no los bytes. La conexión se cierra antes si el cliente termina o hace una pausa de alrededor de un segundo. Un tiempo de espera muy corto puede cerrar la conexión antes de que el cliente lea la respuesta.
+- **Límites de bytes**. Usa valores positivos. Además, `maxRequestBytes` debe ser menor que `Integer.MAX_VALUE`.
+- **Número de parámetros**. Asigna a `maxParameters` un valor positivo. Cada cadena de consulta y cada formulario con codificación URL tiene su propio límite. Los nombres repetidos cuentan como pares distintos. Consulta los [parámetros de la solicitud](../../request/parameters/).
+- **Límites multipart**. Define los límites del total, de cada parte y de almacenamiento mediante [`MultipartOptions`](../../bodies/multipart/).
+
+Usa los ajustes booleanos para elegir el comportamiento de la ejecución y del transporte.
+
+- **Ejecución**. De forma predeterminada se usan hilos de plataforma. Llama a `options.setVirtualThreads(true)` para usar hilos virtuales en los manejadores normales y en los callbacks de WebSockets gestionados. Los ejecutores indicados explícitamente para un endpoint y la configuración nativa del grupo de hilos tienen prioridad. Consulta la [selección del ejecutor](../../lifecycle/executors/).
+- **HTTP/2**. Llama a `options.setHttp2(true)` para activar HTTP/2 con HTTP/1.1 como alternativa. El listener usa ALPN con TLS y h2c en conexiones sin cifrar. Shoostr devuelve `400` a las solicitudes HTTP/2 que contienen campos de conexión de HTTP/1.1 o una ruta no válida.
+- **Esquema de URL discordante**. Shoostr devuelve `421` cuando una solicitud indica una URL `https` o `wss` a través de una conexión sin cifrar. Algunos proxies terminan TLS y después envían solicitudes de este tipo. Si tu aplicación necesita la dirección del cliente, o que `isEffectivelySecure()` refleje la conexión HTTPS del cliente, acepta la dirección del proxy con [`trustedProxies(...)`](../../security/proxies/) y haz que el proxy envíe cabeceras de reenvío. El [adaptador de pac4j](../../security/pac4j/) también lo necesita. En los demás casos, llama a `options.setAllowSchemeMismatch(true)` para aceptar estas solicitudes de cualquier origen de conexión.
+  - Activa esta opción solo cuando los clientes únicamente puedan llegar al listener a través de tu proxy. Cualquiera que se conecte directamente puede elegir el esquema de `scheme()`, `url()` y `effectiveUrl()`. CORS y CSRF comparan los orígenes con ese esquema.
+  - Esta opción no otorga confianza a ninguna cabecera de reenvío. Sin `trustedProxies(...)`, `isSecure()` e `isEffectivelySecure()` devuelven `false` para estas solicitudes, aunque el cliente haya usado HTTPS. No tomes el esquema de la URL como prueba de HTTPS.
+  - Marca las cookies de sesión como `Secure` con [`setSecureCookies(true)`](../../security/sessions/) en lugar de confiar en el esquema.
+- **Compresión**. Llama a `options.setCompression(true)` para activar gzip en las respuestas que lo admitan. Usa `response.disableCompression()` para desactivarla en una respuesta concreta. La respuesta `HEAD` de un archivo tiene los mismos `Content-Encoding` y `ETag` que el `GET` correspondiente. Los cuerpos de las solicitudes entrantes no se descomprimen automáticamente.
+
+Puedes cargar `Options` desde una configuración externa y personalizar Jetty antes del arranque.
+
+- Los [callbacks de Jetty](../native-configuration/) pueden sobrescribir los ajustes iniciales del transporte. Shoostr sigue aplicando sus límites a los cuerpos de solicitud en búfer y a las respuestas preparadas.
+- Elige tu propio analizador de configuración externa. Si crea `Options` y solo llama a los setters de las propiedades proporcionadas, los ajustes omitidos conservan sus valores predeterminados. La conversión de duraciones y los ajustes multipart anidados dependen del analizador y de cómo lo configures.
+
+## Ejemplo
+
+`ServerOptionsExample.application(String host, int port)` configura el listener y registra `POST /echo` para devolver el texto recibido en el cuerpo. Devuelve una aplicación sin iniciar. Quien la llama puede terminar de configurarla antes del arranque y se encarga de cerrarla.
+
+- `setMaxRequestHeaderBytes(1024)` establece el límite de las cabeceras de solicitud. El analizador HTTP rechaza con `431` las cabeceras demasiado grandes antes de que se ejecute el manejador del endpoint.
+- `setMaxRequestBytes(1024)` establece el límite del cuerpo de solicitud en búfer. Un cuerpo demasiado grande recibe `413`.
+- La fábrica también establece un límite de 2048 bytes para la respuesta preparada y un búfer de streaming de 4096 bytes. Los ajustes multipart conservan sus valores predeterminados.
+
+<Code code={application} lang="java" title="ServerOptionsExample.java" />
+
+## Prueba
+
+Todas las pruebas inician una aplicación creada con `ServerOptionsExample.application("127.0.0.1", 0)` y le envían solicitudes HTTP.
+
+- La prueba de arranque directo llama a `app.start()`, consulta el puerto asignado y envía una solicitud de eco. También verifica que el analizador HTTP configurado devuelve `431` ante cabeceras demasiado grandes.
+- Las demás pruebas usan `TestServer`, que sustituye la dirección del listener por un puerto libre de la interfaz de bucle local y se encarga de detener la aplicación. Comprueban un eco normal, un cuerpo de 1024 bytes que se acepta y un cuerpo de 1025 bytes que recibe `413`.
+
+<Code code={test} lang="java" title="ServerOptionsExampleTest.java" />
+
+## Siguiente paso
+
+A continuación, [procesa la entrada en streaming](../../bodies/streaming-input/) para leer un cuerpo sin almacenarlo en búfer como un único valor.

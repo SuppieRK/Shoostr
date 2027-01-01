@@ -1,0 +1,52 @@
+---
+title: "リクエストの Cookie とヘッダーの値を読み取る"
+description: "リクエストヘッダーや Cookie を単独または同名の複数の値として読み取り、それぞれの名前とデコードの規則に従います。"
+next:
+  label: "レスポンスで Cookie を設定または削除する"
+  link: ../../responses/cookies/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/04-request/src/main/java/io/github/suppierk/shoostr/example/request/HeadersCookiesExample.java?raw';
+import test from '../../../../../../examples/04-request/src/test/java/io/github/suppierk/shoostr/example/request/HeadersCookiesExampleTest.java?raw';
+
+## 説明
+
+ヘッダー名は大文字と小文字を区別しませんが、Cookie 名は区別します。Shoostr は Cookie の値を URL デコードせずに読み取ります。クライアントは Cookie を `Cookie` ヘッダーで送信します。リクエストの送信者を信頼する前に、ヘッダーや Cookie の認証情報を[認証](../../security/authentication/)によって検証してください。
+
+この設定情報の例では、ハンドラーの `Request` からヘッダーと Cookie を読み取り、各メソッドが何を返すかを示します。
+
+| 取得元 | 指定した名前の最初の値 | 指定した名前のすべての値（受信順） | すべてのエントリー |
+|--------|---------------------|-------------------------------------------|---------------|
+| ヘッダー | `header(...)` | `headers(...)` | `headerMap()` |
+| Cookie | `cookie(...)` | `cookies(...)` | `cookieMap()` |
+
+`headerMap()` でも、ヘッダーの検索では大文字と小文字を区別しません。同じ名前のヘッダーフィールドが複数行ある場合は順序が保たれ、フィールド内のカンマは値の一部として残ります。たとえば `first,second` は 1 つの値のままです。
+
+Cookie を読み取るメソッドは、`theme` と `Theme` を別の名前として扱います。`a+b%2F` のような値は、表記がそのまま保たれます。同じ名前の複数の値を確認するには `cookies(...)` または `cookieMap()` を使います。HTTP/2 クライアントは、Cookie を複数の `Cookie` フィールドに分けて送ることがあります。Shoostr はそれらを 1 つのフィールドにまとめるため、`header("Cookie")` はすべての Cookie を返します。
+
+Cookie の値がセキュリティ上の判断に影響する場合は、どの値を使うべきか曖昧になる重複を拒否してください。
+
+## 実装例
+
+`/preferences` エンドポイントは、`X-Label` と、セキュリティには関係しない `theme` の設定を、3 種類のメソッドすべてで読み取ります。ヘッダーのマップから `X-Label` を検索する際には `x-LaBeL` を使っています。Cookie を設定または削除するには、[レスポンス Cookie の API](../../responses/cookies/)を使います。
+
+ヘッダーのコレクションには、Jetty によるカスタマイズが終わった後、リクエストオブジェクトの作成時点で存在するフィールドが保存されます。Cookie の解析は、設定されたトランスポートのポリシーに従います。
+
+デフォルトの Cookie ポリシーは、不正な形式の断片を破棄したり、値を囲む引用符を取り除いたりすることがあります。不正な形式の Cookie が必ず拒否されるとは考えないでください。リクエストの処理が終わった後も値が必要な場合は、[スナップショット](../state/)を保存しておきます。
+
+<Code code={application} lang="java" title="HeadersCookiesExample.java" />
+
+## テスト
+
+HTTP テストでは、`HeadersCookiesExample.application()` でアプリケーションを作成します。`TestServer` はループバックインターフェースの空きポートでアプリケーションを起動し、フィクスチャを閉じるとアプリケーションも停止します。
+
+テストでは、ヘッダーと Cookie の空の値と、値が存在しない場合を区別します。マップ経由のアクセスも含めてヘッダーの検索で大文字と小文字が区別されないこと、繰り返されたフィールド行の順序が保たれること、カンマ区切りのテキストが 1 つの値のままであることを確認します。Cookie については、名前の完全一致、重複した名前、パーセントエンコードされたテキストを確認します。
+
+どちらのマップも、その中の値のリストも不変です。テストでは、`headers(...)` と `cookies(...)` が返すリストも確認します。
+
+<Code code={test} lang="java" title="HeadersCookiesExampleTest.java" />
+
+## 次のステップ
+
+次に、[レスポンス Cookie を設定または削除する](../../responses/cookies/)方法を学び、クライアントが後で送り返す状態を管理します。

@@ -1,0 +1,59 @@
+---
+title: "在本地提供受保护的 OpenAPI 界面"
+description: "在本地提供 Swagger UI，保护页面、静态资源和 OpenAPI 文档，并在不使用浏览器 Cookie 或缓存凭据的情况下为 API 调用授权。"
+next:
+  label: "为路由和路由组启用强制身份验证"
+  link: ../../security/authentication/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/16-openapi/src/main/java/io/github/suppierk/shoostr/example/openapi/OpenApiUiExample.java?raw';
+import test from '../../../../../../examples/16-openapi/src/test/java/io/github/suppierk/shoostr/example/openapi/OpenApiUiExampleTest.java?raw';
+
+## 说明
+
+在本地提供 Swagger UI，让读者可以在浏览器中浏览你的 OpenAPI 文档。请在不同的路由上分别注册页面、资源和生成的 JSON 规范。如果 API 描述是私有的，请保护全部三项注册。
+
+:::note[所需的库]
+- `io.github.suppierk:shoostr-openapi` 提供 OpenAPI 文档和本地 UI 处理器。
+- `io.github.suppierk:shoostr-pac4j` 提供用于路由身份验证的 pac4j 适配器。
+- `org.pac4j:pac4j-http` 提供本示例中用于 Basic 身份验证的 `DirectBasicAuthClient`。
+
+已发布的 Shoostr 构件坐标，请参阅 [Maven 和 Gradle 安装说明](../../start/libraries/)。
+:::
+
+创建 `OpenApi` 实例，并在要描述的操作上使用 `withExtension(docs)` 选用它。首次选用时会完成文档生成的设置。使用 `docs.uiHandler("/docs/", "/openapi.json")` 创建 UI 处理器，然后添加以下 GET 路由。
+
+1. 在 `/openapi.json` 处提供 `docs.handler()`。
+2. 在 `/docs/` 处提供 UI 处理器，注意保留末尾的斜杠。
+3. 在资源的兜底路由 `/docs/{*asset}` 上复用同一个 UI 处理器。
+
+UI 处理器提供四个预先准备好的资源：位于 `/docs/` 的 HTML 页面、`swagger-ui.css`、`swagger-ui-bundle.js` 和 `swagger-initializer.js`。其他资源路径返回 `404`。Shoostr 在本地打包样式表和 JavaScript，并禁用外部规范验证器。
+
+本示例在规范路由和 UI 路由组的 `Lifecycle` 配置回调中选用同一个 `Pac4j` 实例。Shoostr 在首次选用时完成适配器的初始化。路由组的身份验证同时适用于页面和资源路由。在 Shoostr 提供这些资源之前，所配置的 Basic 客户端会验证凭据。
+
+固定凭据仅用于本地测试。部署时，请使用真正的凭据验证器和 HTTPS。参见 [pac4j 示例](../../security/pac4j/)。
+
+## 示例
+
+`GET /me` 有自己的路由身份验证。OpenAPI 安全声明告诉 UI 该操作需要哪些凭据。
+
+- 使用 **Authorize** 显式提供 API 凭据。重新加载页面后，需要再次输入。
+- 对规范的同源请求可以使用文档页面的登录凭据。API 调用不会携带浏览器 Cookie 和缓存的 HTTP 凭据。
+- 对于需要浏览器会话 Cookie 的 API 操作，请使用单独的客户端。
+
+UI 和规范应使用同源的字面量路径。如果 UI 路由组继承了文档的默认配置，请在其 `OpenApi` 配置中调用 `hidden()`，将页面及其兜底路由从文档中省略。有关模式和操作元数据，请参阅[使用 OpenAPI 描述 HTTP 操作](../documents/)。
+
+<Code code={application} lang="java" title="OpenApiUiExample.java" />
+
+## 测试
+
+测试通过 `TestServer` 在环回接口的可用端口上启动 `OpenApiUiExample.application()`。应用的关闭由测试服务器负责。测试检查页面、每个资源和规范上的 Basic 质询，并检查 `/me` 对凭据的拒绝和接受。测试还会获取本地资源，检查未知资源是否返回 `404`，并检查初始化脚本和生成的安全声明。
+
+JavaScript 包超出了 `Options` 中有限长度响应的默认限制。由于 UI 处理器以流式传输方式发送该资源，测试在默认设置下也能成功获取它。这些检查涵盖 HTTP 响应和初始化脚本的设置，不涉及 Swagger UI 在浏览器中的运行。
+
+<Code code={test} lang="java" title="OpenApiUiExampleTest.java" />
+
+## 下一步
+
+接下来，[了解身份验证策略](../../security/authentication/)，保护私有的规范和资源。

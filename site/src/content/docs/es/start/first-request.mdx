@@ -1,0 +1,44 @@
+---
+title: Procesa tu primera solicitud HTTP
+description: Inicia un servidor HTTP en Java, devuelve una respuesta de texto y compruébala con una prueba que envía una solicitud HTTP real.
+next:
+  label: Registrar métodos HTTP
+  link: ../../routing/methods/
+prev:
+  label: Introducción
+  link: ../../
+---
+
+import { Code } from '@astrojs/starlight/components';
+import application from '../../../../../../examples/01-hello/src/main/java/io/github/suppierk/shoostr/example/hello/HelloExample.java?raw';
+import test from '../../../../../../examples/01-hello/src/test/java/io/github/suppierk/shoostr/example/hello/HelloExampleTest.java?raw';
+
+## Descripción
+
+Esta primera aplicación responde a `GET /hello` con el texto sin formato `Hello, Shoostr!`. Verás cómo registrar la ruta, cómo se procesa la solicitud y cómo verificar la respuesta por HTTP.
+
+La instancia de `Shoostr` es la aplicación. Contiene la configuración del servidor y las rutas registradas antes del inicio. Una **ruta** asocia un método HTTP y una ruta de URL con un **manejador**, la función de Java que procesa la solicitud. Shoostr le pasa dos objetos. `Request` contiene los datos de entrada y `Response` permite definir el estado, las cabeceras y el cuerpo de la respuesta. Este endpoint solo requiere el módulo principal de Shoostr, sin integraciones adicionales.
+
+En este ejemplo, `routes(...)` da acceso a la interfaz de registro de rutas, `get(...)` asocia la ruta de `HTTP GET` con su manejador y `response.text(...)` prepara la respuesta de texto.
+
+Usa el módulo principal de Shoostr en un proyecto de Java 21 con tu configuración actual de SLF4J. Consulta las dependencias de la aplicación y las pruebas en la [guía de instalación de Shoostr con Maven o Gradle](../libraries/). La API pública es estable y las versiones nuevas mantienen la compatibilidad con ella.
+
+## Ejemplo
+
+La clase completa que se muestra a continuación separa la configuración del inicio. `application()` devuelve una aplicación que aún no se ha iniciado. `main(...)` inicia la escucha de solicitudes.
+
+Por defecto, el servidor escucha en el puerto `8080` de todas las interfaces IPv4, incluida la de bucle local. Al crear la aplicación, Shoostr también registra un gancho de apagado en la JVM. Si la JVM se cierra con normalidad, ese gancho cierra la aplicación en ejecución. Si gestionas la instancia directamente, debes cerrarla aunque nunca la hayas iniciado.
+
+<Code code={application} lang="java" title="HelloExample.java" />
+
+## Prueba
+
+Tanto el programa de inicio como la prueba llaman a `HelloExample.application()`. Así, la prueba verifica el mismo comportamiento que describe el ejemplo.
+
+`TestServer`, la utilidad de Shoostr para pruebas HTTP, inicia la aplicación en un puerto libre de la interfaz de bucle local. Al cerrar la utilidad, también se cierra la aplicación. La prueba envía `GET /hello` por HTTP y comprueba el código de estado, el cuerpo y el tipo de contenido de la respuesta.
+
+<Code code={test} lang="java" title="HelloExampleTest.java" />
+
+## Siguiente paso
+
+Aprende a [registrar métodos HTTP](../../routing/methods/) para que una misma ruta responda de forma distinta según el método de la solicitud.

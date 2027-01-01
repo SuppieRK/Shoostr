@@ -1,0 +1,70 @@
+---
+title: "Exploiter les en-têtes et métadonnées des proxys de confiance"
+description: "Fiez-vous aux en-têtes de proxy des pairs sélectionnés pour déterminer l’adresse du client et l’URL effective. Distinguez le HTTPS signalé par le proxy du TLS de la connexion directe."
+next:
+  label: "Consulter l’adresse du client et les métadonnées de la requête"
+  link: ../../request/metadata/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/14-security/src/main/java/io/github/suppierk/shoostr/example/authentication/TrustedProxyExample.java?raw';
+import test from '../../../../../../examples/14-security/src/test/java/io/github/suppierk/shoostr/example/authentication/TrustedProxyExampleTest.java?raw';
+
+## Description
+
+Un proxy inverse peut communiquer l’adresse du client d’origine et le schéma de la requête dans des en-têtes de transfert. N’acceptez ces informations que des proxys que vous contrôlez. Le pair direct est l’hôte qui se connecte directement à Shoostr.
+
+1. Recensez les adresses IP des proxys que vous contrôlez. Sélectionnez-les à l’aide d’un prédicat non bloquant utilisable simultanément par plusieurs threads.
+2. Avant le démarrage, appelez `trustedProxies(...)` avec ce prédicat et une famille d’en-têtes de `ForwardedHeaders`. L’option `RFC7239` lit le champ normalisé `Forwarded`. C’est le choix par défaut de la surcharge à un argument. L’option `X_FORWARDED` lit les champs historiques. Shoostr utilise uniquement la famille choisie. Consultez la [RFC 7239](https://www.rfc-editor.org/rfc/rfc7239.html).
+
+Shoostr vérifie l’adresse IP du pair direct avant de lire les en-têtes de transfert. Il ignore les informations transmises par un pair qui n’est pas de confiance.
+
+- Si le pair est de confiance, Shoostr part de l’entrée la plus à droite et suit les adresses des proxys de confiance vers la gauche. Il retient le premier relais non fiable ou dont l’adresse est masquée. S’il atteint l’extrémité gauche, il utilise cette dernière entrée.
+- Configurez le proxy en périphérie du réseau pour qu’il supprime les informations de transfert non fiables ou ajoute en fin de liste les valeurs qu’il observe lui-même. Consultez les [recommandations de la RFC 7239 sur l’intégrité des en-têtes](https://www.rfc-editor.org/rfc/rfc7239.html#section-8.1).
+- Si un pair de confiance envoie des données mal formées dans la famille choisie, la réponse porte le code `400`.
+
+Certains proxys terminent la connexion TLS puis transmettent des requêtes dont les URL utilisent le schéma `https` ou `wss` sur une connexion HTTP non chiffrée. Un proxy HTTP/2 peut utiliser le champ `:scheme` à cet effet. Shoostr renvoie `421` pour ces requêtes, sauf si `trustedProxies(...)` accepte le pair direct.
+
+Si vous n’avez besoin ni de l’adresse du client ni de `isEffectivelySecure()`, vous pouvez plutôt activer [`allowSchemeMismatch`](../../application/server-options/). Cette option accepte ces requêtes de tous les pairs sans faire confiance aux en-têtes de transfert. Utilisez-la uniquement si les clients doivent obligatoirement passer par votre proxy pour accéder au port d’écoute.
+
+La méthode `isEffectivelySecure()` indique si le protocole transmis par une source de confiance est HTTPS. Si aucun protocole n’est transmis, elle indique si la connexion directe utilise TLS. Sur une connexion HTTP non chiffrée, une URL de schéma `https` ne suffit pas pour que la méthode renvoie `true`. Configurez le proxy pour qu’il transmette aussi le protocole d’origine dans la famille d’en-têtes choisie.
+
+L’ajout du composant `ForwardedRequestCustomizer` de Jetty via [`modifyHttpConfiguration(...)`](../../application/native-configuration/) ne remplace pas `trustedProxies(...)`, car ce composant accepte les en-têtes de transfert de tous les pairs.
+
+La famille historique utilise `X-Forwarded-For` pour les adresses des clients et `X-Forwarded-Host`, `X-Forwarded-Proto` et `X-Forwarded-Port` pour l’origine. De nombreux proxys ajoutent une adresse à `X-Forwarded-For` mais n’envoient qu’une valeur dans chaque champ d’origine.
+
+- Une valeur d’origine unique s’applique au relais retenu, quel que soit le nombre d’adresses dans `X-Forwarded-For`.
+- La présence de `X-Forwarded-Port` exige celle de `X-Forwarded-Host`. Le port doit correspondre à tout port indiqué dans les valeurs d’hôte. Sinon, la requête reçoit le code `400`.
+- Si un champ d’origine contient plusieurs valeurs, leur nombre doit correspondre au nombre d’entrées de `X-Forwarded-For`. Toute différence entraîne une réponse `400`.
+- Shoostr ne peut pas savoir quel proxy a fourni une valeur unique. Configurez le proxy qui se connecte à Shoostr pour qu’il définisse ou supprime les trois champs d’origine. Sinon, un client pourrait choisir le schéma, l’hôte ou le port que voit votre application.
+
+## Exemple
+
+La route `GET /metadata` renvoie l’adresse du client déterminée par `clientAddress()` et l’URL calculée par `effectiveUrl()` en tenant compte du proxy. Avant le démarrage, la fabrique copie l’ensemble des adresses de proxys de confiance fourni et utilise cette copie fixe pour les vérifications. Dans les tests des deux familles d’en-têtes, l’environnement de test fait confiance à `127.0.0.1` et sélectionne `RFC7239` ou `X_FORWARDED` à chaque exécution.
+
+| Accesseur | Information fournie |
+| --- | --- |
+| `isSecure()` | Indique si la connexion directe à Shoostr utilise TLS. |
+| `isEffectivelySecure()` | Indique si le protocole transmis par une source de confiance est HTTPS, lorsqu’il est fourni. Sinon, indique si la connexion directe est sécurisée. L’adaptateur pac4j utilise cet accesseur. |
+
+Lorsqu’un proxy de confiance reçoit une requête HTTPS et la transmet en HTTP non chiffré, si Shoostr accepte l’indication HTTPS, `isEffectivelySecure()` renvoie `true`. Comme la connexion directe n’est pas chiffrée, `isSecure()` renvoie `false`. Utilisez ces accesseurs pour les contrôles de sécurité. Le schéma de `effectiveUrl()` peut aussi provenir du texte de l’URL demandée. Consultez les [métadonnées de la requête](../../request/metadata/) et l’[adaptateur pac4j](../pac4j/).
+
+<Code code={application} lang="java" title="TrustedProxyExample.java" />
+
+## Test
+
+Les tests lancent l’application créée par `TrustedProxyExample.application(trustedPeers, family)` avec `TestServer` sur un port libre de l’interface de bouclage. L’environnement de test se charge de l’arrêter.
+
+- Chaque famille d’en-têtes fournit sa propre adresse client et sa propre URL, même en présence de l’autre famille.
+- Le parcours s’arrête au premier relais non fiable. Les informations de transfert d’un pair direct non fiable sont ignorées.
+- Une valeur unique de protocole au format historique s’applique même si `X-Forwarded-For` contient plusieurs adresses.
+- Les tests vérifient que le serveur renvoie `400` si un pair de confiance transmet des données mal formées ou si les valeurs multiples d’un champ d’origine historique ne correspondent pas en nombre aux adresses.
+- L’ajout d’une adresse de confiance à l’ensemble initial après la construction de l’application ne modifie pas l’ensemble configuré.
+
+Les tests HTTP vérifient les valeurs `transportSecure=false` et `effectiveSecure=true` lorsqu’une source de confiance indique HTTPS sur une connexion non chiffrée.
+
+<Code code={test} lang="java" title="TrustedProxyExampleTest.java" />
+
+## Étape suivante
+
+Ensuite, [consultez les métadonnées de la requête après résolution](../../request/metadata/) pour voir les valeurs mises à la disposition du gestionnaire.

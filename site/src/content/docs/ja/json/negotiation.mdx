@@ -1,0 +1,45 @@
+---
+title: "レスポンスの表現形式を選択する"
+description: "コンテンツネゴシエーションで Accept ヘッダーに従って JSON またはテキストを選び、Vary を保持します。どちらも受け入れられない場合は 406 を返します。"
+next:
+  label: "Problem Details を JSON で返す"
+  link: ../../errors/problem-details/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/07-json/src/main/java/io/github/suppierk/shoostr/example/json/NegotiationExample.java?raw';
+import test from '../../../../../../examples/07-json/src/test/java/io/github/suppierk/shoostr/example/json/NegotiationExampleTest.java?raw';
+
+## 説明
+
+リクエストの `Accept` ヘッダーに基づいて、同じ結果をどの形式で送信するかを選びます。この例では、クライアントは挨拶を JSON またはプレーンテキストで要求できます。それぞれの表現は、ボディのバイト列とメディア情報で構成されます。
+
+提供できる `MediaType` を、サーバーが優先する順に `response.negotiate(...)` へ渡します。Shoostr は、それぞれの候補を `Accept` のメディアタイプやワイルドカードと照合します。最も具体的に一致した項目が、その候補の品質値（`q`）を決めます。ハンドラーは、選ばれた形式でボディを生成します。
+
+| リクエスト | 結果 |
+| --------------------------------------- | -------------------------------------------------------------------- |
+| `Accept` が 1 つ以上の候補を許可している | 品質値が最も高い候補が選ばれます。同じ値の場合は、サーバーの優先順に従います。 |
+| `Accept` ヘッダーがない | Shoostr は最初の候補を選びます。 |
+| `Accept` はあるが値が空 | `406 Not Acceptable` |
+| `Accept` がどの候補も許可していない | `406 Not Acceptable` |
+| `Accept` の構文が不正 | `400 Bad Request` |
+
+Shoostr は、キャッシュがクライアントの希望を考慮できるように、必要に応じて `Accept` を `Vary` に追加します。既存の `Vary` の値は、`406` レスポンスの場合も含めて保持されます。`Accept` ヘッダーの形式が不正な場合は、`Accept` を `Vary` に追加する前に `400` になります。基になる HTTP の規則については、[Accept](https://www.rfc-editor.org/rfc/rfc9110.html#section-12.5.1) と [Vary](https://www.rfc-editor.org/rfc/rfc9110.html#section-12.5.5) を参照してください。
+
+## 実装例
+
+`/greeting` エンドポイントは JSON を最初の候補としているため、`Accept` のないリクエストには JSON を返します。どちらの分岐もボディを UTF-8 でエンコードし、バイト列と選ばれたメディアタイプを `response.body(...)` に渡します。オブジェクトを変換するには、[明示的に指定した JSON コーデック](../codec/)を使ってください。[有限長のレスポンスの規則](../../responses/bodies/)は、両方の形式に適用されます。
+
+<Code code={application} lang="java" title="NegotiationExample.java" />
+
+## テスト
+
+`TestServer` は、`NegotiationExample.application()` で作成したアプリケーションをループバックインターフェースの空きポートで起動し、フィクスチャを閉じるとアプリケーションも停止します。
+
+テストでは、デフォルトの候補、重み付きの優先度、ワイルドカード、同順位について、バイト列とメディアタイプが正確に一致することを確認します。明示的な除外がワイルドカードより優先されることも検証します。受け入れられない指定や空の指定は `406`、不正な構文は `400` になります。さらに、`Vary` の既存の値が成功時と `406` のどちらでも残ることと、不正なヘッダーではネゴシエーションが `Accept` を追加する前に失敗することも確認します。
+
+<Code code={test} lang="java" title="NegotiationExampleTest.java" />
+
+## 次のステップ
+
+次に、[Problem Details を返し](../../errors/problem-details/)、標準のメディアタイプで API の失敗を説明します。

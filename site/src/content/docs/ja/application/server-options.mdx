@@ -1,0 +1,88 @@
+---
+title: "アプリケーションの動作とリクエストの上限を設定する"
+description: "Options でリスナー、タイムアウト、リクエストの制限、実行モード、HTTP/2、レスポンスの gzip 圧縮を設定します。"
+next:
+  label: "リクエストボディを逐次処理する"
+  link: ../../bodies/streaming-input/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/02-application/src/main/java/io/github/suppierk/shoostr/example/application/ServerOptionsExample.java?raw';
+import test from '../../../../../../examples/02-application/src/test/java/io/github/suppierk/shoostr/example/application/ServerOptionsExampleTest.java?raw';
+
+## 説明
+
+`Options` を使うと、リスナー、タイムアウト、リクエストとレスポンスの上限、実行モード、HTTP/2、レスポンス圧縮を設定できます。マルチパートのフィールドとファイルには別の上限があり、`MultipartOptions` で設定します。
+
+1. 唯一の公開コンストラクター `new Options()` で設定を作成します。
+2. 変更したいプロパティのセッターを呼び出します。新しいインスタンスは、いずれも次のデフォルト値から始まります。
+3. 設定を `new Shoostr(options)` に渡してから、ルートを登録します。
+
+セッターは、代入の前に入力を検証します。検証に失敗した場合は、以前の値がそのまま残ります。`null` を渡すと、そのプロパティはデフォルト値に戻ります。
+
+Shoostr は、構築時に設定の内部コピーを作成します。その後の変更は、それ以降に構築するアプリケーションにだけ影響します。別のスレッドがこの設定でアプリケーションを構築する前に、変更を済ませてください。
+
+| 設定 | デフォルト値 | セッター |
+|---|---|---|
+| `host` | `0.0.0.0`（すべての IPv4 インターフェース） | `setHost` |
+| `port` | `8080` | `setPort` |
+| `maxRequestBytes` | 1,048,576 バイト（バッファリングするリクエスト） | `setMaxRequestBytes` |
+| `maxResponseBytes` | 1,048,576 バイト（準備済みの有限レスポンス） | `setMaxResponseBytes` |
+| `maxRequestHeaderBytes` | 8,192 バイト | `setMaxRequestHeaderBytes` |
+| `idleTimeout` | 30 秒 | `setIdleTimeout` |
+| `shutdownTimeout` | 5 秒 | `setShutdownTimeout` |
+| `earlyReplyTimeout` | 30 秒 | `setEarlyReplyTimeout` |
+| `http2` | `false` | `setHttp2` |
+| `allowSchemeMismatch` | `false` | `setAllowSchemeMismatch` |
+| `compression` | `false` | `setCompression` |
+| `maxParameters` | クエリまたは URL エンコードフォームごとに、デコード済みのペア 1,000 個 | `setMaxParameters` |
+| `multipart` | `new MultipartOptions()` | `setMultipart` |
+| `streamBufferBytes` | ストリーミングレスポンスのバッファーごとに 8,192 バイト | `setStreamBufferBytes` |
+| `virtualThreads` | `false` | `setVirtualThreads` |
+
+値は次の範囲で設定してください。
+
+- **ホストとポート**。空白ではないホストを指定します。ホスト名は、リスナーの起動時に解決されます。ポートの範囲は `0` から `65535` です。`0` を指定すると、オペレーティングシステムが空きポートを選びます。選ばれたポートは、起動後に `app.port()` で取得します。
+- **タイムアウト**。Java の `long` に収まる正の整数をミリ秒単位で指定します。`idleTimeout` は、接続で通信がない時間を測ります。`shutdownTimeout` は、Jetty サーバーが停止時に処理中のリクエストを待つ時間を決めます。リクエストの期限はアプリケーションが管理します。停止にかかる合計時間には、リソースの後処理も含まれます。Jetty は、プラットフォームのワーカープールを停止するときに別のタイムアウトを適用します。
+- **早期応答**。クライアントがボディを送信し終える前に `413` などの応答が完了すると、HTTP/1 接続では残りの入力を破棄します。`earlyReplyTimeout` は破棄するバイト数ではなく、破棄を続ける時間の上限です。クライアントが送信を終えるか、約 1 秒間送信を中断すると、接続はその時点で閉じます。タイムアウトを短くしすぎると、クライアントが応答を読む前に接続が閉じることがあります。
+- **バイト数の上限**。正の値を指定します。`maxRequestBytes` は `Integer.MAX_VALUE` より小さい必要もあります。
+- **パラメーターの数**。`maxParameters` には正の値を設定します。上限は、クエリと URL エンコードフォームのそれぞれに個別に適用されます。同じ名前が繰り返された場合は、別々のペアとして数えます。[リクエストパラメーター](../../request/parameters/)を参照してください。
+- **マルチパートの上限**。合計、パート、保存量の上限は [`MultipartOptions`](../../bodies/multipart/) で設定します。
+
+実行方法とトランスポートの動作は、真偽値の設定で選択します。
+
+- **実行**。デフォルトではプラットフォームスレッドを使います。通常のハンドラーとマネージド WebSocket のコールバックに仮想スレッドを使うには、`options.setVirtualThreads(true)` を呼び出します。エンドポイントに明示的に指定したエグゼキューターと、ネイティブのプール設定が優先されます。[エグゼキューターの選択](../../lifecycle/executors/)を参照してください。
+- **HTTP/2**。`options.setHttp2(true)` を呼び出すと、HTTP/1.1 へのフォールバックを残したまま HTTP/2 が有効になります。リスナーは TLS 接続で ALPN を、平文接続で h2c を使用します。HTTP/1.1 の接続フィールドや無効なパスを含む HTTP/2 リクエストには、Shoostr は `400` を返します。
+- **スキームの不一致**。平文接続で `https` または `wss` の URL を指定したリクエストには、Shoostr は `421` を返します。プロキシによっては、TLS を終端した後にこのようなリクエストを送信します。アプリケーションがクライアントのアドレスを必要とする場合や、`isEffectivelySecure()` にクライアントの HTTPS 接続を反映させたい場合は、[`trustedProxies(...)`](../../security/proxies/) でプロキシのアドレスを信頼し、プロキシから転送ヘッダーを送信するようにしてください。[pac4j アダプター](../../security/pac4j/)でも同じ設定が必要です。それ以外の場合は、`options.setAllowSchemeMismatch(true)` を呼び出すと、すべての接続元からこのようなリクエストを受け入れます。
+  - この設定は、クライアントがプロキシ経由でしかリスナーに到達できない場合にだけ有効にしてください。直接接続できる相手は、`scheme()`、`url()`、`effectiveUrl()` に現れるスキームを自由に選べます。CORS と CSRF は、そのスキームを使ってオリジンを比較します。
+  - この設定を有効にしても、転送ヘッダーは信頼されません。`trustedProxies(...)` がなければ、クライアントが HTTPS を使っていても、これらのリクエストに対して `isSecure()` と `isEffectivelySecure()` は `false` を返します。URL のスキームを HTTPS の証拠として扱わないでください。
+  - スキームに頼らず、[`setSecureCookies(true)`](../../security/sessions/) を使ってセッション Cookie に `Secure` を付けてください。
+- **圧縮**。`options.setCompression(true)` を呼び出すと、対象となるレスポンスで gzip が有効になります。個々のレスポンスで圧縮をやめるには、`response.disableCompression()` を使います。ファイルに対する `HEAD` レスポンスの `Content-Encoding` と `ETag` は、対応する `GET` と同じです。受信したリクエストボディは自動的には展開されません。
+
+`Options` を外部設定から読み込み、起動前に Jetty をカスタマイズすることもできます。
+
+- [Jetty のコールバック](../native-configuration/)では、初期のトランスポート設定を上書きできます。バッファリングするリクエストボディと準備済みのレスポンスに対する Shoostr の上限は、引き続き適用されます。
+- 外部設定のパーサーは自由に選べます。パーサーが `Options` を作成し、指定されたプロパティのセッターだけを呼び出す場合、省略した設定はデフォルト値のままです。時間の変換や入れ子になったマルチパート設定の扱いは、パーサーとその設定によって変わります。
+
+## 実装例
+
+`ServerOptionsExample.application(String host, int port)` はリスナーを設定し、テキストのボディをそのまま返す `POST /echo` を登録します。返されるアプリケーションはまだ起動していません。呼び出し元は起動前に設定を追加でき、アプリケーションを閉じる責任を持ちます。
+
+- `setMaxRequestHeaderBytes(1024)` は、リクエストヘッダーの上限を設定します。ヘッダーが大きすぎる場合、HTTP パーサーはエンドポイントのハンドラーが実行される前に `431` で拒否します。
+- `setMaxRequestBytes(1024)` は、バッファリングするリクエストボディの上限を設定します。大きすぎるボディには `413` が返ります。
+- このファクトリーは、準備済みのレスポンスの上限を 2,048 バイトに、ストリーミングバッファーを 4,096 バイトに設定します。マルチパートの設定はデフォルト値のままです。
+
+<Code code={application} lang="java" title="ServerOptionsExample.java" />
+
+## テスト
+
+どのテストも `ServerOptionsExample.application("127.0.0.1", 0)` で作成したアプリケーションを起動し、HTTP リクエストを送信します。
+
+- 直接起動するテストでは、`app.start()` を呼び出し、割り当てられたポートを取得して、エコーのリクエストを送信します。設定した HTTP パーサーが、大きすぎるヘッダーに `431` を返すことも検証します。
+- その他のテストでは `TestServer` を使い、リスナーのバインド先をループバックの空きポートに置き換えます。アプリケーションの停止もこのフィクスチャが受け持ちます。通常のエコー、成功する 1,024 バイトのボディ、`413` が返る 1,025 バイトのボディを確認します。
+
+<Code code={test} lang="java" title="ServerOptionsExampleTest.java" />
+
+## 次のステップ
+
+次に、[ストリーミング入力の処理](../../bodies/streaming-input/)に進み、ボディ全体を 1 つの値としてバッファリングせずに読み取ります。

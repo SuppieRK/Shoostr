@@ -1,0 +1,43 @@
+---
+title: "Dateien zum Download anbieten"
+description: "Sende Dateien als Anhang mit UTF-8-Dateinamen oder zur direkten Anzeige und registriere passende HEAD-Handler, ohne die Datei im Arbeitsspeicher zu puffern."
+next:
+  label: "Dateibereiche und bedingte Anfragen verarbeiten"
+  link: ../caching/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/09-resources/src/main/java/io/github/suppierk/shoostr/example/resources/DownloadExample.java?raw';
+import test from '../../../../../../examples/09-resources/src/test/java/io/github/suppierk/shoostr/example/resources/DownloadExampleTest.java?raw';
+
+## Beschreibung
+
+Sende eine von der Anwendung ausgewählte Datei, ohne sie vollständig in den Arbeitsspeicher zu laden. Verwende `response.file(...)` zur direkten Anzeige oder `response.attachment(...)`, um über `Content-Disposition` einen Dateinamen für den Download vorzuschlagen. Beide Methoden senden die ursprünglichen Bytes der Datei.
+
+- Gib den Medientyp und gegebenenfalls den Zeichensatz der Datei an.
+- Shoostr sendet den vorgeschlagenen Dateinamen als `filename` in ASCII und als `filename*` in UTF-8.
+- Gib einen nicht leeren Dateinamen an. Shoostr lehnt ASCII-Steuerzeichen und Pfadtrennzeichen ab.
+
+Wähle den Pfad im Anwendungscode. Prüfe alle Eingaben aus der Anfrage, die den Pfad beeinflussen, bevor du sie an das Dateisystem übergibst. Die Dateiausgabe unterstützt lesbare reguläre Dateien im Standarddateisystem. Wähle pro Antwort genau einen Ausgabemodus. Dateiübertragung, endliche Antwort und Streaming sind getrennte Modi. Über [statische Ressourcen](../static/) kannst du ein Verzeichnis einbinden.
+
+## Beispiel
+
+Der Endpunkt `/file` sendet einen CSV-Bericht zur direkten Anzeige. Der Endpunkt `/download` bietet dieselben Bytes als `résumé.csv` an. Beide Endpunkte registrieren `HEAD` explizit, damit Clients nur die Header der Darstellung abrufen können.
+
+Halte die Datei bis zum Ende der Übertragung lesbar und ihren Inhalt unverändert. Shoostr bereitet die Übertragung während der Ausführung des Handlers vor und sendet die Datei erst nach dessen Rückkehr. Der `finally`-Block des Handlers läuft vor der Übertragung. Lösche temporäre Dateien daher erst nach Abschluss der Übertragung.
+
+Auch eine vorbereitete Übertragung kann fehlschlagen. Nur vor dem Festschreiben der Antwort kann Shoostr sie durch eine [Fehlerantwort ersetzen](../../errors/exceptions/).
+
+<Code code={application} lang="java" title="DownloadExample.java" />
+
+## Test
+
+`TestServer` startet die Anwendung aus `DownloadExample.application(report)` auf einem freien Loopback-Port und beendet sie beim Schließen der Testumgebung.
+
+Der Download-Test speichert die HTTP-Antwort mit `BodyHandlers.ofFile(...)` aus Java in einer separaten Datei und prüft beide Formen des Dateinamens. Nach dem Schließen des Servers prüft er die gespeicherte Kopie. Weitere Tests unterscheiden die direkte Anzeige vom Download als Anhang und rufen beide expliziten `HEAD`-Routen auf. Sie lesen nach dem Herunterfahren den ursprünglichen Bericht erneut und bestätigen damit, dass der Aufrufer für dessen Speicherung verantwortlich bleibt.
+
+<Code code={test} lang="java" title="DownloadExampleTest.java" />
+
+## Nächster Schritt
+
+[Verarbeite als Nächstes bedingte Dateianfragen](../caching/), um Validatoren und einen ausgewählten Bytebereich zu unterstützen.

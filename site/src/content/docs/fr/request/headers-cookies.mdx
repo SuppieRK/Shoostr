@@ -1,0 +1,52 @@
+---
+title: "Lire les valeurs des cookies et des en-têtes de requête"
+description: "Lisez les en-têtes et les cookies de requête, uniques ou répétés, en respectant leurs règles respectives de nommage et de décodage."
+next:
+  label: "Définir ou supprimer un cookie dans la réponse"
+  link: ../../responses/cookies/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/04-request/src/main/java/io/github/suppierk/shoostr/example/request/HeadersCookiesExample.java?raw';
+import test from '../../../../../../examples/04-request/src/test/java/io/github/suppierk/shoostr/example/request/HeadersCookiesExampleTest.java?raw';
+
+## Description
+
+Les noms d’en-têtes ne sont pas sensibles à la casse. Ceux des cookies le sont, et Shoostr lit leurs valeurs sans appliquer de décodage URL. Les clients envoient les cookies dans l’en-tête `Cookie`. Avant de vous fier à l’identité associée à une requête, utilisez [l’authentification](../../security/authentication/) pour vérifier les identifiants fournis dans un en-tête ou un cookie.
+
+L’exemple des préférences lit les en-têtes et les cookies à partir de l’objet `Request` du gestionnaire et montre ce que renvoie chaque accesseur.
+
+| Source | Première valeur pour un nom | Toutes les valeurs pour un nom, dans l’ordre d’arrivée | Toutes les entrées |
+|--------|---------------------|-------------------------------------------|---------------|
+| En-tête | `header(...)` | `headers(...)` | `headerMap()` |
+| Cookie | `cookie(...)` | `cookies(...)` | `cookieMap()` |
+
+La recherche insensible à la casse s’applique aussi à `headerMap()`. Les lignes d’en-tête répétées conservent leur ordre et une virgule à l’intérieur d’un champ reste dans la valeur. Par exemple, `first,second` reste une valeur unique.
+
+Les accesseurs de cookies traitent `theme` et `Theme` comme des noms distincts. Une valeur comme `a+b%2F` est conservée telle quelle. Utilisez `cookies(...)` ou `cookieMap()` pour voir toutes les valeurs d’un même nom. Un client HTTP/2 peut répartir ses cookies entre plusieurs champs `Cookie`. Shoostr les réunit en un seul champ. `header("Cookie")` renvoie donc tous les cookies.
+
+Rejetez les doublons ambigus lorsque la valeur d’un cookie influe sur une décision de sécurité.
+
+## Exemple
+
+Le point de terminaison `/preferences` montre les trois formes d’accès pour `X-Label` et pour la préférence `theme`, sans incidence sur la sécurité. Il utilise `x-LaBeL` pour rechercher `X-Label` dans la map des en-têtes. Utilisez l’[API des cookies de réponse](../../responses/cookies/) pour définir ou supprimer des cookies.
+
+Les collections d’en-têtes reflètent les champs présents à la création de l’objet de requête, après la personnalisation native. L’analyse des cookies suit la politique de transport configurée.
+
+La politique de cookies par défaut peut ignorer des fragments mal formés ou retirer les guillemets autour des valeurs. Ne comptez donc pas sur le rejet de tous les cookies mal formés. Conservez un [instantané](../state/) si vous avez besoin des valeurs après le traitement de la requête.
+
+<Code code={application} lang="java" title="HeadersCookiesExample.java" />
+
+## Test
+
+Les tests HTTP créent l’application avec `HeadersCookiesExample.application()`. `TestServer` la démarre sur un port disponible de l’interface de bouclage et l’arrête à la fermeture de l’environnement de test.
+
+Les tests distinguent les valeurs vides des en-têtes et des cookies des valeurs absentes. Ils vérifient que la recherche d’en-têtes ignore la casse, y compris dans la map, que les lignes de champ répétées conservent leur ordre et que le texte séparé par des virgules reste une valeur unique. Les tests sur les cookies couvrent la correspondance exacte des noms, les noms en double et le texte avec encodage pourcent.
+
+Les deux maps et leurs listes de valeurs sont immuables. Les tests vérifient aussi les listes renvoyées par `headers(...)` et `cookies(...)`.
+
+<Code code={test} lang="java" title="HeadersCookiesExampleTest.java" />
+
+## Étape suivante
+
+Découvrez ensuite comment [définir ou supprimer un cookie de réponse](../../responses/cookies/) pour gérer un état que le client pourra renvoyer plus tard.

@@ -1,0 +1,55 @@
+---
+title: "处理通过 WebSocket 传输的对象"
+description: "用 onObject 解码完整的 WebSocket 二进制消息，并通过编解码器发送对象回复。仍可使用常规文本和二进制消息操作。"
+next:
+  label: "在 Jetty 中设置 WebSocket 消息限制并按需接收事件"
+  link: ../native/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/11-websockets/src/main/java/io/github/suppierk/shoostr/example/websocket/TypedWebSocketExample.java?raw';
+import test from '../../../../../../examples/11-websockets/src/test/java/io/github/suppierk/shoostr/example/websocket/TypedWebSocketExampleTest.java?raw';
+
+## 说明
+
+将完整的 WebSocket 二进制消息解码为 Java 值，并将 Java 值编码后作为回复发送。`Codec` 提供这两种转换。负载格式以及接受哪些值由你的应用决定。本示例使用编解码器，通过[托管 WebSocket](../managed/) 交换计数器的值。
+
+1. 在启动之前调用 `app.codec(codec)`。它返回一个 `Shoostr.Typed` 视图，用于在同一个应用上注册路由。请参阅[配置编解码器](../../json/codec/)。
+2. 通过该视图注册 `routes.websocket(...)`。其 `WebSocket.Typed` 配置提供 `onObject(Class<T>, handler)`，用于接收解码后的值。
+3. 在传递给回调的 `WebSocketConnection.Typed` 上调用 `sendObject(value)` 进行回复。
+
+两个方向使用同一个编解码器。普通的文本和字节数组发送不经过它。
+
+:::note[对象消息是二进制消息]
+- 对象操作使用完整的二进制消息，即使编解码器生成的是 JSON 也是如此。
+- 在交换对象之前，请与客户端约定负载格式。
+- `onObject(...)` 和 `onBinary(...)` 共用一个回调位置，后注册的会替换先注册的。`onText(...)` 有自己的回调位置，用于普通文本消息。
+:::
+
+- 类型化回调遵循托管 WebSocket 的准入、生命周期和顺序交付规则。
+- 发送操作会等待传输层完成写入。对端可能稍后才收到消息。
+- Shoostr 在调用对象处理器之前解码消息。如需捕获单条消息的解码错误，请注册 `onBinary(...)`，并在该回调中解码。
+- 未捕获的转换异常按托管 WebSocket 的故障处理规则处理。例如，如果编解码器因负载无效而抛出 `IllegalArgumentException`，Shoostr 会以 `1011` 关闭连接，并将故障报告给 `onError(...)`。
+
+## 示例
+
+`/counter` 端点使用大端序的四字节有符号整数。在此交互中，它会将请求值递增并以相同格式回复。
+
+| 消息 | 字节 | 值 |
+|---------|---------------|-------|
+| 请求 | `00 00 00 29` | `41` |
+| 回复 | `00 00 00 2a` | `42` |
+
+文本回调对 `hello` 回复 `text: hello`，不经过编解码器。
+
+<Code code={application} lang="java" title="TypedWebSocketExample.java" />
+
+## 测试
+
+`TestServer` 使用 `TypedWebSocketExample.application()` 创建的应用，在环回接口的可用端口上启动它。测试通过 `openWebSocket(...)` 建立连接，将计数器分成两个分片发送，并使用 `receiveBinary(...)` 读取完整的四字节回复。随后，它另外收发一条独立的文本消息。
+
+<Code code={test} lang="java" title="TypedWebSocketExampleTest.java" />
+
+## 下一步
+
+接下来，[配置原生 WebSocket 的事件请求](../native/)，在需要时控制 Jetty 何时向监听器交付事件。

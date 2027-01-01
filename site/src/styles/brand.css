@@ -271,16 +271,21 @@ label > select option {
         padding: 0.25rem;
     }
 
+    .right-group .label-icon,
+    .mobile-preferences .label-icon {
+        display: none;
+    }
+
     label > select,
     .mobile-preferences label > select {
-        width: 5.7rem;
-        padding-inline-end: 1.4rem;
+        width: 6.5rem;
+        padding-inline: 0.6rem 1.6rem;
         font-size: 0.85rem;
     }
 
-    starlight-theme-select ~ label > select,
-    .mobile-preferences starlight-theme-select ~ label > select {
-        width: 6.6rem;
+    starlight-lang-select label > select,
+    .mobile-preferences starlight-lang-select label > select {
+        width: 6.8rem;
     }
 }
 

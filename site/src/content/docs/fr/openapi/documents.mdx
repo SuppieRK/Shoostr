@@ -1,0 +1,71 @@
+---
+title: "Décrire les opérations HTTP avec OpenAPI"
+description: "Générez des documents OpenAPI à partir de routes choisies et de schémas explicites. Décrivez le corps des requêtes et des réponses et gardez chaque document indépendant."
+next:
+  label: "Héberger localement une interface OpenAPI protégée"
+  link: ../ui/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/16-openapi/src/main/java/io/github/suppierk/shoostr/example/openapi/OpenApiDocumentExample.java?raw';
+import test from '../../../../../../examples/16-openapi/src/test/java/io/github/suppierk/shoostr/example/openapi/OpenApiDocumentExampleTest.java?raw';
+
+## Description
+
+Publiez un document OpenAPI pour que les lecteurs et les outils puissent voir les opérations, les paramètres et les représentations de votre API. L’application continue d’implémenter ces opérations, de valider les entrées, de sélectionner les codecs et d’appliquer les règles d’accès. Chaque document décrit les routes qui sélectionnent son fournisseur. Configurez l’accès séparément pour les opérations et pour l’URL de chaque document. Consultez la [spécification OpenAPI 3.1.1](https://spec.openapis.org/oas/v3.1.1.html).
+
+:::note[Bibliothèques requises]
+- `io.github.suppierk:shoostr-openapi` fournit `OpenApi` et inclut les classes de modèle de Swagger.
+- `tools.jackson.core:jackson-databind` est la bibliothèque Jackson 3 que l’exemple utilise pour lire et écrire du JSON. Le fournisseur l’inclut déjà comme dépendance.
+
+Consultez la page d’[installation avec Maven et Gradle](../../start/libraries/) pour connaître les coordonnées publiées de Shoostr.
+:::
+
+Le fournisseur `OpenApi` de Shoostr collecte les descriptions d’opérations explicites des routes enregistrées. Cet exemple décrit une API d’éléments et sert son document à côté d’un document distinct destiné à l’exploitation.
+
+1. Créez une instance d’`OpenApi` et enregistrez les schémas réutilisables sous forme de modèles `Schema` explicites de Swagger.
+2. Sélectionnez-la avec `lifecycle.withExtension(docs)` dans la fonction de configuration `Lifecycle` de la route ou du groupe. Définissez les métadonnées de l’opération sur l’objet `OpenApiOperation` renvoyé. La première sélection installe automatiquement le fournisseur.
+3. Enregistrez `docs.handler()` sur sa propre route GET pour servir le document JSON.
+
+Le fournisseur construit le document à partir des métadonnées des routes enregistrées et de vos modèles explicites. Fournissez les schémas et les types de média même lorsque le gestionnaire utilise un codec.
+
+Shoostr vérifie les opérations publiées au démarrage.
+
+- Déclarez chaque paramètre de chemin avec le nom exact du modèle et marquez-le comme obligatoire.
+- Pour un paramètre contraint, fournissez un schéma en ligne dont le seul type est `string`. Shoostr rejette les références et les déclarations fondées sur le contenu pour ces paramètres. Le schéma publié exige à la fois le respect de la contrainte de la route et celui de tout motif déjà présent dans le schéma.
+- Une route générique publiée, une méthode HTTP non prise en charge, l’absence de déclaration d’un paramètre de chemin, un identifiant d’opération en double ou un chemin d’opération ambigu empêche le démarrage.
+- Shoostr vérifie dans le document les références connues aux composants locaux. Il conserve telles quelles les références externes et les autres références JSON Schema. Utilisez un validateur distinct pour la validation complète de JSON Schema ou la résolution des références.
+
+Un point de terminaison part de sa propre copie des valeurs par défaut du groupe. Les modifications de cette copie suivent ces règles.
+
+| Champ | Effet de sa définition dans une portée enfant |
+| --- | --- |
+| Résumé, description, identifiant d’opération | Remplace la valeur héritée de ce champ. |
+| Étiquettes | Ajoute des étiquettes et conserve chaque nom une seule fois. |
+| Paramètres | Remplace le paramètre de même nom et de même emplacement. Les autres paramètres restent disponibles. |
+| Réponses | Remplace la réponse ayant le même code d’état. Les autres codes d’état restent disponibles. |
+| Corps de la requête, sécurité | Remplace toute la déclaration héritée de ce champ. |
+
+Pour les méthodes de configuration, consultez [OpenApiOperation](https://github.com/SuppieRK/Shoostr/blob/main/openapi/src/main/java/io/github/suppierk/shoostr/openapi/OpenApiOperation.java). Le JSON généré doit respecter la limite en octets fixée par l’application pour les réponses finies. L’interface facultative envoie ses ressources par une diffusion en continu bornée.
+
+## Exemple
+
+L’API des éléments utilise le même schéma `Item` pour les requêtes et les réponses JSON. La route GET déclare un paramètre numérique `id`. Le gestionnaire de `POST /api/items` vérifie lui-même les données et renvoie `400` si le JSON est mal formé, si le nom est absent, vide, composé d’espaces ou d’un autre type qu’une chaîne, ou si d’autres valeurs JSON suivent la première. La route `GET /operations/status` utilise une seconde instance d’`OpenApi` et figure uniquement dans `/internal-openapi.json`. Les opérations sur les éléments figurent dans `/openapi.json`.
+
+La génération utilise les métadonnées des routes avant le démarrage de l’écouteur. Le gestionnaire du document sert ensuite toujours les mêmes octets JSON. L’exécution des gestionnaires et les contrôles de disponibilité sont réservés aux requêtes réelles. Une route conditionnelle reste dans le document même lorsqu’elle est indisponible. Utilisez `hidden()` pour omettre une route ou un groupe sélectionné.
+
+Protégez explicitement l’URL d’un document lorsqu’il décrit des opérations privées. Le [guide de l’interface OpenAPI](../ui/) explique comment protéger ensemble la page, les ressources et le document.
+
+<Code code={application} lang="java" title="OpenApiDocumentExample.java" />
+
+## Test
+
+Les tests utilisent `TestServer` pour démarrer `OpenApiDocumentExample.application()` sur un port libre de l’interface de bouclage. Le serveur de test se charge d’arrêter l’application. Les tests examinent les opérations et les schémas générés, appellent les gestionnaires GET et POST, vérifient les réponses `400` en cas de saisie incorrecte et contrôlent les opérations présentes dans chaque document.
+
+Un environnement de test distinct modifie un schéma après l’enregistrement et vérifie que le document conserve la copie enregistrée. Il vérifie aussi que le démarrage fige la configuration, que les requêtes répétées renvoient des octets identiques et que `/preview` est documentée avant tout contrôle de disponibilité ou appel de gestionnaire. Une requête réelle vers `/preview` renvoie `404`.
+
+<Code code={test} lang="java" title="OpenApiDocumentExampleTest.java" />
+
+## Étape suivante
+
+Ensuite, [hébergez une interface OpenAPI](../ui/) pour permettre aux lecteurs d’explorer le document généré dans un navigateur.

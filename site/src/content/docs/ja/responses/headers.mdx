@@ -1,0 +1,54 @@
+---
+title: "レスポンスヘッダーを設定して確認する"
+description: "レスポンスヘッダーのフィールドを置換または追加し、値を読み取ります。さらに変更を加える前に、不変のスナップショットを保存します。"
+next:
+  label: "リクエストをリダイレクトする"
+  link: ../redirects/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/06-responses/src/main/java/io/github/suppierk/shoostr/example/responses/ResponseHeadersExample.java?raw';
+import test from '../../../../../../examples/06-responses/src/test/java/io/github/suppierk/shoostr/example/responses/ResponseHeadersExampleTest.java?raw';
+
+## 説明
+
+フィールドの値を置き換えるには `setHeader(...)`、別のフィールドとして追加するには `addHeader(...)` を使います。値を読み取るときも各フィールドは別々に保たれ、フィールド内のカンマは値の一部として残ります。
+
+フィールド名は、スナップショットの中も含めて大文字と小文字を区別しません。文字列を直接渡すか、`HttpHeaders` の定数から `value()` で実際に送信される名前を取得します。
+
+| 操作 | 使用するメソッド |
+| --- | --- |
+| 既存の値をすべて単一の値で置き換える | `setHeader(name, value)` |
+| 別のフィールドを追加する | `addHeader(name, value)` |
+| 同名のフィールドをすべて削除する | `removeHeader(name)` |
+| 先頭の値を読み取る | `header(name)` は、フィールドが存在しない場合に `null` を返します。 |
+| すべての値を順番に読み取る | `headers(name)` は、フィールドが存在しない場合に空のリストを返します。 |
+| 全フィールドのスナップショットを取得する | `headerMap()` |
+
+`headers(name)` と `headerMap()` は不変のスナップショットを返します。その後レスポンスを変更しても、スナップショットは変わりません。
+
+`Content-Length` と `Transfer-Encoding` は HTTP メッセージのフレーミングに関わるため、Shoostr が管理します。レスポンスヘッダーの API でどちらかのフィールドを設定、追加、削除しようとすると、`IllegalArgumentException` がスローされます。
+
+## 実装例
+
+`/headers` エンドポイントは、まず 2 つの `Link` フィールドをスナップショットに保存します。その後で 3 つ目を追加し、モードのフィールドを置き換え、一時的なフィールドを削除します。レスポンスボディには、現在の値と、変更されていないスナップショットの値の両方が含まれます。`HttpHeaders` には標準の名前が用意されており、`HttpHeaders.of(...)` で独自の名前を明示的に指定することもできます。
+
+ヘッダーは、レスポンスが確定する前に設定してください。処理中の `Response` には、それを所有するスレッドから、リクエストの処理中にだけアクセスできます。受信側が同名のフィールドをどう解釈するかについては、[HTTP フィールド行](https://www.rfc-editor.org/rfc/rfc9110.html#section-5.2)を参照してください。
+
+<Code code={application} lang="java" title="ResponseHeadersExample.java" />
+
+`HttpHeaders.of(name)` は独自の名前を検証し、登録はせずに表記をそのまま保ちます。`HttpHeaders.httpHeader(name)` は、組み込みの名前を大文字と小文字を区別せずに検索し、未知の名前には空の `Optional` を返します。検索対象には、歴史的な名前や予約済みの名前も含まれます。予約済みの名前 `CLOSE` は接続オプションを表します。レスポンスフィールドには使わないでください。
+
+## テスト
+
+HTTP テストでは、`ResponseHeadersExample.application()` でアプリケーションを作成します。`TestServer` はループバックインターフェースの空きポートでアプリケーションを起動し、フィクスチャを閉じるとアプリケーションも停止します。
+
+クライアントは、3 つの独立した `Link` フィールドを受け取ります。最初のフィールドでは、カンマで区切られた 2 つの要素が 1 つの値に保たれています。`X-Mode` は `ready` に変わり、`X-Temporary` は削除されますが、先に取得したスナップショットには `draft` と 2 つの `Link` フィールドが残っています。
+
+スナップショットのテストでは、大文字と小文字を区別しない検索、存在しないフィールド、マップとその中のリストが不変であることを確認します。フレーミングのテストでは、3 つの変更メソッドがいずれも `Content-Length` と `Transfer-Encoding` を `IllegalArgumentException` で拒否することを確認します。その場合も、Shoostr はテストのレスポンスに `Content-Length: 7` を付けて送信します。
+
+<Code code={test} lang="java" title="ResponseHeadersExampleTest.java" />
+
+## 次のステップ
+
+次に、[リクエストをリダイレクト](../redirects/)し、宛先とリダイレクトのステータスを選びます。

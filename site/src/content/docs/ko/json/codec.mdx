@@ -1,0 +1,62 @@
+---
+title: "JSON 읽고 쓰기"
+description: "애플리케이션이 제공하는 코덱을 사용하는 타입 변환 도우미로 JSON 요청을 읽고 JSON 응답을 작성합니다."
+next:
+  label: "애플리케이션과 라우트 그룹에서 예외 처리하기"
+  link: ../../errors/exceptions/
+prev:
+  label: "라우트를 그룹으로 묶고 재사용하기"
+  link: ../../routing/groups/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/07-json/src/main/java/io/github/suppierk/shoostr/example/json/JsonCodecExample.java?raw';
+import test from '../../../../../../examples/07-json/src/test/java/io/github/suppierk/shoostr/example/json/JsonCodecExampleTest.java?raw';
+
+## 설명
+
+직렬화 라이브러리는 직접 선택합니다. 바이트를 Java 값으로 변환하는 `Codec.read(...)`와, 값을 HTTP 본문, WebSocket 메시지, SSE 이벤트용으로 인코딩하는 `Codec.write(...)`를 구현하세요. 데이터 형식과 검증 규칙은 애플리케이션이 결정합니다. 이 예제는 JSON을 사용합니다.
+
+`app.codec(codec)`를 호출하고, 반환된 타입 지정 뷰에서 `.routes(...)`로 라우트를 등록하세요. HTTP 엔드포인트 람다와 범위가 지정된 `exception(...)` 람다에서 Java가 `Request.Typed`와 `Response.Typed`를 추론합니다. 같은 뷰에서 타입이 지정된 WebSocket 콜백과 SSE 이벤트 작성기도 제공합니다. 일반적인 `app.routes(...)` 등록은 `Request`와 `Response`를 사용합니다.
+
+| 도우미 메서드 | 코덱 작업 | 결과 |
+|--------------------------------------|---------------------|------------------------------------------------------------------------------|
+| `request.body(Class<T>)` | `read(bytes, type)` | 버퍼링된 요청 본문을 지정한 클래스로 디코딩합니다. |
+| `response.body(MediaType, Object)` | `write(value)` | 객체를 인코딩하고 명시적인 미디어 메타데이터와 함께 바이트를 준비합니다. |
+| `response.body(String, Object)` | `write(value)` | 객체를 인코딩하고 문자열로 지정한 미디어 타입과 함께 바이트를 준비합니다. |
+| `socket.onObject(Class<T>, handler)` | `read(bytes, type)` | 완성된 [WebSocket 바이너리 메시지](../../websockets/objects/)를 디코딩합니다. |
+| `connection.sendObject(Object)` | `write(value)` | [WebSocket 바이너리 메시지](../../websockets/objects/)를 인코딩해 전송합니다. |
+| `events.sendObject(Object)` | `write(value)` | UTF-8 텍스트로 인코딩해 [SSE 이벤트 데이터](../../streaming/sse-objects/)로 사용합니다. |
+
+`response.body(MediaType.APPLICATION_JSON, user)`는 응답의 미디어 타입을 `application/json`으로 설정하고 코덱을 호출해 `user`를 인코딩합니다. 타입 지정 핸들러에서도 코덱을 호출하지 않는 `text(...)`와 `body(..., byte[])`를 사용할 수 있습니다.
+
+읽기 도우미는 `Class<T>`를 받으므로 `List<User>` 같은 매개변수화된 타입을 표현할 수 없습니다. 코덱이 `User[]`를 지원한다면 `request.body(User[].class)`로 JSON 배열을 읽을 수 있습니다.
+
+- 코덱은 등록하기 전에 설정하고, 동시에 실행되는 HTTP 핸들러와 WebSocket 콜백에서 안전하게 사용할 수 있도록 하세요. 코덱의 정리가 필요하면 애플리케이션이 담당합니다.
+- 타입을 지정해 HTTP 본문을 읽을 때마다 바이트를 다시 디코딩합니다. [버퍼링된 요청 본문의 제한](../../bodies/buffered/)도 그대로 적용됩니다.
+- Shoostr는 길이가 정해진 HTTP 응답의 바이트 제한을 인코딩한 뒤에 검사합니다. WebSocket과 SSE로 전송하는 객체에는 이 제한이 적용되지 않습니다.
+- 전송 계층의 버퍼링으로는 코덱 내부의 메모리 할당이나 실행 시간을 제한할 수 없습니다.
+
+## 예제
+
+`POST /users`는 검증된 사용자를 상태 코드 `201`과 함께 JSON으로 반환합니다. `/help`는 일반 텍스트로 응답합니다.
+
+이 코덱은 Jackson 2의 `jackson-databind`를 사용합니다. 요청된 클래스를 읽을 때는 `readValue(...)`를, 내보낼 객체에는 `writeValueAsBytes(...)`를 호출합니다. Jackson은 애너테이션 없이 `User` 레코드를 매핑하며, 레코드 생성자는 공백이 아닌 이름을 요구합니다.
+
+코덱은 형식이 잘못된 JSON과 유효하지 않은 입력을 `BadRequestException`으로 보고합니다. 범위가 지정된 예외 핸들러는 같은 코덱으로 오류 맵을 JSON `400` 응답으로 작성합니다. 오류 처리를 공유하려면 [예외 렌더러](../../errors/exceptions/)를 사용하고, 클라이언트에 표준 오류 형식이 필요하면 [Problem Details](../../errors/problem-details/)를 반환하세요.
+
+핸들러는 JSON 출력을 명시적으로 선택합니다. 이 예제는 요청의 `Content-Type`에 관계없이 유효한 사용자 JSON을 받아들이고, `Accept`에 관계없이 JSON을 전송합니다. 입력 미디어 타입 정책은 직접 정하세요. 응답을 클라이언트의 선호에 맞춰야 한다면 [콘텐츠 협상](../negotiation/)을 사용하세요.
+
+<Code code={application} lang="java" title="JsonCodecExample.java" />
+
+## 테스트
+
+HTTP 테스트에서는 `JsonCodecExample.application()`로 애플리케이션을 생성합니다. `TestServer`는 루프백 인터페이스에서 사용 가능한 포트로 애플리케이션을 시작하고, 픽스처를 닫을 때 애플리케이션도 종료합니다.
+
+테스트는 반환된 JSON의 유니코드와 이스케이프, 형식이 잘못되었거나 유효하지 않은 입력에 대한 JSON `400` 응답, `/help`의 일반 텍스트 응답을 확인합니다. 또한 `Content-Type: text/plain`과 `Accept: application/xml`을 지정해 유효한 JSON을 전송해도 상태 코드 `201`과 함께 JSON을 반환하는지 확인합니다.
+
+<Code code={test} lang="java" title="JsonCodecExampleTest.java" />
+
+## 다음 단계
+
+다음으로 [애플리케이션 오류를 처리](../../errors/exceptions/)하면서 공통 오류 응답 정책을 정해 보세요.

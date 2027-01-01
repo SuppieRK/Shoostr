@@ -1,0 +1,73 @@
+---
+title: "OpenTelemetry로 HTTP 요청 추적하기"
+description: "OpenTelemetry로 HTTP 요청을 추적합니다. 엔드포인트 실행기 간에 컨텍스트를 전파하고 애플리케이션이 관리하는 SDK로 하위 스팬을 만듭니다."
+next:
+  label: "OpenAPI로 HTTP 작업 기술하기"
+  link: ../../openapi/documents/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/15-observability/opentelemetry/src/main/java/io/github/suppierk/shoostr/example/tracing/RequestTracingExample.java?raw';
+import test from '../../../../../../examples/15-observability/opentelemetry/src/test/java/io/github/suppierk/shoostr/example/tracing/RequestTracingExampleTest.java?raw';
+
+## 설명
+
+선택한 HTTP 엔드포인트를 추적하고 컨텍스트가 작업 스레드로 이어지는 과정을 따라갑니다. 트레이스는 여러 서비스의 작업을 연결합니다. 서버 스팬은 요청에서 이 애플리케이션이 맡은 부분을 나타내고, 하위 스팬은 애플리케이션이 수행하는 작업을 나타냅니다. 이 예제는 애플리케이션이 소유한 SDK와 함께 `OpenTelemetryTracing`을 사용합니다.
+
+추적을 설정하고 적용할 위치를 선택합니다.
+
+1. 애플리케이션 코드에서 OpenTelemetry SDK의 전파기, 샘플러, 익스포터를 설정합니다.
+2. 이 SDK를 `shoostr-opentelemetry`의 `new OpenTelemetryTracing(telemetry)`에 전달합니다.
+3. 라우트 또는 그룹 설정 콜백에서 전달받은 `Lifecycle`의 `lifecycle.withExtension(tracing)`으로 제공자를 선택합니다. Shoostr가 공유 확장 기능을 자동으로 설정합니다.
+4. 애플리케이션 전체의 기본값으로 지정하려면 라우트를 등록하기 전에 `app.withExtension(tracing)`을 호출합니다. 개별적으로 제외할 때는 `lifecycle.withoutExtension(tracing)`을 사용합니다.
+
+확장 기능을 선택하면 선택된 엔드포인트에만 `SERVER` 스팬이 생성됩니다. 일치하는 라우트가 없는 요청에는 확장 기능이 스팬을 만들지 않습니다.
+
+제공자는 요청을 처리하는 동안 추적 컨텍스트를 전달합니다.
+
+- SDK에 설정된 전파기로 수신된 컨텍스트를 추출합니다. `traceparent`와 `tracestate`를 읽으려면 W3C 전파기를 설정하세요. [W3C Trace Context](https://www.w3.org/TR/trace-context/)를 참고하세요.
+- 호출하는 동안 서버 스팬을 현재 스팬으로 만들어 선택된 작업 스레드에 연결하고, 호출이 끝나면 작업 스레드의 이전 컨텍스트를 복원합니다. [엔드포인트 실행](../../lifecycle/executors/)을 참고하세요.
+- 직접 시작하는 비동기 작업에는 SDK로 컨텍스트를 전파하고, 요청에서 분리된 값을 작업에 전달하세요. 처리 중인 요청과 응답 객체는 현재 요청을 소유한 쪽에서만 사용합니다. [OpenTelemetry 컨텍스트 전파](https://opentelemetry.io/docs/concepts/context-propagation/)를 참고하세요.
+
+추적 헤더는 작업을 서로 연관 짓는 데 사용하세요. 호출자 인증은 별도로 수행해야 합니다.
+
+게시된 통합 라이브러리의 좌표는 [Maven 및 Gradle 설치 안내](../../start/libraries/)를 참고하세요.
+
+## 예제
+
+두 라우트 모두 전달받은 실행기에서 실행됩니다.
+
+| 라우트 | 동작 |
+| --- | --- |
+| `GET /api/items/{id}` | 추적을 선택하고 현재 서버 스팬 아래에 `load-item` 하위 스팬을 만듭니다. |
+| `GET /health` | 현재 유효한 스팬이 있는지 알려 줍니다. 요청이 허용될 때의 컨텍스트가 비어 있으면 `traced=false`를 반환합니다. |
+
+공유 설정은 요청이 허용될 때 캡처한 SDK 컨텍스트를 `/health`의 작업 스레드에도 전달합니다. 이 라우트는 그 컨텍스트를 자체 스팬에 사용할 수 있습니다. 제공자의 서버 스팬을 선택하는 것은 항목 라우트뿐입니다.
+
+요청이 종료되면 제공자가 서버 스팬을 마무리합니다.
+
+- 스팬 이름은 `GET /api/items/{id}`처럼 HTTP 메서드와 조합된 라우트 템플릿으로 구성됩니다. 커밋된 HTTP 상태가 있으면 제공자가 기록합니다. 원시 요청 경로, 자격 증명, 예외 이벤트는 기록하지 않습니다.
+- 전송 실패, 5xx 응답, 커밋된 응답이 없는 애플리케이션 실패는 스팬 상태를 `ERROR`로 설정합니다. `error.type` 속성에는 `transport`, 5xx 상태 코드, `application` 순의 우선순위로 값이 들어갑니다. 처리된 예외가 4xx 응답을 만들면 전송도 실패하지 않는 한 스팬 상태는 설정되지 않습니다.
+
+샘플링과 내보내기는 전달한 SDK의 설정을 따릅니다. 전역 SDK는 별도로 설정하세요. 애플리케이션이 종료되고 SDK와 작업 풀을 사용하는 남은 작업이 모두 끝날 때까지 두 자원을 사용할 수 있는 상태로 유지하세요. 그런 다음 직접 닫아야 합니다.
+
+<Code code={application} lang="java" title="RequestTracingExample.java" />
+
+## 테스트
+
+테스트는 `TestServer`로 `RequestTracingExample.application(telemetry, workers, options)`를 루프백 인터페이스의 사용 가능한 포트에서 시작합니다. 애플리케이션 종료는 픽스처가 담당합니다. 테스트는 요청에서 분리된 `RequestOutcome` 요약을 `afterRequest(...)`로 수집하고, 이를 기다린 뒤 완료된 스팬을 확인합니다.
+
+테스트는 `opentelemetry-sdk`와 테스트 전용 `opentelemetry-sdk-testing` 라이브러리의 인메모리 익스포터를 사용합니다. 애플리케이션 실행 모드는 플랫폼 스레드와 가상 스레드를 모두 다룹니다.
+
+- 서버 스팬은 수신된 W3C 상위 스팬을 이어받습니다. `load-item`은 이 서버 스팬의 하위 스팬입니다. 요청이 끝나면 작업 스레드에는 유효한 현재 스팬이 없습니다.
+- `/health`는 스팬을 내보내지 않습니다. Shoostr를 닫은 뒤에도 작업 스레드는 계속 작업을 받고, SDK는 새 애플리케이션 스팬을 내보냅니다.
+- 테스트 SDK의 기본 샘플러에서는 원격 상위 스팬이 샘플링되지 않았다면 스팬을 내보내지 않습니다. 엔드포인트는 그대로 항목을 반환합니다.
+- 실패한 요청은 상태가 `500`인 `ERROR` 서버 스팬을 내보내며, 비밀 정보가 담긴 속성이나 예외 이벤트는 포함하지 않습니다.
+
+백엔드의 데이터 수집은 이 검사의 범위에 포함되지 않습니다.
+
+<Code code={test} lang="java" title="RequestTracingExampleTest.java" />
+
+## 다음 단계
+
+다음으로 [HTTP API를 기술](../../openapi/documents/)해 명시적인 작업 계약을 게시해 보세요.

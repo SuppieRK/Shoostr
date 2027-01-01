@@ -1,0 +1,70 @@
+---
+title: "Cookie を使う書き込み操作を CSRF から保護する"
+description: "セッションに紐付いたトークンでブラウザーからの書き込みを保護し、送信元のオリジンを確認します。セッション ID の更新後やセッションの無効化後は古いトークンを拒否します。"
+next:
+  label: "セッション Cookie でログインとログアウトを実装する"
+  link: ../login-logout/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/14-security/src/main/java/io/github/suppierk/shoostr/example/authentication/CsrfProtectionExample.java?raw';
+import test from '../../../../../../examples/14-security/src/test/java/io/github/suppierk/shoostr/example/authentication/CsrfProtectionExampleTest.java?raw';
+
+## 説明
+
+ブラウザーが認証用 Cookie を自動送信する場合は、状態を変更するリクエストにセッションに紐付いたトークンを必須とします。クロスサイトリクエストフォージェリ（CSRF）対策では、ハンドラーの実行前にそのトークンと送信元オリジンを検証します。この例では `Csrf` でセッション設定の書き込みとセッション識別子の更新を保護します。
+
+1. [ネイティブセッション](../sessions/)を有効にします。保護対象のエンドポイントでセッションが使えない場合、起動に失敗します。
+2. `Csrf` のインスタンスを 1 つ作成します。ルートまたはグループの設定コールバックに渡される `Lifecycle` で `lifecycle.withExtension(csrf)` を呼び出し、そのインスタンスを選択します。Shoostr は最初の選択時に共通の初期設定を行います。
+3. 登録するルートをデフォルトで保護するには、登録前に `app.withExtension(csrf)` を呼び出します。除外するルートやグループでは `lifecycle.withoutExtension(csrf)` を呼び出します。
+
+子ルートは保護を継承します。同じインスタンスを再び選択しても、検証は 1 回だけです。除外した後、下位のルートやグループで再び有効にできるのは元のインスタンスだけです。
+
+`csrf.token(request)` の値をレスポンスボディまたはページで渡します。安全でない HTTP メソッドのリクエストでは、`X-CSRF-Token` ヘッダーか `_csrf` フォームフィールドのどちらかで 1 回だけ送信します。両方を使うと、値が一致していてもリクエストは失敗します。Shoostr は照合用トークンをネイティブセッションに保存し、現在の識別子に紐付けます。識別子を含むセッション Cookie は HTTPS と適切な Cookie 属性で保護してください。トークンを含むレスポンスを共有キャッシュに保存せず、URL にトークンを含めないでください。[OWASP の同期トークンに関するガイド](https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html#synchronizer-token-pattern)も参照してください。
+
+保護対象の安全でないリクエストには、既存のセッション、有効なトークン 1 つ、許可された送信元オリジンが必要です。デフォルトでは送信元と実際の送信先のオリジンが一致する必要があります。Shoostr はまず `Origin` を確認します。代わりに `Referer` を使用するのは `Origin` がない場合だけです。送信元情報が欠落している、形式が不正、曖昧、または信頼できない場合は拒否します。
+
+ブラウザーのオリジンを追加で許可するには、`Csrf.builder().trustedOrigins(...)` に HTTP(S) オリジンを完全一致で指定します。最初のオリジンに続けて必要な分を可変長引数で渡すか、集合を渡します。ビルダーは `build()` の呼び出し時に検証を行います。ブラウザーのスクリプトが別オリジンにアクセスするには [CORS ポリシー](../cors/)も必要です。
+
+| 操作 | トークンの動作 |
+| --- | --- |
+| `csrf.token(request)` | 必要に応じてセッションを作成し、現在の識別子に対して一定で予測不能なトークンを返します。 |
+| `request.renewSessionId()` | セッション属性を保持したまま、古いトークンを直ちに無効にします。次に `token(request)` を呼び出すと、新しい識別子に対応するトークンを作成します。 |
+| `session.invalidate()` | セッションと照合用トークンを削除します。次の保護対象の書き込みまでに、新しいセッションとトークンを取得してください。 |
+
+トークンの発行時のセッション識別子が有効な間は、そのトークンを再利用します。アプリケーションの複数のインスタンス間での永続性と一貫性は、設定したネイティブセッションストアに依存します。
+
+身元の確認が必要なルートには認証を追加します。認証は CSRF などのローカルの受け入れフックより先に実行されます。公開ログインエンドポイントでは認証を除外しても、認証情報を処理するハンドラーの実行前に CSRF を検証できます。認証情報の検証とセッションの状態遷移については[ログインとログアウトの実装例](../login-logout/)を参照してください。
+
+:::caution[信頼できないスクリプトは別のホストで配信する]
+
+アプリケーションの信頼済みオリジンで実行可能な HTML や JavaScript を配信するのは、そのコードを信頼できる場合に限ります。同一オリジンのスクリプトは、ルートグループ、拡張機能のインスタンス、Cookie 名が異なっていてもトークンを取得し、ユーザーの Cookie を使ってリクエストを送信できます。
+
+互いに信頼しないアプリケーションには、別々のホストとオリジンを割り当て、Cookie を各ホストに限定します。Cookie の適用範囲はポートをまたぎます。Cookie の `Path` 属性でブラウザーの送信先を制御できますが、同一オリジンのスクリプトはそのパスにもリクエストを送信できます。[RFC 6265](https://www.rfc-editor.org/rfc/rfc6265.html#section-8.5) を参照してください。
+
+:::
+
+## 実装例
+
+| ルート | 動作 |
+| --- | --- |
+| `GET /csrf-token` | セッショントークンを `Cache-Control: no-store` 付きで返します。 |
+| `GET /preferences` | セッションのテーマを読み取り、未設定の場合は `unset` を返します。 |
+| `POST /preferences` | CSRF を検証後、`light` または `dark` を受け付けます。入力が無効または欠落している場合、ハンドラーは `BadRequestException` をスローし、`400` を返します。 |
+| `POST /session/renew` | 現在のセッションで CSRF を検証し、識別子を更新して新しいトークンを `Cache-Control: no-store` 付きで返します。 |
+
+状態の変更は安全でない HTTP メソッドでのみ行います。CSRF の検証では `GET`、`HEAD`、`OPTIONS`、`TRACE` はトークンを確認せずに通過させます。
+
+<Code code={application} lang="java" title="CsrfProtectionExample.java" />
+
+## テスト
+
+テストでは `CsrfProtectionExample.application()` を `TestServer` で起動し、ループバックインターフェースの空きポートを使います。アプリケーションの終了処理もテスト用フィクスチャが行います。
+
+HTTP 経由でトークンの再利用、`Cache-Control: no-store`、トークンを送信する両方の方法を検証します。セッション、トークン、オリジンのいずれかが欠落または無効な場合、書き込みの前に `403` を返します。`Referer` へのフォールバック、拡張機能を選択していないルート、識別子の更新後の旧トークンの拒否もテストします。
+
+<Code code={test} lang="java" title="CsrfProtectionExampleTest.java" />
+
+## 次のステップ
+
+次に、[ログインとログアウトを連携](../login-logout/)させ、認証情報の検証、セッションの状態管理、書き込みの保護を組み合わせます。

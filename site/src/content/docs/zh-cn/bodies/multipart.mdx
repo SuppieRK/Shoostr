@@ -1,0 +1,82 @@
+---
+title: "读取 multipart 表单中的字段和文件"
+description: "读取 multipart 表单字段和同名字段上传的多个文件，明确设置大小限制并使用临时存储。"
+next:
+  label: "保存上传的文件"
+  link: ../persist-upload/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/05-bodies/src/main/java/io/github/suppierk/shoostr/example/bodies/MultipartExample.java?raw';
+import test from '../../../../../../examples/05-bodies/src/test/java/io/github/suppierk/shoostr/example/bodies/MultipartExampleTest.java?raw';
+
+## 说明
+
+从同一个 multipart 请求中读取文本字段和上传的文件。Shoostr 将每个文件部分表示为一个属于当前请求的 `Upload` 对象。
+
+此示例在处理器中读取字段和文件。`MultipartOptions` 用于设置解析限制和临时存储。接受的文件保存在哪里由你的应用决定。
+
+创建并配置 `MultipartOptions` 对象，然后在构造 `Shoostr` 之前将其传给 `Options.setMultipart(...)`。单个文件的限制不能超过总限制。如果新的总限制低于当前的单文件限制，请先降低单文件限制。如果新的单文件限制高于当前的总限制，请先提高总限制。无效的 setter 调用会保留原来的值。如果默认值符合其他限制，传入 `null` 可以恢复属性的默认值。
+
+`Shoostr` 在构造时复制这些设置。复制期间请勿修改它们。之后的更改只对以后创建的应用生效。
+
+| 要读取的内容 | 方法 |
+| --- | --- |
+| 指定名称下的第一个文本值 | `formParam(name)` |
+| 指定名称下的第一个上传文件 | `file(name)` |
+| 指定名称下的所有上传文件，按到达顺序排列 | `files(name)` |
+| 所有上传文件，按名称分组 | `files()` |
+| 文件部分中某个头字段的第一个值 | `upload.header(name)` |
+| 文件部分中重复头字段的所有值，按到达顺序排列 | `upload.headers(name)` |
+| 文件部分保留的所有头字段 | `upload.headerMap()` |
+
+使用 `upload.header("Content-Type")` 读取客户端为该文件部分声明的类型，包括所有参数。如果客户端省略了该头字段，结果为空。使用 `request.header("Content-Type")` 获取整个请求的 multipart 类型和边界。请将客户端声明的文件类型视为不可信的元数据，并通过检查文件字节来验证实际类型。
+
+即使文件名为空，该部分仍会被识别为文件部分。对于非 multipart 请求，文件读取方法返回空结果。有关查询参数和 URL 编码的表单输入，请参阅[请求参数](../../request/parameters/)。
+
+Shoostr 会先解析整个 multipart 请求体，并验证每个部分必需的元数据，然后才提供字段或上传文件。在 multipart 解析与[缓冲或流式输入](../buffered/)之间切换会抛出 `IllegalStateException`。
+
+文本字段可以省略 `Content-Type`，也可以将其设为 `text/plain`。如果声明字符集，请使用 UTF-8。Shoostr 按 UTF-8 解码文本，并原样保留 `+` 字符。
+
+| 问题 | 响应状态码 |
+| --- | --- |
+| 文本字段的媒体类型或字符集不受支持 | `415` |
+| multipart 输入格式错误 | `400` |
+| 超过配置的大小或部分数量限制 | `413` |
+
+上传文件及其内容流仅在处理器运行期间可用。请在处理器中读取它们，或者先[保存上传文件](../persist-upload/)，再将内容交给后续任务。请求处理完成时，Shoostr 会删除未保存的临时文件，这可能发生在客户端收到响应之后。在处理器运行期间，有效的零长度读取会返回 `0`，即使已到达流末尾也是如此。
+
+## 示例
+
+该端点读取标题，并汇总 `document` 字段中上传的文件，以十六进制文本显示其原始字节。每部分的大小限制也约束了每次二进制读取的数据量。如需在不缓冲请求体的情况下计算其校验和，请使用[流式输入](../streaming-input/)。
+
+请将客户端提交的文件名视为元数据。保存文件时，在应用代码中确定文件系统路径。
+
+本示例设置了以下解析限制。
+
+| 限制 | 值 |
+| --- | --- |
+| 整个 multipart 请求体 | 8,192 字节 |
+| 每个文件或文本部分 | 1,024 字节 |
+| 部分的数量 | 8 |
+| 每个部分的头字段 | 1,024 字节 |
+
+总限制包括 multipart 边界和头字段。multipart 解析使用 `maxParts` 限制部分数量。查询字符串和 URL 编码的表单使用 `maxParameters`。multipart 的总限制独立于 `maxRequestBytes`。
+
+应用在启动前创建临时目录。大于 128 字节的文件部分会写入该目录。这个阈值决定每个文件部分的存储位置。是否拒绝请求则由解析器根据表中的限制决定。
+
+<Code code={application} lang="java" title="MultipartExample.java" />
+
+## 测试
+
+HTTP 测试使用 `MultipartExample.application(directory)` 创建应用。`TestServer` 在环回接口的可用端口上启动应用，并在自身关闭时停止应用。
+
+测试发送真实的 multipart 请求体，其中包含文本字段、同名的多个文件、二进制内容和空文件名。测试覆盖全部四项解析限制，检查部分元数据格式错误时返回 `400`，文本字段的表示不受支持时返回 `415`，并验证 multipart 解析之后无法再进行缓冲或流式读取。
+
+溢写测试在处理器中统计临时文件的数量。128 字节的文件不会产生临时文件，129 字节的文件会产生一个。测试使用额外的测试库 Awaitility，等待临时文件在响应之后消失。另一个测试确认，如果将文件路径或 `null` 作为存储目录，应用的构造会失败。
+
+<Code code={test} lang="java" title="MultipartExampleTest.java" />
+
+## 下一步
+
+接下来，[保存上传的文件](../persist-upload/)，让应用接管已接受的文件内容。

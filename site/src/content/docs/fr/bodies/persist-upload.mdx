@@ -1,0 +1,50 @@
+---
+title: "Conserver un fichier reçu"
+description: "Enregistrez le fichier reçu sous un nom généré et conservez-le après la libération des ressources de la requête."
+next:
+  label: "Proposer des fichiers en téléchargement"
+  link: ../../resources/downloads/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/05-bodies/src/main/java/io/github/suppierk/shoostr/example/bodies/PersistUploadExample.java?raw';
+import test from '../../../../../../examples/05-bodies/src/test/java/io/github/suppierk/shoostr/example/bodies/PersistUploadExampleTest.java?raw';
+
+## Description
+
+Pour conserver un fichier reçu après la fin de la requête, enregistrez-le à un emplacement choisi par l’application. Dans le gestionnaire, appelez `persistTo(Path)` sur l’objet `Upload` en lui passant ce chemin.
+
+Une fois le fichier enregistré, votre application décide de le conserver ou de le supprimer. Gardez le `Path` renvoyé pour les traitements ultérieurs. Utilisez l’objet `Upload` et ses flux de données uniquement pendant l’exécution du gestionnaire.
+
+Choisissez un répertoire sous le contrôle de l’application et générez-y les noms de destination. N’utilisez jamais le nom de fichier fourni par le client pour construire le chemin de destination. Cette métadonnée n’est pas fiable et peut contenir des séquences de traversée de répertoires. Consultez le guide sur les [champs et fichiers multipart](../multipart/) pour en savoir plus sur l’accès aux parties, les limites d’analyse et les fichiers temporaires.
+
+## Exemple
+
+Le gestionnaire de `/documents` enregistre un fichier reçu en procédant dans cet ordre.
+
+1. Lisez la partie de type fichier nommée `document`. Si elle est absente, levez une exception `BadRequestException`.
+2. Réservez une destination unique avec `Files.createTempFile()`.
+3. Appelez `persistTo(...)` avec ce chemin. Si l’appel lève une exception `IOException` ou une exception d’exécution, essayez de supprimer uniquement le fichier de destination réservé, puis relancez l’exception.
+4. Renvoyez le nom de fichier généré avec le code `201`.
+
+Une fois le fichier enregistré, son contenu reste accessible même si l’envoi de la réponse échoue.
+
+L’exemple crée le répertoire de stockage avant le démarrage et l’utilise à la fois pour les fichiers temporaires et pour les fichiers enregistrés. Il conserve les limites multipart par défaut, dont le seuil de 16 384 octets pour le stockage en mémoire de chaque fichier. L’[exemple multipart](../multipart/) abaisse ce seuil à 128 octets pour montrer le passage au stockage sur disque avec de petits fichiers.
+
+`persistTo(...)` fonctionne aussi bien pour les fichiers conservés en mémoire que pour ceux écrits sur disque. Un transfert entre systèmes de fichiers peut ne pas être atomique.
+
+<Code code={application} lang="java" title="PersistUploadExample.java" />
+
+## Test
+
+Les tests HTTP créent l’application avec `PersistUploadExample.application(directory)`. `TestServer` la démarre sur un port disponible de l’interface de bouclage et l’arrête à la fermeture de l’environnement de test.
+
+Après la fermeture de l’application, les tests relisent un fichier de 4 octets et un autre de 20 000 octets. Deux fichiers envoyés sous le même nom contenant des séquences de traversée de répertoires reçoivent des noms distincts générés par l’application. Le contenu d’un fichier existant reste intact. Les tests utilisent une bibliothèque supplémentaire, Awaitility, pour attendre que le nettoyage ne laisse que les fichiers attendus.
+
+Si le fichier est absent, le serveur renvoie `400` sans créer de fichier de destination. Avant le démarrage, l’exemple crée le répertoire de stockage s’il manque et refuse un fichier ordinaire ou `null` comme répertoire de destination.
+
+<Code code={test} lang="java" title="PersistUploadExampleTest.java" />
+
+## Étape suivante
+
+Ensuite, [proposez un fichier au téléchargement](../../resources/downloads/) pour renvoyer un fichier enregistré choisi par l’application.

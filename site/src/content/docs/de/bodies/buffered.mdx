@@ -1,0 +1,65 @@
+---
+title: "Anfrageinhalt als Text oder Bytes lesen"
+description: "Lies den Anfragetext mit dem gewählten Zeichensatz oder greife auf die unveränderten Bytes zu. Nutze den Lesecache und lege Eingabegrenzen explizit fest."
+next:
+  label: "Routen gruppieren und wiederverwenden"
+  link: ../../routing/groups/
+prev:
+  label: "Text, Bytes oder eine Antwort auf HEAD senden"
+  link: ../../responses/bodies/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/05-bodies/src/main/java/io/github/suppierk/shoostr/example/bodies/BufferedBodyExample.java?raw';
+import test from '../../../../../../examples/05-bodies/src/test/java/io/github/suppierk/shoostr/example/bodies/BufferedBodyExampleTest.java?raw';
+
+## Beschreibung
+
+Lies denselben Anfragebody als Bytes oder als Text. Shoostr puffert die Eingabe bis zur in `Options` festgelegten Bytegrenze und verwendet die Bytes für weitere Lesevorgänge innerhalb derselben Anfrage.
+
+Mit `bodyBytes()` erhältst du bei jedem Aufruf ein unabhängiges Byte-Array, mit `bodyText()` erhältst du UTF-8-Text.
+
+Nutze `bodyText(Charset)`, um mit einem anderen Zeichensatz zu dekodieren. Die zwischengespeicherten Bytes und die Bytegrenze bleiben gleich. Die Textmethoden leiten den Zeichensatz nicht aus `Content-Type` ab.
+
+Beim Dekodieren von Text werden fehlerhafte Eingaben nach den Regeln des gewählten Zeichensatzes ersetzt. URL-kodierte Formulardaten müssen gültiges UTF-8 enthalten. Mit einem [JSON-Codec](../../json/codec/) kannst du den Body als Java-Objekt einlesen.
+
+Wähle für jede Anfrage genau einen Lesemodus für den Body.
+
+| Modus | Zugriffsmethoden | Leseverhalten |
+|-----------|---------------------------------------------------------------------------|---------------------------------------------------|
+| Gepuffert | `bodyText()`, `bodyText(Charset)`, `bodyBytes()`, URL-kodierte Formularfelder | Die zwischengespeicherte Eingabe lässt sich mehrfach lesen |
+| Streaming | `input()` | Ein Stream mit Größenlimit rückt mit jedem gelesenen Byte vor |
+| Multipart | Zugriffsmethoden für Multipart-Felder und Dateien | Die eingelesenen Teile bleiben für die Dauer der Anfrage verfügbar |
+
+Der Zugriff auf URL-kodierte Formulare verwendet denselben gepufferten Body wie die Text- und Bytemethoden. Bei einer Anfrage ohne Multipart-Daten liefert die Dateisuche ein leeres Ergebnis, ohne den Body für einen Lesemodus zu beanspruchen.
+
+## Beispiel
+
+Der Endpunkt `/text` liest UTF-8, `/latin1` wählt ausdrücklich ISO-8859-1 und `/bytes` sendet die empfangenen Bytes zurück. Der Endpunkt `/form` liest den ursprünglichen Text und die dekodierten Formularfelder aus demselben gepufferten Body. Den üblichen Zugriff auf Abfrage- und Formulardaten beschreibt die Seite [Anfrageparameter](../../request/parameters/).
+
+Das Beispiel begrenzt in `Options` die Anfragegröße auf 64 Byte und die Anzahl der Parameter auf vier Paare. Die Grenze für Paare gilt für die Abfrage und ein URL-kodiertes Formular jeweils separat. Jeder wiederholte Name zählt als eigenes Paar.
+
+| Situation | Ergebnis |
+| --- | --- |
+| Die angegebene Länge des Bodys überschreitet 64 Byte | Shoostr lehnt die Anfrage mit `413` ab, bevor der Handler ausgeführt wird. |
+| Die Länge des Bodys ist unbekannt und beim gepufferten Lesen wird die Grenze von 64 Byte überschritten | Der Lesevorgang schlägt fehl und Shoostr gibt `413` zurück. |
+| Der Client stoppt das Senden, bevor der Body vollständig ist | Der Lesevorgang schlägt fehl und Shoostr gibt `400` zurück. |
+| Die Abfrage oder das URL-kodierte Formular enthält mehr als vier Paare | Shoostr gibt `400` zurück, wenn der Handler die Parameter liest. |
+
+<Code code={application} lang="java" title="BufferedBodyExample.java" />
+
+## Test
+
+Die HTTP-Tests erstellen die Anwendung mit `BufferedBodyExample.application()`. `TestServer` startet sie auf einem freien Loopback-Port und beendet sie beim Schließen der Testumgebung.
+
+Die Tests prüfen, dass Binärdaten bytegenau zurückkommen, dass Text standardmäßig UTF-8 oder den explizit angegebenen Zeichensatz ISO-8859-1 verwendet und dass jedes zurückgegebene Byte-Array unabhängig ist. Sie lesen Rohtext und dekodierte Formularfelder aus demselben Body. Beim Lesen von Text werden ungültige UTF-8-Sequenzen ersetzt, beim Lesen eines Formulars dagegen mit `400` abgelehnt.
+
+Die Tests bestätigen, dass 64 Byte zulässig sind und 65 Byte zur Ablehnung mit `413` führen. Das gilt auch für eine Route, die einen Body mit angegebener Länge ungelesen lässt. Eine Eingabe mit Mehrbytezeichen zeigt, dass die Grenze in Byte gilt. Vier Paare in der Abfrage und vier im Formular sind gleichzeitig zulässig. Ein fünftes Paar in einer der beiden Quellen führt zu `400`.
+
+Die Tests prüfen, dass nach dem Puffern ein Wechsel zum Streaming oder zum Multipart-Zugriff scheitert. Außerdem prüfen sie, dass der Body nach einer Dateisuche in einer Anfrage ohne Multipart-Daten noch lesbar ist.
+
+<Code code={test} lang="java" title="BufferedBodyExampleTest.java" />
+
+## Nächster Schritt
+
+[Gruppiere Routen und verwende sie mehrfach](../../routing/groups/), damit mehrere Endpunkte ein gemeinsames Präfix und dasselbe lokale Verhalten nutzen können.

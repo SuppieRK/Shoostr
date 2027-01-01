@@ -1,0 +1,60 @@
+---
+title: "Servir des fichiers statiques et des ressources du classpath"
+description: "Servez des fichiers statiques et des ressources du classpath avec type de média déduit du nom, réponses HEAD automatiques, fichiers d’accueil et page de repli facultative pour une SPA."
+next:
+  label: "Exiger une authentification pour les routes et les groupes"
+  link: ../../security/authentication/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/09-resources/src/main/java/io/github/suppierk/shoostr/example/resources/StaticResourcesExample.java?raw';
+import test from '../../../../../../examples/09-resources/src/test/java/io/github/suppierk/shoostr/example/resources/StaticResourcesExampleTest.java?raw';
+
+## Description
+
+Servez des fichiers publics sous un même préfixe d’URL. Un montage statique associe ce préfixe à un répertoire sur le disque ou à des ressources incluses dans le classpath de l’application.
+
+Montez un répertoire public avec `staticFiles(...)` ou des ressources incluses dans l’application avec `classpathResources(...)`. Les deux montages prennent en charge `GET` et `HEAD`. Une ressource absente produit `404` si le montage n’a aucun fichier de repli à servir. Shoostr choisit le type de média d’après le nom du fichier, y compris pour les modules JavaScript (`.mjs`) et les polices web. Il utilise `application/octet-stream` pour les extensions inconnues. Les routes explicites l’emportent sur les montages, même si vous les enregistrez plus tard.
+
+L’affichage du contenu des répertoires reste désactivé. Les fichiers d’accueil et la page de repli pour les applications monopages (SPA) sont désactivés par défaut. `StaticOptions` permet d’activer l’un ou l’autre.
+
+- Un fichier d’accueil provient du répertoire demandé.
+- La page de repli d’une SPA provient de la racine du montage. Shoostr la recherche lorsqu’une requête ne correspond à aucun fichier ni fichier d’accueil.
+
+Shoostr rejette les traversées de chemin dangereuses, même lorsque la page de repli est activée. Lorsqu’un montage rejette un alias vers un répertoire externe, il peut tout de même servir la page de repli de la SPA depuis sa racine.
+
+- Ne montez que des ressources publiques. Gardez les racines du projet et du stockage en dehors du montage.
+- Les montages du système de fichiers utilisent les ressources Jetty et rejettent les chemins qui sont des alias, y compris les liens symboliques situés sous le montage. Les montages du classpath rejettent aussi les ressources qui sont des alias.
+- Gardez le répertoire monté et ses répertoires parents sous le contrôle du responsable de l’application ou du déploiement. Utilisez les permissions du système d’exploitation pour exclure toute écriture non fiable. Sinon, quelqu’un pourrait modifier le système de fichiers entre la vérification du chemin par Shoostr et l’ouverture du fichier.
+- Après un renommage, les requêtes ultérieures utilisent toujours le chemin monté à l’origine. Remplacer ou déplacer le répertoire peut modifier les réponses suivantes ou produire `404`.
+- Servez le HTML et le JavaScript exécutables non fiables depuis une origine distincte, sur un hôte distinct. Limitez les cookies de l’application à leur hôte. Consultez les [règles de confiance du navigateur](../../security/csrf/#description).
+
+Un montage du système de fichiers peut mettre en cache jusqu’à 16 Mio de contenu en mémoire. Les fichiers de plus de 1 Mio ne passent pas par le cache. Shoostr vérifie de nouveau le chemin après l’admission sur la route, même pour les fichiers en cache.
+
+Lorsque vous remplacez un fichier, utilisez un nouveau nom ou mettez à jour sa date de modification. Si vous conservez le même chemin, la même taille et la même date de modification, Shoostr peut servir l’ancien contenu jusqu’à ce que le cache l’élimine ou que l’application s’arrête. C’est également le cas lorsque vous remplacez le répertoire monté.
+
+## Exemple
+
+| Préfixe | Source | Comportement |
+| ---------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `/files` | Répertoire du système de fichiers | Sert des fichiers ordinaires. |
+| `/app` | Même répertoire du système de fichiers | Utilise `index.html` comme fichier d’accueil et page de repli de la SPA. La route explicite `/app/version` est prioritaire sur un fichier du même nom. |
+| `/bundled` | Répertoire `/recipe-public` du classpath | Sert les ressources incluses dans l’application. |
+
+Les montages utilisent des validateurs HTTP et `Cache-Control: no-cache`. Les caches HTTP peuvent stocker la réponse, mais doivent la revalider avant de la réutiliser. Consultez les [plages d’octets et requêtes conditionnelles](../caching/) pour la gestion des validateurs, ou les [téléchargements](../downloads/) pour sélectionner directement un fichier.
+
+Gardez les fichiers sources disponibles jusqu’à la fin du transfert.
+
+<Code code={application} lang="java" title="StaticResourcesExample.java" />
+
+## Test
+
+`TestServer` démarre l’application créée par `StaticResourcesExample.application(...)` sur un port disponible de l’interface de bouclage et l’arrête à la fermeture de l’environnement de test.
+
+Les tests créent les deux répertoires de ressources et rendent les fichiers inclus accessibles par un chargeur de classes temporaire. Ils vérifient les types de média, les métadonnées de `HEAD`, les fichiers d’accueil, la page de repli et la priorité des routes explicites. Les contrôles de chemin couvrent un fichier absent, une traversée rejetée et un alias de répertoire externe qui aboutit à la page de la SPA sous `/app`. Le test d’alias utilise une jonction de répertoire sous Windows et un lien symbolique sur les autres systèmes.
+
+<Code code={test} lang="java" title="StaticResourcesExampleTest.java" />
+
+## Étape suivante
+
+Ensuite, [exigez un appelant authentifié](../../security/authentication/) pour protéger les ressources dont le contenu est privé.

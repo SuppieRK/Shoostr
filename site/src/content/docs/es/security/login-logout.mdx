@@ -1,0 +1,62 @@
+---
+title: "Iniciar y cerrar sesión con cookies de sesión"
+description: "Usa cookies de sesión para iniciar y cerrar sesión. Verifica las credenciales, renueva el ID de sesión, emite un token CSRF nuevo e invalida la sesión al salir."
+next:
+  label: "Permitir solicitudes de otros orígenes con CORS"
+  link: ../cors/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/14-security/src/main/java/io/github/suppierk/shoostr/example/authentication/LoginLogoutExample.java?raw';
+import test from '../../../../../../examples/14-security/src/test/java/io/github/suppierk/shoostr/example/authentication/LoginLogoutExampleTest.java?raw';
+
+## Descripción
+
+Usa una cookie de sesión para mantener la sesión iniciada en el navegador entre solicitudes. Los manejadores verifican las credenciales, asocian la cuenta a la sesión y la cierran cuando el usuario sale. El ejemplo utiliza tres funciones de Shoostr.
+
+- La sesión nativa conserva el estado de la cuenta y las preferencias entre solicitudes. Consulta [Sesiones](../sessions/).
+- `AuthenticationExtension` lee la cuenta de la sesión y establece el sujeto de la solicitud. Consulta [Autenticación](../authentication/).
+- La extensión `Csrf` comprueba un token vinculado a la sesión y el origen de la solicitud en las operaciones de escritura. Consulta [Protección contra CSRF](../csrf/).
+
+El ejemplo usa `withExtension(...)` para activar de forma predeterminada la autenticación y la protección contra CSRF en la aplicación. Ambas rutas `/login` excluyen la autenticación mediante su configuración de `Lifecycle` para que un navegador anónimo pueda iniciar sesión. La solicitud POST de inicio de sesión sigue requiriendo la verificación de CSRF.
+
+Pasa a `LoginLogoutExample.application(authenticate)` un verificador de credenciales seguro para el uso concurrente. Si las credenciales son válidas, devuelve el identificador canónico de la cuenta. Quien invoca el método es responsable del verificador y de su ciclo de vida. El ejemplo guarda en la sesión el identificador devuelto y mantiene las credenciales enviadas dentro del ámbito de la solicitud.
+
+| Excepción | Estado | Cuándo se aplica |
+| --- | --- | --- |
+| `BadRequestException` | `400` | Falta un campo de credenciales, está repetido o el tema no es válido. |
+| `UnauthorizedException` | `401` | Se rechazan las credenciales o la solicitud requiere una sesión autenticada válida. |
+| `ForbiddenException` | `403` | La verificación de CSRF rechaza la solicitud. |
+| `ConflictException` | `409` | El manejador de inicio de sesión detecta que la sesión ya tiene una cuenta asignada. |
+
+Completa cada transición de la sesión antes de confirmar la respuesta. Usa HTTPS directamente o a través de un [proxy HTTPS de confianza explícita](../proxies/). Sirve el HTML ejecutable y el JavaScript que no sean de confianza desde otro origen y otro host, con cookies limitadas a ese host. Consulta las [recomendaciones sobre confianza en el navegador](../csrf/#descripción).
+
+## Ejemplo
+
+1. Envía `GET /login` para obtener un token CSRF. Si hace falta, se crea una sesión anónima. El tema predeterminado solo se establece si la sesión aún no tiene uno.
+2. Envía `POST /login` con exactamente un campo `username` y un campo `password` en el cuerpo del formulario. Incluye la cookie de sesión actual, el token CSRF y un origen permitido.
+3. Tras superar la verificación de CSRF, el manejador comprueba las credenciales. A continuación, adquiere el bloqueo de la sesión y confirma que sigue siendo anónima. Renueva el identificador, crea un token para el nuevo identificador, guarda el identificador de la cuenta y devuelve el nuevo token. La sesión conserva el tema existente.
+4. Usa la nueva cookie y el nuevo token en operaciones de escritura como `POST /account/theme`. Usa `GET /account/me` para consultar la cuenta y el tema.
+
+El verificador se ejecuta sin mantener el bloqueo de la sesión. Si otro inicio de sesión asigna la cuenta durante la verificación, la segunda comprobación devuelve `409`. Las respuestas con tokens y las respuestas satisfactorias de la cuenta incluyen `Cache-Control: no-store` para indicar a las cachés HTTP que no las almacenen.
+
+Para cerrar sesión, envía `POST /account/logout` con la cookie y el token actuales y un origen permitido. El manejador invalida la sesión, incluido el token CSRF esperado, y envía una cookie de sesión caducada. Para volver a iniciar sesión, empieza con una nueva solicitud `GET /login`.
+
+La sesión queda invalidada aunque se pierda la respuesta de cierre de sesión. El navegador puede conservar la cookie anterior, pero el servidor rechaza esa cookie y el token en solicitudes posteriores a las rutas de la cuenta. La renovación y la invalidación se aplican a las siguientes comprobaciones de admisión. Las solicitudes ya admitidas pueden continuar y las conexiones WebSocket existentes tienen su propio ciclo de vida.
+
+<Code code={application} lang="java" title="LoginLogoutExample.java" />
+
+## Prueba
+
+Las pruebas inician `LoginLogoutExample.application(authenticate)` con `TestServer` mediante HTTPS en la interfaz de bucle local. La utilidad de pruebas usa un certificado temporal, recibe un verificador de credenciales de prueba y se encarga de cerrar la aplicación.
+
+- Al iniciar sesión se renueva el identificador de sesión, se sustituye el token y se conserva el tema.
+- Si faltan campos del formulario o están duplicados, se devuelve `400`. Si el token o el origen no son válidos, se devuelve `403` antes de ejecutar el verificador. Cuando falla la validación de las credenciales, se puede reintentar con la cookie y el token de la sesión anónima.
+- La prueba de concurrencia deja que dos comprobaciones de credenciales continúen al mismo tiempo. Un inicio de sesión tiene éxito y el otro recibe `409`.
+- Las consultas repetidas de la cuenta incluyen `Cache-Control: no-store` en la respuesta. Al cerrar sesión, la cookie caduca. Las solicitudes con la cookie anterior reciben `401` y se puede volver a iniciar sesión con una sesión nueva.
+
+<Code code={test} lang="java" title="LoginLogoutExampleTest.java" />
+
+## Siguiente paso
+
+A continuación, [permite determinadas solicitudes entre orígenes](../cors/) para definir desde qué orígenes puede el navegador interactuar con el servicio.

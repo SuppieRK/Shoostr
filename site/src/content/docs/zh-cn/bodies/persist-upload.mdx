@@ -1,0 +1,50 @@
+---
+title: "保存上传的文件"
+description: "为上传的文件生成名称并保存，确保清理请求资源后文件仍然保留。"
+next:
+  label: "提供文件下载"
+  link: ../../resources/downloads/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/05-bodies/src/main/java/io/github/suppierk/shoostr/example/bodies/PersistUploadExample.java?raw';
+import test from '../../../../../../examples/05-bodies/src/test/java/io/github/suppierk/shoostr/example/bodies/PersistUploadExampleTest.java?raw';
+
+## 说明
+
+如需在请求结束后保留上传的文件，请将其保存到应用指定的路径。在处理器中，对 `Upload` 调用 `persistTo(Path)` 并传入该目标路径。
+
+文件保存之后，由你的应用决定保留还是删除。请记下返回的 `Path`，供后续使用。`Upload` 及其内容流只能在处理器运行期间使用。
+
+选择一个由应用控制的目录，并在其中生成目标文件名。切勿使用客户端提供的文件名来构造目标路径。该名称是不可信的元数据，可能包含路径遍历文本。有关各部分的访问、解析限制和临时文件的行为，请参阅 [multipart 字段和文件](../multipart/)。
+
+## 示例
+
+`/documents` 处理器按以下顺序保存一个上传文件。
+
+1. 读取 `document` 文件部分。如果缺失，则抛出 `BadRequestException`。
+2. 使用 `Files.createTempFile()` 预留一个唯一的目标文件。
+3. 使用该路径调用 `persistTo(...)`。如果抛出 `IOException` 或运行时异常，尝试只删除预留的目标文件，然后重新抛出该异常。
+4. 返回生成的文件名和状态码 `201`。
+
+保存成功后，即使发送响应失败，已保存的内容仍然可用。
+
+本示例在启动前创建存储目录，用于存放临时上传文件和已保存的文件。它沿用默认的 multipart 限制，包括文件部分 16,384 字节的内存阈值。[multipart 示例](../multipart/)将该阈值降低到 128 字节，用小文件演示写入磁盘的情况。
+
+无论上传文件保存在内存中还是已写入磁盘，`persistTo(...)` 都适用。跨文件系统的转移可能不是原子操作。
+
+<Code code={application} lang="java" title="PersistUploadExample.java" />
+
+## 测试
+
+HTTP 测试使用 `PersistUploadExample.application(directory)` 创建应用。`TestServer` 在环回接口的可用端口上启动应用，并在自身关闭时停止应用。
+
+测试在应用关闭后重新读取一个 4 字节和一个 20,000 字节的上传文件。两个上传文件使用相同的客户端文件名，其中包含路径遍历文本，但它们会得到不同的生成名称，已有文件的内容也保持不变。测试使用额外的测试库 Awaitility，等待清理完成，直到只剩下预期的文件。
+
+缺少上传文件时返回 `400`，并且不会创建目标文件。启动之前，示例会在存储目录不存在时创建该目录，并拒绝将普通文件或 `null` 作为目标目录。
+
+<Code code={test} lang="java" title="PersistUploadExampleTest.java" />
+
+## 下一步
+
+接下来，[发送文件下载](../../resources/downloads/)，返回应用选定的已保存文件。

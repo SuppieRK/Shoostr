@@ -7,7 +7,7 @@ import { routeExample } from '../homepage-example.mjs';
 
 <div class="landing-hero">
   <DefaultHero />
-  <section id="first-route" aria-label="App route registration">
+  <section id="first-route" aria-label={Astro.locals.t('shoostr.routeExample')}>
     <Code code={routeExample} lang="java" meta="wrap" />
   </section>
 </div>

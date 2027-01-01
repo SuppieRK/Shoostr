@@ -1,0 +1,52 @@
+---
+title: "Interroger le client MCP et activer les abonnements aux ressources"
+description: "Utilisez l’échantillonnage MCP et la collecte de données par formulaire. Envoyez journaux et progression à chaque client et activez les abonnements aux ressources avec mises à jour en temps réel et nettoyage des sessions."
+head:
+  - tag: title
+    content: "Saisies du client MCP et abonnements aux ressources | Shoostr"
+next:
+  label: "Démarrer l’application et l’arrêter en toute sécurité"
+  link: ../../lifecycle/shutdown/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/17-mcp/src/main/java/io/github/suppierk/shoostr/example/mcp/McpInteractionsExample.java?raw';
+import test from '../../../../../../examples/17-mcp/src/test/java/io/github/suppierk/shoostr/example/mcp/McpInteractionsExampleTest.java?raw';
+
+## Description
+
+Un serveur MCP peut demander des données à un client connecté ou lui signaler la modification d’une ressource. La collecte de données (elicitation) demande au client de recueillir une saisie structurée. L’échantillonnage (sampling) lui demande de générer un message. Les abonnements aux ressources permettent au client de demander des notifications de modification.
+
+Ajoutez la bibliothèque facultative `shoostr-mcp`. Consultez la page d’[installation avec Maven et Gradle](../../start/libraries/).
+
+Le fournisseur `Mcp` installé relie ces fonctions de rappel natives du SDK au point de terminaison HTTP de l’application. `McpHttpSecurity` fournit la politique d’admission, et `McpIdentity` représente l’appelant admis sans conserver de requête HTTP active. Cet exemple vérifie les capacités du client avant de lancer une interaction facultative.
+
+Implémentez les fonctions de rappel MCP natives pour demander des données au client et avertir les abonnés aux ressources. Avant la [collecte de données par formulaire](https://modelcontextprotocol.io/specification/2025-11-25/client/elicitation) ou l’[échantillonnage](https://modelcontextprotocol.io/specification/2025-11-25/client/sampling), examinez les capacités annoncées par le client. Sa propre politique régit l’approbation, l’interaction avec l’utilisateur et l’accès au modèle. L’échantillonnage demande à ce client de générer un message et ne fait pas de Shoostr un fournisseur de modèle.
+
+Cette démonstration publique ne partage qu’un état de service non confidentiel. Ni le point de terminaison MCP ni le gestionnaire HTTP de mise à jour de l’état ne sont authentifiés. Protégez-les tous les deux avant d’ajouter des opérations privées ou des données propres aux utilisateurs. L’[exemple de sécurité MCP](../security/) traite de l’identité vérifiée et de la propriété des sessions. Le formulaire d’audience demande de choisir entre développeurs et opérateurs, jamais de mots de passe, de clés d’API ni de jetons d’accès.
+
+## Exemple
+
+L’outil capture l’état actuel, demande au client de choisir une audience, puis demande un résumé en fonction de ce choix. Si le formulaire est refusé ou annulé, il conserve cette réponse sans effectuer d’échantillonnage. Il valide les données acceptées et rejette un résumé vide ou non textuel. Le serveur attend chaque réponse du client pendant deux minutes au maximum. Le client peut imposer un délai plus court.
+
+Les notifications de journalisation et de progression MCP sont envoyées au client à l’origine de l’appel, et non à toutes les sessions. La progression utilise le `progressToken` fourni par l’appelant, avec des mises à jour au démarrage, à l’acceptation de l’audience et à la fin du résumé. Un appel sans ce jeton ne produit aucune notification de progression.
+
+Le gestionnaire HTTP de mise à jour utilise `BadRequestException` pour rejeter avec `400` un texte d’état non valide. Il supprime les espaces en début et en fin de texte et accepte une seule ligne d’état non vide, d’une longueur maximale de 80 unités de code UTF-16. Après avoir mis à jour la valeur partagée, il utilise l’accès d’administration prêté `mcp.server()` pour avertir les abonnés de `status://current`. La ressource prend en charge les abonnements, mais pas les modifications de la liste des ressources. Une notification de mise à jour signale un changement et ne transporte pas d’historique durable. Si des mises à jour se chevauchent, une lecture ultérieure peut renvoyer une valeur plus récente. Shoostr se charge du nettoyage du serveur natif. Ne fermez donc pas vous-même ce serveur prêté.
+
+Une réponse `CANCEL` à la collecte de données met fin au processus de résumé de cet exemple. Elle n’annule pas de force n’importe quel traitement Java. La déconnexion d’un flux HTTP laisse actif le travail natif appartenant à la session. La suppression explicite de la session et l’arrêt de l’application mettent fin à la gestion par l’adaptateur et annulent le travail qui lui appartient, sans garantir l’arrêt forcé d’une opération externe. Le [guide du transport](../server/) explique aussi pourquoi les événements SSE ne sont pas rejoués.
+
+Pour les autres fonctionnalités natives du SDK, consultez les références du protocole sur les [racines du client](https://modelcontextprotocol.io/specification/2025-11-25/client/roots), la [complétion des arguments de prompts et de modèles de ressources](https://modelcontextprotocol.io/specification/2025-11-25/server/utilities/completion) et la [collecte de données par URL](https://modelcontextprotocol.io/specification/2025-11-25/client/elicitation). Les racines n’imposent pas de bac à sable pour le système de fichiers. Accepter une collecte par URL enregistre un consentement et ne prouve pas qu’un processus externe est terminé.
+
+<Code code={application} lang="java" title="McpInteractionsExample.java" />
+
+## Test
+
+`TestServer` est l’environnement de test HTTP. Il démarre l’application sur un port disponible de l’interface de bouclage et se charge de l’arrêter.
+
+De vrais clients SDK fournissent des réponses déterministes aux formulaires et à l’échantillonnage, vérifient les notifications destinées à chaque client et reçoivent les modifications de ressources après les mises à jour HTTP. Les tests couvrent aussi les capacités manquantes, le refus et l’annulation, les réponses non valides, le désabonnement et le réabonnement, la suppression explicite d’une session et la fermeture du flux par le serveur alors que le client HTTP reste ouvert. Aucun fournisseur de modèle externe n’est contacté.
+
+<Code code={test} lang="java" title="McpInteractionsExampleTest.java" />
+
+## Étape suivante
+
+Ensuite, [examinez l’arrêt des ressources](../../lifecycle/shutdown/) pour coordonner les durées de vie de l’application et du SDK natif.

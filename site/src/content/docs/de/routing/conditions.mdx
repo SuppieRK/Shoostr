@@ -1,0 +1,41 @@
+---
+title: "Verfügbarkeit von Routen mit Bedingungen steuern"
+description: "Steuere die Verfügbarkeit von Routen mit einem zur Laufzeit änderbaren Schalter oder einem Anfrageprädikat, ohne die Registrierung zu ändern."
+next:
+  label: "Lebenszyklus-Hooks ausführen und Anfrageabschluss erfassen"
+  link: ../../lifecycle/hooks/
+---
+
+import { Code } from '@astrojs/starlight/components';
+import application from '../../../../../../examples/03-routing/src/main/java/io/github/suppierk/shoostr/example/routing/ConditionalRoutesExample.java?raw';
+import test from '../../../../../../examples/03-routing/src/test/java/io/github/suppierk/shoostr/example/routing/ConditionalRoutesExampleTest.java?raw';
+
+## Beschreibung
+
+Schalte eine Route im laufenden Betrieb ein oder aus. Registriere sie einmal und steuere ihre Verfügbarkeit dann über ein dynamisches Flag oder eine Bedingung für die Anfrage. Wie du Zugangsdaten und Berechtigungen prüfst, erfährst du unter [Authentifizierung für Routen und Gruppen](../../security/authentication/).
+
+Registriere bedingte Routen mit `when(...)`. Ein `BooleanSupplier` liest ein Flag der Anwendung. Ein `Predicate<Request>` prüft die aktuelle Anfrage.
+
+Shoostr wählt eine Route anhand von Methode und Pfad aus. Sobald die Anfrage die Zulassungsprüfungen einschließlich einer erforderlichen Authentifizierung bestanden hat, wertet Shoostr die Bedingungen der ausgewählten Route vom äußeren zum inneren Bereich aus. Beim ersten `false` antwortet es mit `404` und `Cache-Control: no-store`. Andere passende Routen werden nicht mehr versucht.
+
+Shoostr ermittelt die unterstützten Methoden anhand der registrierten Routen. Auch die Methode einer nicht verfügbaren Route kann daher im Header `Allow` einer automatisch erzeugten `405`-Antwort stehen.
+
+## Beispiel
+
+Übergib `application(...)` ein zur Laufzeit auswertbares Flag. Der Endpunkt `/preview/latest` ist nur verfügbar, wenn das Flag wahr ist und die Abfrage `preview=true` enthält. Die Auffangroute verarbeitet andere Vorschaupfade. Sie kommt jedoch nicht nachträglich zum Einsatz, wenn die Bedingung des ausgewählten Endpunkts fehlschlägt.
+
+<Code code={application} lang="java" title="ConditionalRoutesExample.java" />
+
+## Test
+
+Die HTTP-Tests erstellen die Anwendung mit `ConditionalRoutesExample.application(...)`. `TestServer` startet sie auf einem freien Loopback-Port und beendet sie beim Schließen der Testumgebung.
+
+Beim Umschalten des Flags erhält der Test von derselben laufenden Anwendung nacheinander `404`, `200` und `404`. Auch bei aktiviertem Flag setzt die Route `preview=true` voraus. Der Test der Auffangroute prüft, dass `/preview/latest` mit `404` antwortet, während `/preview/other` weiterhin die Auffangroute erreicht. Selbst bei nicht verfügbaren bedingten Routen liefert `PUT /preview/latest` den Status `405` mit `GET` und `POST` in `Allow`. Ein weiterer Test prüft, dass die Factory-Methode des Beispiels null als Flag ablehnt.
+
+Der Test zur Auswertungsreihenfolge sendet `preview=%FF`. Bei deaktiviertem Flag erhält die Anfrage `404`, bevor die innere Bedingung den Abfrageparameter liest. Bei aktiviertem Flag versucht die innere Bedingung, den Wert zu dekodieren. Das führt zu `400`.
+
+<Code code={test} lang="java" title="ConditionalRoutesExampleTest.java" />
+
+## Nächster Schritt
+
+[Führe als Nächstes Lebenszyklus-Hooks aus und erfasse den Abschluss der Anfrage](../../lifecycle/hooks/), um zu sehen, worauf jeder Hook zugreifen kann.

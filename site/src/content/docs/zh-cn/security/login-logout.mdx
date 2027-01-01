@@ -1,0 +1,62 @@
+---
+title: "使用会话 Cookie 登录和退出"
+description: "使用会话 Cookie 实现登录和退出。验证凭据，更新会话 ID，签发新的 CSRF 令牌，并在退出时使会话失效。"
+next:
+  label: "使用 CORS 允许跨源请求"
+  link: ../cors/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/14-security/src/main/java/io/github/suppierk/shoostr/example/authentication/LoginLogoutExample.java?raw';
+import test from '../../../../../../examples/14-security/src/test/java/io/github/suppierk/shoostr/example/authentication/LoginLogoutExampleTest.java?raw';
+
+## 说明
+
+使用会话 Cookie 让浏览器在多次请求间保持登录状态。处理器负责验证凭据，在会话中记录账号身份，并在退出时结束会话。此示例用到了 Shoostr 的三项功能。
+
+- 原生会话在多次请求之间保存账号状态和偏好设置。参见[会话](../sessions/)。
+- `AuthenticationExtension` 从会话读取账号并设置请求主体。参见[身份验证](../authentication/)。
+- `Csrf` 扩展在写入时检查与会话绑定的令牌和请求来源。参见 [CSRF 防护](../csrf/)。
+
+示例通过 `withExtension(...)` 将身份验证和 CSRF 防护设为应用的默认配置。两条 `/login` 路由都通过各自的 `Lifecycle` 配置排除了身份验证，以便未登录的浏览器登录。登录的 POST 请求仍须通过 CSRF 验证。
+
+向 `LoginLogoutExample.application(authenticate)` 传入线程安全的凭据验证器。凭据有效时，验证器返回规范的账号 ID。调用方负责管理验证器及其生命周期。示例将返回的账号 ID 存入会话，提交的凭据则仅在当前请求中使用。
+
+| 异常 | 状态码 | 触发条件 |
+| --- | --- | --- |
+| `BadRequestException` | `400` | 凭据字段缺失或重复，或者主题无效。 |
+| `UnauthorizedException` | `401` | 凭据被拒绝，或者请求需要有效且已验证身份的会话。 |
+| `ForbiddenException` | `403` | CSRF 验证拒绝了请求。 |
+| `ConflictException` | `409` | 登录处理器发现会话已关联账号。 |
+
+每次会话状态转换都必须在提交响应前完成。可以直接使用 HTTPS，也可以通过[明确设为可信的 HTTPS 代理](../proxies/)使用 HTTPS。请用不同的主机和源提供不可信的可执行 HTML 和 JavaScript，并使用仅限当前主机的 Cookie。参见[浏览器信任指南](../csrf/#说明)。
+
+## 示例
+
+1. 发送 `GET /login` 获取 CSRF 令牌。此操作会按需创建匿名会话，并且仅在会话尚未设置主题时设置默认主题。
+2. 发送 `POST /login`，在表单请求体中各提供一个 `username` 和 `password`。同时携带当前的会话 Cookie、CSRF 令牌和允许的来源信息。
+3. 通过 CSRF 检查后，处理器验证凭据，再持有会话锁，确认会话仍为匿名状态。随后它更新会话标识符，为新标识符创建令牌，存入账号 ID，并返回新令牌。原有主题保持不变。
+4. 使用新的 Cookie 和令牌执行 `POST /account/theme` 等写操作。使用 `GET /account/me` 读取账号和主题。
+
+验证器运行时不持有会话锁。如果验证期间另一次登录已将账号关联到会话，复查就会返回 `409`。令牌响应和成功的账号响应均使用 `Cache-Control: no-store`，指示 HTTP 缓存不要存储这些响应。
+
+退出时，发送 `POST /account/logout` 并携带当前的 Cookie、令牌和允许的来源信息。处理器会使会话及其预期的 CSRF 令牌失效，并发送一条已过期的会话 Cookie。再次登录时，先重新发送 `GET /login` 请求。
+
+即使退出响应丢失，会话也已失效。浏览器可能仍保留旧 Cookie，但服务器会在后续访问账号路由时拒绝该 Cookie 和旧令牌。更新与失效操作会影响后续的准入检查。已通过检查的请求可以继续执行，现有 WebSocket 连接也有各自的生命周期。
+
+<Code code={application} lang="java" title="LoginLogoutExample.java" />
+
+## 测试
+
+测试通过环回接口上的 HTTPS 启动 `LoginLogoutExample.application(authenticate)`。测试工具 `TestServer` 使用临时证书，接收测试用的凭据验证器，并负责关闭应用。
+
+- 登录会更新会话标识符、更换令牌并保留主题。
+- 表单字段缺失或重复会触发 `400`。如果令牌或来源无效，系统会在运行验证器之前返回 `403`。如果凭据验证失败，仍可使用原匿名会话的 Cookie 和令牌重试。
+- 并发测试让两次凭据检查同时继续执行。一次登录成功，另一次收到 `409`。
+- 重复读取账号时，响应均带有 `Cache-Control: no-store`。退出会使 Cookie 过期。使用旧 Cookie 的请求会收到 `401`，后续可用新会话再次登录。
+
+<Code code={test} lang="java" title="LoginLogoutExampleTest.java" />
+
+## 下一步
+
+接下来，[允许特定的跨源请求](../cors/)，指定哪些浏览器来源可以与服务交互。

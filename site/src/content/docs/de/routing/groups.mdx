@@ -1,0 +1,50 @@
+---
+title: "Routen gruppieren und wiederverwenden"
+description: "Verwende Routendefinitionen mit verschiedenen Pfadpräfixen wieder und wende geerbte Einstellungen auf eine Gruppe an."
+next:
+  label: "JSON lesen und schreiben"
+  link: ../../json/codec/
+prev:
+  label: "Anfrageinhalt als Text oder Bytes lesen"
+  link: ../../bodies/buffered/
+---
+
+import { Code } from '@astrojs/starlight/components';
+import application from '../../../../../../examples/03-routing/src/main/java/io/github/suppierk/shoostr/example/routing/RouteGroupsExample.java?raw';
+import test from '../../../../../../examples/03-routing/src/test/java/io/github/suppierk/shoostr/example/routing/RouteGroupsExampleTest.java?raw';
+
+## Beschreibung
+
+Gruppiere zusammengehörige Endpunkte unter einem gemeinsamen Präfix und konfiguriere sie einmal. Untergeordnete Routen erben die Gruppenkonfiguration.
+
+Erstelle mit `path(...)` eine Gruppe. Der Registrierungs-Callback erhält dafür ein `Routes`-Objekt. Übergib dieselbe Registrierungsmethode an mehrere Gruppen, um Endpunktdefinitionen wiederzuverwenden. Jedes Präfix ist relativ zur übergeordneten Gruppe, auch wenn es mit `/` beginnt. Eine Gruppe mit dem Präfix `/v1` innerhalb von `/api` registriert Routen unter `/api/v1`.
+
+Verwende ein leeres Präfix, um Einstellungen gemeinsam zu nutzen, ohne ein Pfadsegment hinzuzufügen. Mit `get(handler)` registrierst du einen Endpunkt direkt am Gruppenpräfix. Mit `get("/", handler)` registrierst du den separaten Endpunkt mit abschließendem Schrägstrich.
+
+Der Konfigurations-Callback erhält ein `Lifecycle`-Objekt. Rufe darauf `beforeRouteHandler(...)` auf, um einen Anfrage-Hook zu registrieren, den untergeordnete Routen erben. Der Hook läuft nach der Routenauswahl und einer gegebenenfalls erforderlichen Authentifizierung, aber vor dem Endpunkt-Handler. Du kannst für die Gruppe auch [einen Ausnahme-Renderer registrieren](../../errors/exceptions/).
+
+## Beispiel
+
+Das Beispiel registriert mit `notes(...)` dieselben Endpunkte unter `/api/v1/notes` und `/api/v2/notes`. Beide Gruppen erben den Hook, der `X-API` setzt. Die Gruppe `/api/v2/notes` fügt einen Hook hinzu, der `X-Version` setzt. Die Gruppe ohne Präfix setzt `X-Group` für `/status`. Die Route `/public` gehört zum obersten Bereich. Die verschachtelte Kontoroute liest `accountId` aus dem übergeordneten Pfad und `id` aus ihrem eigenen Pfad.
+
+Shoostr führt bei jeder Gruppe den Konfigurations-Callback vor dem Registrierungs-Callback aus. Beide laufen vor dem Anwendungsstart. Die darin registrierten Hooks laufen während der Anfrageverarbeitung.
+
+<Code code={application} lang="java" title="RouteGroupsExample.java" />
+
+Registrierungs- und Konfigurations-Callbacks laufen synchron im aufrufenden Thread und halten dabei die gemeinsame Registrierungssperre der Anwendung. Andere Threads müssen mit Registrierungen warten, bis der gesamte Callback einschließlich aller verschachtelten Gruppen abgeschlossen ist. Schließe die Registrierung auf diesem Thread ab. Ein Callback darf nicht darauf warten, dass ein anderer Thread Routen registriert oder dieselbe Anwendung schließt.
+
+Shoostr lässt nicht zu, dass ein Registrierungs-Callback die Anwendung startet. Wenn ein anderer Thread die Anwendung schließt, wartet er auf das Ende des Callbacks, bevor er die Registrierung beendet und mit dem Aufräumen beginnt.
+
+Die Routenbereiche teilen sich den Registrierungszustand, den die Anwendung verwaltet. Eine separate Bereinigung gibt es für sie nicht.
+
+## Test
+
+Die HTTP-Tests erstellen die Anwendung mit `RouteGroupsExample.application()`. `TestServer` startet sie auf einem freien Loopback-Port und beendet sie beim Schließen der Testumgebung.
+
+Die Tests senden Anfragen an beide Versionen von `/notes` und prüfen, dass `/api/v1/notes/` einen eigenen Handler erreicht. Sie prüfen außerdem, dass Gruppen-Header nur in ihrem Bereich gelten und die Kontoroute beide Pfadwerte liest. Anfragen wie `/v1/notes` liefern `404`. Damit ist bestätigt, dass Shoostr `/v1` relativ zu `/api` auflöst.
+
+<Code code={test} lang="java" title="RouteGroupsExampleTest.java" />
+
+## Nächster Schritt
+
+[Lies und schreibe als Nächstes JSON](../../json/codec/), um in Anfrage- und Antwortbodys mit Java-Werten zu arbeiten.

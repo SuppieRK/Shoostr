@@ -1,0 +1,45 @@
+---
+title: "选择响应的表示形式"
+description: "根据 Accept 请求头协商返回 JSON 或文本，保留 Vary 响应头。若两种格式均不可接受，则返回 406。"
+next:
+  label: "以 JSON 格式返回 Problem Details"
+  link: ../../errors/problem-details/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/07-json/src/main/java/io/github/suppierk/shoostr/example/json/NegotiationExample.java?raw';
+import test from '../../../../../../examples/07-json/src/test/java/io/github/suppierk/shoostr/example/json/NegotiationExampleTest.java?raw';
+
+## 说明
+
+根据请求的 `Accept` 头选择以何种形式发送同一结果。在本示例中，客户端可以请求 JSON 或纯文本格式的问候语。每种表示形式都由响应体字节和媒体元数据组成。
+
+按服务器的偏好顺序，将可提供的 `MediaType` 传给 `response.negotiate(...)`。Shoostr 会将每个候选类型与 `Accept` 中的媒体类型和通配符进行匹配。匹配最精确的条目决定该候选类型的质量值（`q`）。处理器负责按选定的格式生成响应体。
+
+| 请求 | 结果 |
+| --------------------------------------- | -------------------------------------------------------------------- |
+| `Accept` 允许一个或多个候选类型 | 选择质量值最高的候选类型。质量值相同时，按服务器的偏好顺序选择。 |
+| 没有 `Accept` 头 | Shoostr 选择第一个候选类型。 |
+| 存在 `Accept`，但值为空 | `406 Not Acceptable` |
+| `Accept` 不允许任何候选类型 | `406 Not Acceptable` |
+| `Accept` 的语法格式错误 | `400 Bad Request` |
+
+在需要时，Shoostr 会将 `Accept` 添加到 `Vary`，使缓存能够考虑客户端的偏好。已有的 `Vary` 条目会保留，在 `406` 响应中也是如此。如果 `Accept` 头格式错误，Shoostr 会在将 `Accept` 添加到 `Vary` 之前就返回 `400`。有关底层的 HTTP 规则，请参阅 [Accept](https://www.rfc-editor.org/rfc/rfc9110.html#section-12.5.1) 和 [Vary](https://www.rfc-editor.org/rfc/rfc9110.html#section-12.5.5)。
+
+## 示例
+
+`/greeting` 端点将 JSON 列为首选，因此没有 `Accept` 的请求会得到 JSON。两个分支都以 UTF-8 编码响应体，并将字节和选定的媒体类型传给 `response.body(...)`。如需转换对象，请使用[显式配置的 JSON 编解码器](../codec/)。[有限长度响应的规则](../../responses/bodies/)适用于这两种格式。
+
+<Code code={application} lang="java" title="NegotiationExample.java" />
+
+## 测试
+
+`TestServer` 使用 `NegotiationExample.application()` 创建的应用，在环回接口的可用端口上启动它，并在自身关闭时停止应用。
+
+测试检查默认候选类型、带权重的偏好、通配符和质量值相同等情况下的确切字节和媒体类型，并验证显式排除优先于通配符。无法接受或为空的偏好返回 `406`，语法格式错误则返回 `400`。测试还确认 `Vary` 在成功响应和 `406` 响应中都保留已有条目，并且格式错误的请求头会在协商添加 `Accept` 之前失败。
+
+<Code code={test} lang="java" title="NegotiationExampleTest.java" />
+
+## 下一步
+
+接下来，[返回 Problem Details](../../errors/problem-details/)，使用其标准媒体类型描述 API 错误。

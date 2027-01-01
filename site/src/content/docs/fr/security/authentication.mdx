@@ -1,0 +1,62 @@
+---
+title: "Exiger une authentification pour les routes et les groupes"
+description: "Choisissez un authentificateur pour des routes ou des groupes et rendez l’identité vérifiée accessible. Distinguez la demande d’authentification 401 du refus d’accès 403 après authentification."
+next:
+  label: "S’authentifier avec un client direct de pac4j"
+  link: ../pac4j/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/14-security/src/main/java/io/github/suppierk/shoostr/example/authentication/RouteAuthenticationExample.java?raw';
+import test from '../../../../../../examples/14-security/src/test/java/io/github/suppierk/shoostr/example/authentication/RouteAuthenticationExampleTest.java?raw';
+
+## Description
+
+Sur une route protégée, si les identifiants sont absents ou incorrects, la réponse `401` demande à l’appelant de s’authentifier. Si son identité a été vérifiée mais qu’il n’a pas les droits nécessaires pour effectuer l’opération, renvoyez `403`.
+
+L’authentification vérifie les identifiants pour déterminer qui envoie la requête. L’authentificateur associe cette identité à la requête sous la forme d’un principal. L’autorisation détermine ce que ce principal peut faire.
+
+Implémentez `handle(request, response)` dans une extension `AuthenticationExtension`. Shoostr appelle cette méthode avec les objets `Request` et `Response` en cours avant d’exécuter les hooks d’admission locaux et ceux de l’application, puis le gestionnaire du point de terminaison.
+
+1. Validez les identifiants dans `handle(...)`. S’ils sont absents ou incorrects, levez `AuthenticationRequiredException(challenge)` pour envoyer une réponse `401` avec un en-tête `WWW-Authenticate`.
+2. Définissez l’identité vérifiée avec `request.principal(...)`. Le principal représente l’identité établie par votre authentificateur. C’est à votre code de vérifier les identifiants.
+3. Vérifiez que cette identité a le droit d’effectuer l’opération. Dans cet exemple, le point de terminaison d’administration lève `ForbiddenException` pour renvoyer `403` si l’appelant authentifié n’a pas les droits nécessaires.
+
+Shoostr fournit une implémentation de `configure(...)` qu’il est impossible de redéfinir. L’authentificateur combine `ApplicationExtension` pour les paramètres par défaut de l’application et `RouteExtension` pour sa sélection sur une route ou un groupe.
+
+Utilisez l’[objet `Lifecycle` transmis à la fonction de configuration d’une route ou d’un groupe](../../extensions/route-metadata/#description) pour choisir l’authentificateur à ce niveau.
+
+- Appelez `lifecycle.withExtension(authentication)` pour protéger la route ou le groupe. Shoostr configure l’authentificateur lors de sa première sélection et se charge de libérer ses ressources. Les routes enfants héritent du choix du groupe.
+- Pour protéger les routes par défaut, appelez `app.withExtension(authentication)` avant de les enregistrer. Appelez `lifecycle.withoutExtension(authentication)` sur une route ou un groupe public pour exclure cette instance.
+- Appelez `lifecycle.withExtension(authentication)` dans une route ou un groupe descendant pour réactiver la même instance. Après l’exclusion, cette branche ne peut sélectionner que l’instance d’origine de l’authentificateur.
+- Des portées distinctes peuvent utiliser des authentificateurs différents. Chaque point de terminaison peut exiger au plus une instance. Shoostr rejette les sélections incompatibles lors de l’enregistrement.
+
+## Exemple
+
+L’exemple protège le groupe `/private` et vérifie que l’appelant a l’identité `admin` sur l’un des points de terminaison de ce groupe.
+
+| Route | Accès |
+| --- | --- |
+| `/public` | Public |
+| `/private/me` | Toute identité vérifiée par l’authentificateur |
+| `/private/admin` | Uniquement l’identité `admin` vérifiée |
+
+L’authentificateur exige un seul en-tête `Authorization` et ne définit un principal que s’il reconnaît le jeton Bearer. Les gestionnaires des points de terminaison lisent ce principal pendant le traitement de la requête.
+
+Les jetons Bearer fixes sont réservés aux tests locaux. Remplacez la recherche dans cette liste par la validation des identifiants et les contrôles d’accès qu’exige le format de vos jetons. Après le déploiement, traitez les requêtes contenant un jeton Bearer via HTTPS. Consultez les [recommandations sur l’utilisation des jetons Bearer](https://www.rfc-editor.org/rfc/rfc6750.html#section-5.3).
+
+Pour utiliser un client de vérification des identifiants déjà configuré et un mécanisme d’autorisation par rôle, consultez l’[adaptateur pac4j](../pac4j/). Pour connecter un utilisateur depuis un navigateur avec une session native, consultez le guide [Se connecter et se déconnecter avec des cookies de session](../login-logout/).
+
+<Code code={application} lang="java" title="RouteAuthenticationExample.java" />
+
+## Test
+
+Les tests démarrent `RouteAuthenticationExample.application()` avec `TestServer` sur un port libre de l’interface de bouclage. L’utilitaire de test se charge d’arrêter l’application.
+
+Sur les deux routes privées, les requêtes HTTP dont les identifiants sont absents, incorrects ou en double reçoivent une réponse `401` demandant une authentification. Un jeton valide identifie l’appelant sur `/private/me`. Sur `/private/admin`, un lecteur authentifié reçoit `403` et un administrateur authentifié obtient l’accès. Le point de terminaison public répond même si les identifiants sont incorrects. Les tests vérifient également que `Bearer` accepte un mélange de majuscules et de minuscules et que plusieurs espaces peuvent séparer le schéma du jeton.
+
+<Code code={test} lang="java" title="RouteAuthenticationExampleTest.java" />
+
+## Étape suivante
+
+Ensuite, [authentifiez-vous avec pac4j](../pac4j/) pour intégrer un client de vérification des identifiants déjà configuré.

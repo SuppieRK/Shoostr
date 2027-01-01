@@ -1,0 +1,49 @@
+---
+title: "Cookie in der Antwort setzen oder löschen"
+description: "Setze Cookies in der Antwort mit einem expliziten Geltungsbereich. Verwende beim Löschen denselben Namen, Pfad und dieselbe Domain."
+next:
+  label: "Sitzungszustand speichern und Sitzungs-ID erneuern"
+  link: ../../security/sessions/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/06-responses/src/main/java/io/github/suppierk/shoostr/example/responses/ResponseCookiesExample.java?raw';
+import test from '../../../../../../examples/06-responses/src/test/java/io/github/suppierk/shoostr/example/responses/ResponseCookiesExampleTest.java?raw';
+
+## Beschreibung
+
+Setze ein Cookie mit `response.cookie(cookie)`. Shoostr erstellt aus Wert, Geltungsbereich und Attributen des `Cookie`-Objekts ein Feld `Set-Cookie`. Kodiere die Anwendungsdaten vor dem Setzen des Werts gemäß der Cookie-Syntax. Shoostr sendet den Wert ohne URL-Kodierung. Bei späteren Anfragen lesen die [Zugriffsmethoden für Anfrage-Cookies](../../request/headers-cookies/) den Wert ohne URL-Dekodierung.
+
+Verwende zum Löschen des Cookies den ursprünglichen Namen, Pfad und die ursprüngliche Domain. Der eingehende Header `Cookie` enthält nur Namen und Werte, keine ursprünglichen Pfad- oder Domainangaben. Übergib das ursprüngliche `Cookie`-Objekt an `response.removeCookie(cookie)`. So bleiben Geltungsbereich und Sicherheitsattribute erhalten und Shoostr sendet einen leeren Wert, `Max-Age=0` und ein Ablaufdatum in der Vergangenheit.
+
+Einzelheiten zu Geltungsbereich und Ablauf findest du in der [Cookie-Spezifikation](https://www.rfc-editor.org/rfc/rfc6265.html#section-4.1.2).
+
+## Beispiel
+
+Die Handler für `/preferences/theme` setzen, lesen und löschen die Einstellung für das Farbschema. Das Cookie gilt nur auf diesem Host unter `/preferences` und höchstens eine Stunde lang. Behandle den Wert als Angabe des Clients. Verwende [serverseitige Sitzungen](../../security/sessions/) für Sitzungsdaten und [CSRF-Schutz](../../security/csrf/) für Schreibzugriffe mit Cookie-Authentifizierung.
+
+Ein weiteres Cookie mit demselben Namen, derselben Domain und demselben Pfad in derselben Antwort ersetzt das vorbereitete Feld für diesen Geltungsbereich. Andere Geltungsbereiche behalten ihre eigenen `Set-Cookie`-Felder.
+
+Die Handler für `/secure-preference` zeigen die Verwendung von `Secure`, `HttpOnly` und `SameSite` über HTTPS. Für ein Cookie mit dem Präfix `__Host-` verlangt Shoostr das Attribut `Secure` und den Pfad `/`. Lass `Domain` ungesetzt.
+
+Erstelle das Cookie mit `Cookie.secure(...)`, bevor du `withSameSite(Cookie.SameSite.NONE)` aufrufst. Shoostr prüft jede unveränderliche Kopie sofort und lehnt `SameSite.NONE` ab, falls `Secure` noch nicht gesetzt ist.
+
+Sind sowohl `Max-Age` als auch `Expires` gesetzt, bestimmen Clients mit Unterstützung für `Max-Age` die Ablaufzeit anhand dieses Attributs. Lege die Cache-Richtlinie der Antwort separat fest.
+
+<Code code={application} lang="java" title="ResponseCookiesExample.java" />
+
+## Test
+
+Die HTTP-Tests erstellen die Anwendung mit `ResponseCookiesExample.application()`. `TestServer` startet sie auf einem freien Loopback-Port und beendet sie beim Schließen der Testumgebung.
+
+Der Client sendet die gespeicherte Einstellung unter `/preferences` zurück, bis die Löschantwort sie ungültig macht. Der Test prüft auch, dass beim Setzen der Einstellung `Cache-Control` ungesetzt bleibt. Eine Testroute ersetzt und löscht ein auf einen bestimmten Pfad beschränktes Cookie namens `theme`. Das Cookie `theme` für den Stammpfad bleibt erhalten. Der Test für das sichere Cookie prüft, dass die Löschantwort den ursprünglichen Pfad sowie `Secure`, `HttpOnly` und `SameSite` beibehält.
+
+Der Ablauftest prüft, dass der Header neben einem positiven `Max-Age` ein explizites `Expires`-Datum enthält. Der Kopiertest prüft, dass das Original unverändert bleibt und ungültige Attributkombinationen sofort beim Erstellen einer Kopie eine `IllegalArgumentException` auslösen.
+
+Die Header-Tests prüfen die gesendeten Attribute. Wie Browser `Secure`, `HttpOnly` und `SameSite` durchsetzen, lässt sich nur mit Browsertests prüfen.
+
+<Code code={test} lang="java" title="ResponseCookiesExampleTest.java" />
+
+## Nächster Schritt
+
+[Speichere als Nächstes Sitzungsdaten und erneuere die Sitzungs-IDs](../../security/sessions/), um den Zustand auf dem Server zu verwalten.

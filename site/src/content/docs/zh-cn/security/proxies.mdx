@@ -1,0 +1,70 @@
+---
+title: "信任代理请求头并解析转发的元数据"
+description: "仅信任指定对端提供的代理头，以确定客户端地址和实际生效的 URL。区分代理转发的 HTTPS 信息和传输层 TLS。"
+next:
+  label: "查看客户端地址和请求元数据"
+  link: ../../request/metadata/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/14-security/src/main/java/io/github/suppierk/shoostr/example/authentication/TrustedProxyExample.java?raw';
+import test from '../../../../../../examples/14-security/src/test/java/io/github/suppierk/shoostr/example/authentication/TrustedProxyExampleTest.java?raw';
+
+## 说明
+
+反向代理可以通过转发请求头告知服务器原始客户端地址和请求的 URL 方案。只接受你控制的代理提供的信息。物理对端是直接连接到 Shoostr 的主机。
+
+1. 确定你控制的代理 IP 地址，用线程安全、非阻塞的谓词筛选这些地址。
+2. 启动前调用 `trustedProxies(...)`，传入该谓词并从 `ForwardedHeaders` 中选择一组请求头。`RFC7239` 读取标准 `Forwarded` 字段，是单参数重载的默认选项。`X_FORWARDED` 读取旧版字段。Shoostr 只使用选中的那组字段。参见 [RFC 7239](https://www.rfc-editor.org/rfc/rfc7239.html)。
+
+在读取任何转发请求头前，Shoostr 会检查物理对端的 IP 地址，忽略不受信任的对端提供的转发信息。
+
+- 如果对端可信，Shoostr 就从最右侧的条目开始，沿可信代理地址向左回溯。它会选取第一个不可信或地址未公开的节点。如果一直回溯到最左侧，则使用最左侧条目。
+- 配置边缘代理，让它移除不可信的转发信息，或追加它在本跳观察到的值。参见 [RFC 7239 对请求头完整性的建议](https://www.rfc-editor.org/rfc/rfc7239.html#section-8.1)。
+- 如果可信对端提供的所选字段组格式有误，请求会收到 `400` 响应。
+
+某些代理终止 TLS 后，会通过明文 HTTP 发送 URL 方案为 `https` 或 `wss` 的请求。HTTP/2 代理可以通过 `:scheme` 字段实现这一点。Shoostr 会为这类请求返回 `421`，除非 `trustedProxies(...)` 接受该物理对端。
+
+如果既不需要客户端地址，也不需要 `isEffectivelySecure()`，可以改为启用 [`allowSchemeMismatch`](../../application/server-options/)。它允许来自所有对端的这类请求，且不信任任何转发请求头。因此，只有在客户端必须通过你的代理才能访问监听器时，才能使用此选项。
+
+`isEffectivelySecure()` 会指示可信代理转发的协议是否为 HTTPS。若未转发协议信息，则检查直接连接是否使用 TLS。在明文 HTTP 上，仅有 `https` 形式的 URL 并不足以使其返回 `true`。请让代理也在所选请求头组中传递原始协议。
+
+Jetty 的 `ForwardedRequestCustomizer` 可以通过 [`modifyHttpConfiguration(...)`](../../application/native-configuration/) 添加，但无法替代 `trustedProxies(...)`，因为该定制器会接受所有对端提供的转发请求头。
+
+旧版字段组通过 `X-Forwarded-For` 传递客户端地址，用 `X-Forwarded-Host`、`X-Forwarded-Proto` 和 `X-Forwarded-Port` 表示源。许多代理会向 `X-Forwarded-For` 追加地址，但每个源字段只发送一个值。
+
+- 无论 `X-Forwarded-For` 中有多少个地址，单个源字段值都适用于所选节点。
+- 使用 `X-Forwarded-Port` 时必须同时提供 `X-Forwarded-Host`，且端口必须与主机值中指定的端口一致。否则请求会收到 `400` 响应。
+- 如果一个源字段提供多个值，条目数必须与 `X-Forwarded-For` 相同，否则返回 `400`。
+- Shoostr 无法判断单个值由哪个代理提供。请配置直接连接 Shoostr 的代理，让它设置或移除全部三个源字段。否则，客户端就可以决定应用看到的 URL 方案、主机或端口。
+
+## 示例
+
+`GET /metadata` 返回 `clientAddress()` 解析出的客户端地址和 `effectiveUrl()` 考虑代理信息后得到的 URL。工厂在启动前复制传入的可信代理地址集合，并使用这个固定集合判断是否可信。在覆盖两组请求头的测试中，应用配置为信任 `127.0.0.1`，每次运行选择 `RFC7239` 或 `X_FORWARDED`。
+
+| 访问器 | 返回的信息 |
+| --- | --- |
+| `isSecure()` | 与 Shoostr 的直接连接是否使用 TLS。 |
+| `isEffectivelySecure()` | 若可信代理提供了协议，则指示该协议是否为 HTTPS。否则，指示直接连接的传输是否安全。pac4j 适配器使用此访问器。 |
+
+可信代理接收 HTTPS 请求后用明文 HTTP 转发时，如果 Shoostr 接受代理提供的 HTTPS 信息，`isEffectivelySecure()` 会返回 `true`。由于直接连接未加密，`isSecure()` 会返回 `false`。请使用这两个访问器进行安全检查。`effectiveUrl()` 中的方案也可能来自请求的 URL 文本。参见[请求元数据](../../request/metadata/)和 [pac4j 适配器](../pac4j/)。
+
+<Code code={application} lang="java" title="TrustedProxyExample.java" />
+
+## 测试
+
+测试使用 `TrustedProxyExample.application(trustedPeers, family)` 创建应用，并通过 `TestServer` 在环回接口的可用端口上启动它。测试服务器负责关闭应用。
+
+- 即使两组请求头同时存在，每次也只使用所选组提供的客户端地址和 URL。
+- 沿可信代理链回溯时，遇到第一个不可信节点即停止。若物理对端不可信，则忽略其转发信息。
+- 当 `X-Forwarded-For` 列出多个地址时，旧版协议字段的单个值仍然适用。
+- 如果可信对端的转发信息格式有误，或者旧版源字段提供了多个值且数量与地址数不一致，测试确认返回 `400`。
+- 构造应用后，向原集合添加可信地址不会改变已配置的信任集合。
+
+HTTP 测试确认，在明文连接上传递可信的 HTTPS 信息时，结果为 `transportSecure=false` 和 `effectiveSecure=true`。
+
+<Code code={test} lang="java" title="TrustedProxyExampleTest.java" />
+
+## 下一步
+
+接下来，[查看解析后的请求元数据](../../request/metadata/)，了解处理器可以使用哪些值。

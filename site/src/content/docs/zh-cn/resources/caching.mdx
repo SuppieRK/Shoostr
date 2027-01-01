@@ -1,0 +1,53 @@
+---
+title: "处理文件字节范围和条件请求"
+description: "返回文件的单个字节范围，检查 If-None-Match 条件，并为 If-Range 使用强版本标识。区分 HTTP 验证器与应用缓存。"
+next:
+  label: "提供静态文件和类路径资源"
+  link: ../static/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/09-resources/src/main/java/io/github/suppierk/shoostr/example/resources/FileCachingExample.java?raw';
+import test from '../../../../../../examples/09-resources/src/test/java/io/github/suppierk/shoostr/example/resources/FileCachingExampleTest.java?raw';
+
+## 说明
+
+让客户端可以复用已有的文件，或恢复中断的下载。使用 `response.file(...)` 发送由应用选定的文件。Shoostr 提供文件验证器，检查条件请求头，并且每次可以返回一个字节范围。客户端自行管理其保存的副本。
+
+对于下面的 `GET` 端点，Shoostr 会先检查前置条件，再考虑字节范围。前置条件不满足时，不会返回部分响应。`If-Match` 优先于 `If-Unmodified-Since`，`If-None-Match` 优先于 `If-Modified-Since`。
+
+| 请求条件 | 响应 |
+|--------------------------------------------------------------------|---------------------------------------------------|
+| `If-None-Match` 匹配，或适用的日期条件表明文件未变更 | `304`，不含响应体和 `Content-Type` |
+| 适用的 `If-Match` 或 `If-Unmodified-Since` 前置条件不满足 | `412`，不含响应体 |
+| 一个可满足的字节范围 | `206`，包含 `Content-Range` 和所选字节 |
+| 有效但无法满足的范围 | `416`，包含 `Content-Range: bytes */length` |
+| 不受支持、包含多个或格式错误的范围 | 完整的 `200` 响应 |
+
+只有当响应状态码原本应为 `200` 时，Shoostr 才会处理 `GET` 请求中的 `Range`。
+
+[强 ETag](https://www.rfc-editor.org/rfc/rfc9110.html#section-8.8.1) 标识确切的版本，只要文件的字节发生变化，它就必须随之改变。如果请求包含 `If-Range`，只有当该请求头与文件当前的强 ETag 匹配时，Shoostr 才会返回指定的范围。如果 `If-Range` 中是弱标签、不匹配的标签或日期，则返回完整文件。
+
+在传输完成之前，请确保选定的文件始终可用且内容不变。请参阅[文件下载](../downloads/)。
+
+## 示例
+
+示例提供固定版本的文件。在选择文件之前，先将强 ETag 设为 `"revision-1"`，这样客户端就能在 `If-Range` 中发送该标签。
+
+这个字面量仅适用于示例中的固定版本。对于内容会变化的文件，请提供与版本关联的强标签，或让 Shoostr 生成验证器。
+
+文件响应和[静态资源挂载](../static/)都支持条件请求。选择私有文件之前，必须先检查访问权限。条件请求和范围请求也不例外。
+
+<Code code={application} lang="java" title="FileCachingExample.java" />
+
+## 测试
+
+`TestServer` 使用 `FileCachingExample.application(file)` 创建的应用，在环回接口的可用端口上启动它，并在自身关闭时停止应用。
+
+测试使用一个 10 字节的文件，检查所选范围或完整响应返回的确切字节。测试还检查 ETag 条件优先于日期条件，以及前置条件不满足时，在选择范围之前就返回 `412`。
+
+<Code code={test} lang="java" title="FileCachingExampleTest.java" />
+
+## 下一步
+
+接下来，[提供静态资源](../static/)，挂载目录或类路径资源集合。

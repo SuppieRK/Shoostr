@@ -1,0 +1,54 @@
+---
+title: "동시 스트림 수 제한하기"
+description: "Resilience4j의 세마포어 기반 벌크헤드로 활성 SSE 스트림 수를 제한하고 HTTP 처리가 끝날 때까지 각 허가를 유지합니다."
+next:
+  label: "애플리케이션을 시작하고 안전하게 종료하기"
+  link: ../shutdown/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/12-lifecycle/src/main/java/io/github/suppierk/shoostr/example/lifecycle/StreamBulkheadExample.java?raw';
+import test from '../../../../../../examples/12-lifecycle/src/test/java/io/github/suppierk/shoostr/example/lifecycle/StreamBulkheadExampleTest.java?raw';
+
+## 설명
+
+서버 전송 이벤트(SSE) 스트림은 핸들러가 이벤트를 기다리거나 출력을 쓰는 동안 HTTP 교환을 계속 열어 둡니다. 대기 중인 가상 스레드는 교환이 열려 있는 동안 캐리어 스레드를 다른 작업에 내줄 수 있습니다. 허용 한도를 설정해 애플리케이션이 동시에 처리하는 스트림 수를 제어하세요. [엔드포인트 실행](../executors/)을 참고하세요.
+
+`io.github.resilience4j:resilience4j-bulkhead` 의존성을 추가하세요. 세마포어 벌크헤드는 허용된 교환마다 허가를 하나씩 부여합니다.
+
+- `maxConcurrentCalls`를 워크로드가 한 번에 지원할 수 있는 스트림 수로 설정합니다.
+- 모든 허가가 사용 중일 때 즉시 거부하려면 `maxWaitDuration(Duration.ZERO)`를 설정하세요.
+
+벌크헤드와 생산자, 거부된 요청에 대한 응답은 애플리케이션이 관리합니다.
+
+## 예제
+
+`/events`는 `ready`를 보내고 생산자를 기다린 다음 생산자가 제공한 텍스트를 보냅니다. `/health`는 같은 서버에서 실행되지만 벌크헤드의 적용을 받지 않으며 `healthy`를 반환합니다.
+
+SSE 라우트의 설정 콜백은 `Lifecycle`을 받아 해당 라우트의 동작을 등록합니다. `observe(...)` 팩토리는 `AtomicBoolean` 플래그를 만들어 허용 훅이 사용할 수 있도록 요청 속성에 저장합니다. 반환된 `RequestObservation`은 완료 시 사용할 수 있도록 같은 플래그와 벌크헤드를 보관합니다.
+
+1. `beforeRouteHandler(...)` 훅은 핸들러가 시작되기 전에 허가를 획득하고 플래그를 설정합니다. 벌크헤드가 가득 차면 이 예제는 `BulkheadFullException`을 `503`으로 매핑하고 핸들러를 건너뜁니다.
+2. 핸들러는 허가를 유지한 채 스트리밍합니다. 핸들러가 반환되고 관측의 호출 범위가 닫힌 뒤에도 허가는 유지됩니다.
+3. 애플리케이션의 정리 작업과 마지막 쓰기를 포함한 전송이 모두 끝난 뒤, 훅에서 허가를 획득한 경우 최종 `complete(...)` 콜백이 해당 허가를 반환합니다.
+
+[요청 수명 주기 훅](../hooks/)을 참고하세요.
+
+어떤 라우트가 벌크헤드를 공유하고 생산자를 어떻게 중지할지는 애플리케이션이 결정합니다.
+
+- 생산자는 핸들러 스레드에서 실행됩니다. 종료 중에 반환하거나 인터럽트에 반응할 수 있는 방법을 마련하세요.
+- 클라이언트가 연결을 끊은 뒤에도 핸들러가 끝나고 전송이 종료될 때까지 허가는 유지됩니다.
+- 이 벌크헤드는 이 애플리케이션 인스턴스의 `/events`에 적용됩니다. 네이티브 MCP 콜백의 허용 정책은 별도로 설정하세요.
+
+<Code code={application} lang="java" title="StreamBulkheadExample.java" />
+
+## 테스트
+
+`TestServer`는 `StreamBulkheadExample.application(...)`으로 만든 애플리케이션을 루프백 인터페이스에서 사용 가능한 포트로 시작하고 종료도 담당합니다. 한 테스트는 Jetty 플랫폼 스레드 풀을 32개로 제한한 상태에서 스트림 40개를 열어 둡니다. `/health`가 계속 응답하는지, 다음 스트림이 `503`을 받는지, 생산자가 끝난 뒤 새 스트림을 열 수 있는지 확인합니다.
+
+다른 테스트는 마지막 쓰기가 끝날 때까지 허가가 유지되는지 확인합니다. 또한 생산자가 실패한 뒤, 연결이 끊긴 스트림의 생산자가 종료된 뒤, 종료 절차가 대기 중인 생산자에 신호를 보냈을 때 허가를 다시 사용할 수 있게 되는지 검증합니다. 테스트가 이러한 결과를 얼마나 기다릴지는 제한 시간으로 정합니다.
+
+<Code code={test} lang="java" title="StreamBulkheadExampleTest.java" />
+
+## 다음 단계
+
+다음으로 [애플리케이션을 종료](../shutdown/)하면서, 리소스를 해제하기 전에 대기 중인 생산자에 신호를 보내 보세요.

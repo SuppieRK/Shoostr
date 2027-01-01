@@ -1,0 +1,73 @@
+---
+title: "Rastrear solicitudes HTTP con OpenTelemetry"
+description: "Rastrea las solicitudes HTTP con OpenTelemetry. Propaga el contexto entre los ejecutores de los endpoints y crea spans hijos con un SDK gestionado por tu aplicación."
+next:
+  label: "Describir operaciones HTTP con OpenAPI"
+  link: ../../openapi/documents/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/15-observability/opentelemetry/src/main/java/io/github/suppierk/shoostr/example/tracing/RequestTracingExample.java?raw';
+import test from '../../../../../../examples/15-observability/opentelemetry/src/test/java/io/github/suppierk/shoostr/example/tracing/RequestTracingExampleTest.java?raw';
+
+## Descripción
+
+Rastrea un endpoint HTTP seleccionado y sigue su contexto hasta un hilo de trabajo. Una traza conecta operaciones entre servicios. Un span de servidor representa la parte de la solicitud que corresponde a esta aplicación, y los spans hijos representan el trabajo que realiza. El ejemplo usa `OpenTelemetryTracing` con un SDK gestionado por tu aplicación.
+
+Configura el rastreo y selecciona dónde se ejecuta.
+
+1. Configura en el código de la aplicación los propagadores, el muestreador y los exportadores de tu SDK de OpenTelemetry.
+2. Pasa ese SDK a `new OpenTelemetryTracing(telemetry)`, de `shoostr-opentelemetry`.
+3. En la función de configuración de una ruta o un grupo, selecciona el proveedor con `lifecycle.withExtension(tracing)` en el `Lifecycle` recibido. Shoostr configura automáticamente la extensión compartida.
+4. Para establecer valores predeterminados en toda la aplicación, llama a `app.withExtension(tracing)` antes de registrar las rutas. Usa `lifecycle.withoutExtension(tracing)` para las exclusiones locales.
+
+Al seleccionar la extensión, se crean spans `SERVER` solo para los endpoints seleccionados. La extensión no genera spans para las solicitudes que no coinciden con ninguna ruta.
+
+El proveedor transmite el contexto de la traza durante todo el procesamiento de la solicitud.
+
+- Extrae el contexto entrante con el propagador configurado en el SDK. Para leer `traceparent` y `tracestate`, configura el propagador W3C. Consulta [W3C Trace Context](https://www.w3.org/TR/trace-context/).
+- Hace que el span de servidor sea el actual durante la invocación, lo asocia al hilo de trabajo seleccionado y restaura el contexto anterior del hilo cuando termina la invocación. Consulta [la ejecución de los endpoints](../../lifecycle/executors/).
+- En las tareas asíncronas que inicies por tu cuenta, propaga el contexto con el SDK y pasa a la tarea valores independientes de la solicitud. Los objetos activos de solicitud y respuesta permanecen con el propietario actual de la solicitud. Consulta [la propagación de contexto en OpenTelemetry](https://opentelemetry.io/docs/concepts/context-propagation/).
+
+Usa las cabeceras de traza para correlacionar operaciones. Autentica a quien llama por separado.
+
+Consulta la [guía de instalación con Maven y Gradle](../../start/libraries/) para conocer las coordenadas publicadas de la integración.
+
+## Ejemplo
+
+Ambas rutas se ejecutan en el ejecutor proporcionado.
+
+| Ruta | Comportamiento |
+| --- | --- |
+| `GET /api/items/{id}` | Selecciona el rastreo y crea un span hijo `load-item` dentro del span de servidor actual. |
+| `GET /health` | Indica si hay un span válido activo. Si el contexto de admisión está vacío, devuelve `traced=false`. |
+
+La configuración compartida también transmite al hilo de trabajo de `/health` el contexto del SDK capturado durante la admisión de la solicitud. La ruta puede usar ese contexto para sus propios spans. Solo la ruta de elementos selecciona un span de servidor del proveedor.
+
+El proveedor finaliza los spans de servidor cuando termina la solicitud.
+
+- El nombre del span combina el método HTTP y la plantilla de ruta compuesta, como `GET /api/items/{id}`. El proveedor registra el estado HTTP confirmado cuando está disponible. Omite las rutas de solicitud sin procesar, las credenciales y los eventos de excepción.
+- Un fallo de transporte, una respuesta 5xx o un fallo de la aplicación sin respuesta confirmada establece el estado del span en `ERROR`. El atributo `error.type` usa `transport`, el código de estado 5xx o `application`, en ese orden de prioridad. Una excepción controlada que produce una respuesta 4xx deja el estado del span sin establecer, salvo que también falle el transporte.
+
+El SDK que proporcionas determina el muestreo y la exportación. Configura por separado cualquier SDK global. Mantén disponibles el SDK y el grupo de hilos que has proporcionado durante el cierre de la aplicación y hasta que terminen las tareas pendientes que los usan. Te corresponde cerrarlos.
+
+<Code code={application} lang="java" title="RequestTracingExample.java" />
+
+## Prueba
+
+Las pruebas inician `RequestTracingExample.application(telemetry, workers, options)` con `TestServer` en un puerto libre de la interfaz de bucle local. El entorno de prueba se encarga de detener la aplicación. Las pruebas recopilan resúmenes `RequestOutcome` independientes de la solicitud mediante `afterRequest(...)` y los esperan antes de comprobar los spans finalizados.
+
+Las pruebas usan `opentelemetry-sdk` y el exportador en memoria de la biblioteca `opentelemetry-sdk-testing`, incluida solo para pruebas. Cubren los dos modos de ejecución de la aplicación, con hilos de plataforma y con hilos virtuales.
+
+- El span de servidor continúa el span padre W3C entrante. `load-item` es un span hijo de ese span de servidor. Tras la solicitud, el hilo de trabajo no tiene ningún span válido activo.
+- `/health` no exporta spans. Después de cerrar Shoostr, el hilo de trabajo sigue aceptando tareas y el SDK exporta un nuevo span de la aplicación.
+- Con el muestreador predeterminado del SDK de pruebas, un span padre remoto no muestreado no produce spans exportados. El endpoint sigue devolviendo su elemento.
+- Una solicitud fallida exporta un span de servidor `ERROR` con el estado `500` y sin atributos secretos ni eventos de excepción.
+
+La recepción de los datos en el backend queda fuera de estas comprobaciones.
+
+<Code code={test} lang="java" title="RequestTracingExampleTest.java" />
+
+## Siguiente paso
+
+A continuación, [describe la API HTTP](../../openapi/documents/) para publicar un contrato explícito de sus operaciones.

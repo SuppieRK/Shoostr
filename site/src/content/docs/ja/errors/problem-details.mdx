@@ -1,0 +1,48 @@
+---
+title: "Problem Details を JSON で返す"
+description: "RFC 9457 の Problem Details を application/problem+json で返します。HTTP ステータスを明示し、公開しても安全なエラー項目だけを含めます。"
+next:
+  label: "自動生成されるエラーレスポンスをカスタマイズする"
+  link: ../statuses/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/08-errors/src/main/java/io/github/suppierk/shoostr/example/errors/ProblemDetailsExample.java?raw';
+import test from '../../../../../../examples/08-errors/src/test/java/io/github/suppierk/shoostr/example/errors/ProblemDetailsExampleTest.java?raw';
+
+## 説明
+
+API のエラーを、RFC 9457 で定義された形式である <a href="https://www.rfc-editor.org/rfc/rfc9457.html" target="_blank" rel="noopener noreferrer">Problem Details</a> として返します。Shoostr の `ProblemDetails` モデルは、レスポンスに含める公開フィールドを保持します。この例では、それらをエンコードするために `app.codec(codec)` で JSON コーデックを登録します。
+
+1. 送信するフィールドを指定して `ProblemDetails` を作成します。
+2. `response.status(...)` で HTTP ステータスを設定します。
+3. `application/problem+json` と、`toMap()` が返すマップを、型付きの `response.body(...)` ヘルパーに渡します。マップはコーデックがエンコードします。
+
+ボディに `status` メンバーを含める場合は、HTTP レスポンスでも同じコードを使ってください。
+
+- 標準のメンバーは省略できます。`toMap()` は、設定していないメンバーを出力しません。
+- 拡張メンバーはトップレベルに出力されます。ビルダーは、標準のメンバー用に予約された名前を拒否します。
+
+説明はクライアント向けに書き、例外メッセージや内部の診断情報は公開しないでください。
+
+## 実装例
+
+`/items/42` のハンドラーは `NotFoundException` をスローします。ルートスコープのレンダラーは、HTTP ステータスと JSON の `status` をどちらも `404` に設定します。このほかに、タイプ、タイトル、公開用の詳細、インスタンスの URI 参照、数値の拡張メンバー `itemId` も含まれます。レンダラーがマップを `response.body(...)` に渡すと、`JacksonCodec` が Jackson 2 の `jackson-databind` でエンコードします。
+
+拡張メンバーには、使用する JSON シリアライザーがエンコードできる値を選んでください。`ProblemDetails` は、拡張メンバーのマップとリストを再帰的にコピーし、変更できないコンテナーに格納します。そのほかのオブジェクトとマップのキーは、呼び出し元と共有されたままです。`toMap()` は、エンコード用に、変更可能なトップレベルのマップを新しく作成して返します。
+
+レンダラーの選択については[例外処理](../exceptions/)を、コーデックによるオブジェクトの変換については [JSON コーデックのガイド](../../json/codec/)を参照してください。
+
+<Code code={application} lang="java" title="ProblemDetailsExample.java" />
+
+## テスト
+
+`TestServer` は、`ProblemDetailsExample.application()` で作成したアプリケーションをループバックインターフェースの空きポートで起動し、フィクスチャを閉じるとアプリケーションも停止します。
+
+テストでは、HTTP ステータス `404`、メディアタイプ `application/problem+json`、解析した標準メンバーと拡張メンバーを確認します。`42` を囲む引用符が JSON のエンコードと解析を経ても残ること、ボディに非公開の失敗メッセージが含まれないことも検証します。
+
+<Code code={test} lang="java" title="ProblemDetailsExampleTest.java" />
+
+## 次のステップ
+
+次に、[自動生成されるステータスをカスタマイズ](../statuses/)し、ルーティングの失敗に独自の表現を設定します。

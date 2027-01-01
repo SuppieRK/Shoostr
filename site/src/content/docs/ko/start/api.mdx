@@ -1,0 +1,65 @@
+---
+title: Java API 찾아보기
+description: Shoostr 코어와 연동 모듈의 타입, 메서드 시그니처, 오버로드, 예외를 확인하고 각 타입을 사용하는 가이드를 찾아보세요.
+---
+
+export const libraries = SHOOSTR_VERSIONS.libraries;
+export const javadoc = (module, path = 'index.html') =>
+  `${import.meta.env.BASE_URL.replace(/\/$/, '')}/javadoc/${module}/latest/${path}`;
+export const prefix = 'io/github/suppierk/shoostr/';
+
+아래 Javadoc에서 각 타입이 속한 패키지와 메서드 시그니처, 오버로드, 예외를 확인할 수 있습니다.
+대상 버전은 [Maven 및 Gradle 설치 가이드](../libraries/)에 나와 있는 버전과 같습니다.
+
+## 코어 타입
+
+| 타입 | 역할 | 가이드 |
+| --- | --- | --- |
+| <a href={javadoc('core', prefix + 'Shoostr.html')}><code>Shoostr</code></a> | HTTP 애플리케이션을 구성하고 시작하거나 종료합니다. | [첫 번째 HTTP 요청](../first-request/) |
+| <a href={javadoc('core', prefix + 'Routes.html')}><code>Routes</code></a> | 엔드포인트와 라우트 그룹을 등록합니다. | [라우트 그룹](../../routing/groups/) |
+| <a href={javadoc('core', prefix + 'Handler.html')}><code>Handler</code></a> | HTTP 요청과 응답을 주고받을 때 애플리케이션 코드를 실행합니다. | [HTTP 메서드](../../routing/methods/) |
+| <a href={javadoc('core', prefix + 'Request.html')}><code>Request</code></a> | 현재 처리 중인 요청을 읽습니다. | [요청 매개변수](../../request/parameters/) |
+| <a href={javadoc('core', prefix + 'Response.html')}><code>Response</code></a> | 현재 요청에 대한 응답 상태 코드, 헤더, 출력 내용을 지정합니다. | [응답 본문](../../responses/bodies/) |
+| <a href={javadoc('core', prefix + 'Lifecycle.html')}><code>Lifecycle</code></a> | 로컬 훅을 구성하고 확장 기능을 선택합니다. | [요청 훅](../../lifecycle/hooks/) |
+| <a href={javadoc('core', prefix + 'Extension.html')}><code>Extension</code></a> | 제공자를 초기화하고 소유권을 이전하는 메서드를 정의합니다. | [확장 기능 만들기](../../extensions/route-metadata/) |
+| <a href={javadoc('core', prefix + 'ApplicationExtension.html')}><code>ApplicationExtension</code></a> | 제공자가 애플리케이션 기본값을 지정할 수 있도록 합니다. | [확장 기능 만들기](../../extensions/route-metadata/) |
+| <a href={javadoc('core', prefix + 'RouteExtension.html')}><code>RouteExtension</code></a> | 제공자가 선택한 라우트나 그룹에 설정과 동작을 지정할 수 있도록 합니다. | [확장 기능 만들기](../../extensions/route-metadata/) |
+| <a href={javadoc('core', prefix + 'RequestObservation.html')}><code>RequestObservation</code></a> | 호출 중에 요청 컨텍스트를 연결하고 요청 완료를 관찰합니다. | [엔드포인트 실행](../../lifecycle/executors/) |
+| <a href={javadoc('core', prefix + 'RequestOutcome.html')}><code>RequestOutcome</code></a> | 요청이 끝나면 원래 요청 객체와 분리된 상태 및 실패 정보를 제공합니다. | [요청 훅](../../lifecycle/hooks/) |
+| <a href={javadoc('core', prefix + 'Options.html')}><code>Options</code></a> | 애플리케이션을 생성하기 전에 리스너, 실행 방식, 리소스 제한을 설정합니다. | [서버 옵션](../../application/server-options/) |
+| <a href={javadoc('core', prefix + 'Codec.html')}><code>Codec</code></a> | Java 값과 바이트를 양방향으로 변환합니다. | [JSON 코덱](../../json/codec/) |
+| <a href={javadoc('core', prefix + 'Upload.html')}><code>Upload</code></a> | 요청이 유효한 동안 제출된 파일에 접근할 수 있도록 합니다. | [멀티파트 입력](../../bodies/multipart/) |
+| <a href={javadoc('core', prefix + 'MultipartOptions.html')}><code>MultipartOptions</code></a> | 멀티파트 파싱 한도와 저장 방식을 전환할 임곗값을 설정합니다. | [멀티파트 입력](../../bodies/multipart/) |
+| <a href={javadoc('core', prefix + 'SseEvent.html')}><code>SseEvent</code></a> | SSE 데이터, 이벤트 이름, ID, 권장 재시도 간격을 저장합니다. | [서버 전송 이벤트](../../streaming/sse/) |
+| <a href={javadoc('core', prefix + 'WebSocketConnection.html')}><code>WebSocketConnection</code></a> | 수락한 WebSocket 연결로 메시지를 보내거나 연결을 닫습니다. | [WebSocket 연결 관리](../../websockets/managed/) |
+| <a href={javadoc('http', prefix + 'http/MediaType.html')}><code>MediaType</code></a> | HTTP 표현의 미디어 타입을 나타냅니다. | [응답 본문](../../responses/bodies/) |
+| <a href={javadoc('http', prefix + 'http/HttpHeaders.html')}><code>HttpHeaders</code></a> | HTTP 요청과 응답의 필드 이름을 제공합니다. | [응답 헤더](../../responses/headers/) |
+| <a href={javadoc('http', prefix + 'http/HttpStatusCodes.html')}><code>HttpStatusCodes</code></a> | HTTP 상태 코드를 이름이 있는 상수로 제공합니다. | [자동 생성되는 상태 코드](../../errors/statuses/) |
+| <a href={javadoc('test', prefix + 'testing/TestServer.html')}><code>TestServer</code></a> | 테스트를 위해 루프백 주소에서 애플리케이션을 시작하고 종료까지 담당합니다. | [첫 번째 HTTP 요청 테스트](../first-request/#테스트) |
+
+## 연동 모듈 타입
+
+| 타입 | 역할 | 가이드 |
+| --- | --- | --- |
+| <a href={javadoc('pac4j', prefix + 'pac4j/Pac4j.html')}><code>Pac4j</code></a> | 설정된 pac4j 직접 클라이언트로 인증합니다. | [pac4j 인증](../../security/pac4j/) |
+| <a href={javadoc('micrometer', prefix + 'micrometer/MicrometerMetrics.html')}><code>MicrometerMetrics</code></a> | 사용 중인 Micrometer 레지스트리에 요청 메트릭을 기록합니다. | [요청 메트릭](../../observability/metrics/) |
+| <a href={javadoc('opentelemetry', prefix + 'opentelemetry/OpenTelemetryTracing.html')}><code>OpenTelemetryTracing</code></a> | 사용 중인 OpenTelemetry SDK로 요청 스팬을 생성합니다. | [요청 추적](../../observability/tracing/) |
+| <a href={javadoc('openapi', prefix + 'openapi/OpenApi.html')}><code>OpenApi</code></a> | 명시적으로 작성한 OpenAPI 작업 설명을 수집하고 생성된 문서를 제공합니다. | [OpenAPI 문서](../../openapi/documents/) |
+| <a href={javadoc('openapi', prefix + 'openapi/OpenApiOperation.html')}><code>OpenApiOperation</code></a> | 라우트나 그룹에 작업 메타데이터를 설정합니다. | [OpenAPI 문서](../../openapi/documents/) |
+| <a href={javadoc('mcp', prefix + 'mcp/Mcp.html')}><code>Mcp</code></a> | 네이티브 MCP 서버와 해당 서버의 Streamable HTTP 전송 계층을 관리합니다. | [MCP 서버](../../mcp/server/) |
+| <a href={javadoc('mcp', prefix + 'mcp/McpHttpSecurity.html')}><code>McpHttpSecurity</code></a> | HTTP 요청 허용 조건, 신원 정보 추출 방식, 메시지 정책을 설정합니다. | [MCP 보안](../../mcp/security/) |
+| <a href={javadoc('mcp', prefix + 'mcp/McpIdentity.html')}><code>McpIdentity</code></a> | 요청에서 분리한 호출자의 신원 정보를 보관합니다. 이 정보는 MCP 전송 계층의 접근 허용 여부와 세션 소유자를 판단하는 데 쓰입니다. | [MCP 보안](../../mcp/security/) |
+| <a href={javadoc('mcp', prefix + 'mcp/McpSessionLimits.html')}><code>McpSessionLimits</code></a> | 세션 할당 한도와 유휴 세션의 만료 시간을 설정합니다. | [MCP 보안](../../mcp/security/) |
+
+## 모듈별 Javadoc
+
+| 아티팩트 | Javadoc |
+| --- | --- |
+| `shoostr-core` | <a href={javadoc('core')}>{libraries.core}</a> |
+| `shoostr-http` | <a href={javadoc('http')}>{libraries.http}</a> |
+| `shoostr-test` | <a href={javadoc('test')}>{libraries.test}</a> |
+| `shoostr-pac4j` | <a href={javadoc('pac4j')}>{libraries.pac4j}</a> |
+| `shoostr-micrometer` | <a href={javadoc('micrometer')}>{libraries.micrometer}</a> |
+| `shoostr-opentelemetry` | <a href={javadoc('opentelemetry')}>{libraries.opentelemetry}</a> |
+| `shoostr-openapi` | <a href={javadoc('openapi')}>{libraries.openapi}</a> |
+| `shoostr-mcp` | <a href={javadoc('mcp')}>{libraries.mcp}</a> |

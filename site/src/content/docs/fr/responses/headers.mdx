@@ -1,0 +1,54 @@
+---
+title: "Définir et consulter les en-têtes de réponse"
+description: "Remplacez ou ajoutez des champs d’en-tête de réponse, lisez leurs valeurs et conservez des instantanés immuables avant toute nouvelle modification."
+next:
+  label: "Rediriger une requête"
+  link: ../redirects/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/06-responses/src/main/java/io/github/suppierk/shoostr/example/responses/ResponseHeadersExample.java?raw';
+import test from '../../../../../../examples/06-responses/src/test/java/io/github/suppierk/shoostr/example/responses/ResponseHeadersExampleTest.java?raw';
+
+## Description
+
+Utilisez `setHeader(...)` pour remplacer les valeurs d’un champ et `addHeader(...)` pour ajouter un champ distinct. Lorsque vous relisez les valeurs, les champs restent séparés et les virgules qu’ils contiennent font partie de leur valeur.
+
+Les noms de champs ne sont pas sensibles à la casse, y compris dans les instantanés. Passez directement une chaîne ou obtenez le nom transmis à partir d’une constante `HttpHeaders` avec `value()`.
+
+| Opération | Méthode |
+| --- | --- |
+| Remplacer toutes les valeurs par une seule | `setHeader(name, value)` |
+| Ajouter un champ distinct | `addHeader(name, value)` |
+| Supprimer tous les champs de ce nom | `removeHeader(name)` |
+| Lire la première valeur | `header(name)` renvoie `null` lorsque le champ est absent. |
+| Lire toutes les valeurs dans l’ordre | `headers(name)` renvoie une liste vide lorsque le champ est absent. |
+| Obtenir un instantané de tous les champs | `headerMap()` |
+
+`headers(name)` et `headerMap()` renvoient des instantanés immuables. Les modifications ultérieures de la réponse ne les affectent pas.
+
+Shoostr gère `Content-Length` et `Transfer-Encoding`, qui délimitent les messages HTTP. Définir, ajouter ou supprimer l’un de ces champs via l’API des en-têtes de réponse lève une exception `IllegalArgumentException`.
+
+## Exemple
+
+Le point de terminaison `/headers` enregistre deux champs `Link` dans un instantané avant d’en ajouter un autre, de remplacer un champ de mode et de supprimer un champ temporaire. Le corps renvoie à la fois les valeurs actuelles et celles, inchangées, de l’instantané. `HttpHeaders` fournit les noms standard et accepte aussi des noms personnalisés explicites avec `HttpHeaders.of(...)`.
+
+Définissez les en-têtes avant que la réponse ne soit engagée. N’accédez à l’objet `Response` actif que depuis le thread auquel il appartient et pendant le traitement de la requête. Consultez [les lignes de champ HTTP](https://www.rfc-editor.org/rfc/rfc9110.html#section-5.2) pour savoir comment les destinataires interprètent les champs répétés.
+
+<Code code={application} lang="java" title="ResponseHeadersExample.java" />
+
+`HttpHeaders.of(name)` valide un nom personnalisé et en conserve la graphie sans l’enregistrer. `HttpHeaders.httpHeader(name)` recherche les noms intégrés sans tenir compte de la casse et renvoie un `Optional` vide si le nom est inconnu. La recherche inclut les entrées historiques et réservées. Le nom réservé `CLOSE` désigne une option de connexion. Ne l’utilisez pas comme champ de réponse.
+
+## Test
+
+Les tests HTTP créent l’application avec `ResponseHeadersExample.application()`. `TestServer` la démarre sur un port disponible de l’interface de bouclage et l’arrête à la fermeture de l’environnement de test.
+
+Le client reçoit trois champs `Link` distincts. Le premier conserve dans une seule valeur ses deux membres séparés par une virgule. `X-Mode` passe à `ready` et `X-Temporary` est supprimé, tandis que l’instantané pris auparavant contient toujours `draft` et deux champs `Link`.
+
+Le test des instantanés vérifie la recherche sans tenir compte de la casse, un champ absent et l’immuabilité de la map et de ses listes. Le test de délimitation vérifie que les trois méthodes de modification rejettent `Content-Length` et `Transfer-Encoding` avec une exception `IllegalArgumentException`. Shoostr envoie tout de même `Content-Length: 7` pour la réponse de test.
+
+<Code code={test} lang="java" title="ResponseHeadersExampleTest.java" />
+
+## Étape suivante
+
+Ensuite, [redirigez une requête](../redirects/) en choisissant une destination et un code de redirection.

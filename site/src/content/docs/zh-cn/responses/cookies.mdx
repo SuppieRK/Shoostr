@@ -1,0 +1,49 @@
+---
+title: "在响应中设置或删除 Cookie"
+description: "在响应中明确指定 Cookie 的作用域，删除时使用相同的名称、路径和域。"
+next:
+  label: "保存会话状态并更新会话 ID"
+  link: ../../security/sessions/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/06-responses/src/main/java/io/github/suppierk/shoostr/example/responses/ResponseCookiesExample.java?raw';
+import test from '../../../../../../examples/06-responses/src/test/java/io/github/suppierk/shoostr/example/responses/ResponseCookiesExampleTest.java?raw';
+
+## 说明
+
+使用 `response.cookie(cookie)` 设置 Cookie。Shoostr 根据 `Cookie` 对象的值、作用域和属性生成 `Set-Cookie` 字段。设置值之前，请先将应用数据编码为符合 Cookie 语法的形式。Shoostr 发送该值时不会进行 URL 编码。在之后的请求中，[读取请求 Cookie 的方法](../../request/headers-cookies/)也不会对该值进行 URL 解码。
+
+要删除 Cookie，请使用与原来相同的名称、路径和域。请求中的 `Cookie` 头只包含名称和值，不包含原来的路径或域。将原来的 `Cookie` 对象传给 `response.removeCookie(cookie)`，即可保留其作用域和安全属性，同时发送空值、`Max-Age=0` 和一个过去的过期时间。
+
+有关作用域和过期时间的详细信息，请参阅 [Cookie 规范](https://www.rfc-editor.org/rfc/rfc6265.html#section-4.1.2)。
+
+## 示例
+
+`/preferences/theme` 的处理器用于设置、读取和删除主题偏好。该 Cookie 仅对当前主机有效，适用于 `/preferences` 下的路径，最长保留一小时。请将该值视为客户端提供的偏好设置。会话状态请使用[服务器端会话](../../security/sessions/)保存。对于通过 Cookie 进行身份验证的写操作，请启用 [CSRF 防护](../../security/csrf/)。
+
+如果在同一个响应中再次设置名称、域和路径都相同的 Cookie，它会替换之前为该作用域准备的字段。其他作用域的 `Set-Cookie` 字段不受影响。
+
+`/secure-preference` 的处理器演示如何在 HTTPS 下使用 `Secure`、`HttpOnly` 和 `SameSite`。对于 `__Host-` Cookie，Shoostr 要求设置 `Secure` 且路径为 `/`。不要设置 `Domain`。
+
+请先用 `Cookie.secure(...)` 创建 Cookie，再调用 `withSameSite(Cookie.SameSite.NONE)`。Shoostr 会立即验证每个不可变副本，如果尚未设置 `Secure`，就会拒绝 `SameSite.NONE`。
+
+如果同时设置了 `Max-Age` 和 `Expires`，支持 `Max-Age` 的客户端会以它来确定过期时间。响应的缓存策略需要另行设置。
+
+<Code code={application} lang="java" title="ResponseCookiesExample.java" />
+
+## 测试
+
+HTTP 测试使用 `ResponseCookiesExample.application()` 创建应用。`TestServer` 在环回接口的可用端口上启动应用，并在自身关闭时停止应用。
+
+在删除响应使 Cookie 过期之前，客户端的 Cookie 存储会在访问 `/preferences` 下的路径时带回主题偏好。测试还确认设置偏好时不会设置 `Cache-Control`。一个仅用于测试的路由会替换某个路径范围内的 `theme` Cookie 并使其过期，而根路径的 `theme` Cookie 不受影响。安全 Cookie 测试确认删除响应保留了原来的路径、`Secure`、`HttpOnly` 和 `SameSite`。
+
+过期测试确认响应头同时包含明确的 `Expires` 日期和正数的 `Max-Age`。副本测试验证原对象保持不变，并且一旦创建的副本含有无效的属性组合，就会立即抛出 `IllegalArgumentException`。
+
+响应头检查验证了实际发送的属性。要验证浏览器如何执行 `Secure`、`HttpOnly` 和 `SameSite`，需要进行浏览器测试。
+
+<Code code={test} lang="java" title="ResponseCookiesExampleTest.java" />
+
+## 下一步
+
+接下来，[保持会话状态并更新会话标识符](../../security/sessions/)，在服务器端管理状态。

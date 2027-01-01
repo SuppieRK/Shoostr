@@ -1,0 +1,65 @@
+---
+title: Справочник по Java API
+description: Основные типы Shoostr и типы для интеграций, сигнатуры и перегрузки методов, исключения и ссылки на руководства.
+---
+
+export const libraries = SHOOSTR_VERSIONS.libraries;
+export const javadoc = (module, path = 'index.html') =>
+  `${import.meta.env.BASE_URL.replace(/\/$/, '')}/javadoc/${module}/latest/${path}`;
+export const prefix = 'io/github/suppierk/shoostr/';
+
+В Javadoc можно узнать, в каком пакете находится тип, посмотреть сигнатуры и перегрузки методов и список исключений.
+Версии библиотек совпадают с указанными в [руководстве по установке с помощью Maven и Gradle](../libraries/).
+
+## Основные типы Shoostr
+
+| Тип | Назначение | Руководство |
+| --- | --- | --- |
+| <a href={javadoc('core', prefix + 'Shoostr.html')}><code>Shoostr</code></a> | Настраивает, запускает и останавливает HTTP-приложение. | [Первый HTTP-запрос](../first-request/) |
+| <a href={javadoc('core', prefix + 'Routes.html')}><code>Routes</code></a> | Регистрирует маршруты и их группы. | [Группы маршрутов](../../routing/groups/) |
+| <a href={javadoc('core', prefix + 'Handler.html')}><code>Handler</code></a> | Выполняет код приложения при обработке HTTP-запроса. | [Методы HTTP](../../routing/methods/) |
+| <a href={javadoc('core', prefix + 'Request.html')}><code>Request</code></a> | Читает данные входящего запроса во время его обработки. | [Параметры запроса](../../request/parameters/) |
+| <a href={javadoc('core', prefix + 'Response.html')}><code>Response</code></a> | Задаёт код состояния, заголовки и содержимое ответа на текущий запрос. | [Тело ответа](../../responses/bodies/) |
+| <a href={javadoc('core', prefix + 'Lifecycle.html')}><code>Lifecycle</code></a> | Настраивает локальные хуки и выбирает расширения. | [Хуки обработки запроса](../../lifecycle/hooks/) |
+| <a href={javadoc('core', prefix + 'Extension.html')}><code>Extension</code></a> | Определяет методы, с помощью которых провайдер настраивает расширение и передаёт приложению ответственность за его закрытие. | [Создание расширения](../../extensions/route-metadata/) |
+| <a href={javadoc('core', prefix + 'ApplicationExtension.html')}><code>ApplicationExtension</code></a> | Позволяет провайдеру задать настройки приложения по умолчанию. | [Создание расширения](../../extensions/route-metadata/) |
+| <a href={javadoc('core', prefix + 'RouteExtension.html')}><code>RouteExtension</code></a> | Позволяет провайдеру задать настройки и поведение отдельных маршрутов или групп. | [Создание расширения](../../extensions/route-metadata/) |
+| <a href={javadoc('core', prefix + 'RequestObservation.html')}><code>RequestObservation</code></a> | Подключает контекст запроса на время вызова и отслеживает завершение запроса. | [Выбор режима выполнения обработчика](../../lifecycle/executors/) |
+| <a href={javadoc('core', prefix + 'RequestOutcome.html')}><code>RequestOutcome</code></a> | После завершения запроса сообщает код состояния и сведения об ошибках независимо от исходного объекта запроса. | [Хуки обработки запроса](../../lifecycle/hooks/) |
+| <a href={javadoc('core', prefix + 'Options.html')}><code>Options</code></a> | Задаёт настройки прослушивания, параметры выполнения и ограничения ресурсов до создания приложения. | [Параметры сервера](../../application/server-options/) |
+| <a href={javadoc('core', prefix + 'Codec.html')}><code>Codec</code></a> | Преобразует значения Java в байты и обратно. | [Кодек JSON](../../json/codec/) |
+| <a href={javadoc('core', prefix + 'Upload.html')}><code>Upload</code></a> | Предоставляет доступ к загруженному файлу только на время обработки запроса. | [Составные запросы](../../bodies/multipart/) |
+| <a href={javadoc('core', prefix + 'MultipartOptions.html')}><code>MultipartOptions</code></a> | Задаёт ограничения при разборе составных запросов и пороги выбора способа хранения. | [Составные запросы](../../bodies/multipart/) |
+| <a href={javadoc('core', prefix + 'SseEvent.html')}><code>SseEvent</code></a> | Хранит данные, имя и идентификатор события SSE, а также рекомендуемый интервал до повторного подключения. | [События от сервера (SSE)](../../streaming/sse/) |
+| <a href={javadoc('core', prefix + 'WebSocketConnection.html')}><code>WebSocketConnection</code></a> | Отправляет сообщения по принятому соединению WebSocket и закрывает его. | [Управление соединениями WebSocket](../../websockets/managed/) |
+| <a href={javadoc('http', prefix + 'http/MediaType.html')}><code>MediaType</code></a> | Указывает медиатип HTTP-представления. | [Тело ответа](../../responses/bodies/) |
+| <a href={javadoc('http', prefix + 'http/HttpHeaders.html')}><code>HttpHeaders</code></a> | Предоставляет имена полей HTTP-запросов и ответов. | [Заголовки ответа](../../responses/headers/) |
+| <a href={javadoc('http', prefix + 'http/HttpStatusCodes.html')}><code>HttpStatusCodes</code></a> | Предоставляет именованные константы для кодов состояния HTTP. | [Автоматически формируемые коды состояния](../../errors/statuses/) |
+| <a href={javadoc('test', prefix + 'testing/TestServer.html')}><code>TestServer</code></a> | Для тестов запускает приложение на петлевом адресе и отвечает за его остановку. | [Тест первого HTTP-запроса](../first-request/#тест) |
+
+## Типы для интеграций
+
+| Тип | Назначение | Руководство |
+| --- | --- | --- |
+| <a href={javadoc('pac4j', prefix + 'pac4j/Pac4j.html')}><code>Pac4j</code></a> | Выполняет прямую аутентификацию с помощью настроенного клиента pac4j. | [Аутентификация с pac4j](../../security/pac4j/) |
+| <a href={javadoc('micrometer', prefix + 'micrometer/MicrometerMetrics.html')}><code>MicrometerMetrics</code></a> | Записывает метрики запросов в ваш реестр Micrometer. | [Метрики запросов](../../observability/metrics/) |
+| <a href={javadoc('opentelemetry', prefix + 'opentelemetry/OpenTelemetryTracing.html')}><code>OpenTelemetryTracing</code></a> | Создаёт спаны запросов с помощью вашего OpenTelemetry SDK. | [Трассировка запросов](../../observability/tracing/) |
+| <a href={javadoc('openapi', prefix + 'openapi/OpenApi.html')}><code>OpenApi</code></a> | Собирает явно заданные описания операций OpenAPI и отдаёт сгенерированный документ. | [Документы OpenAPI](../../openapi/documents/) |
+| <a href={javadoc('openapi', prefix + 'openapi/OpenApiOperation.html')}><code>OpenApiOperation</code></a> | Настраивает метаданные операции для маршрута или группы. | [Документы OpenAPI](../../openapi/documents/) |
+| <a href={javadoc('mcp', prefix + 'mcp/Mcp.html')}><code>Mcp</code></a> | Управляет жизненным циклом сервера MCP из SDK и его транспорта Streamable HTTP. | [Сервер MCP](../../mcp/server/) |
+| <a href={javadoc('mcp', prefix + 'mcp/McpHttpSecurity.html')}><code>McpHttpSecurity</code></a> | Настраивает допуск HTTP-запросов, извлечение данных о вызывающей стороне и политику обработки сообщений. | [Безопасность MCP](../../mcp/security/) |
+| <a href={javadoc('mcp', prefix + 'mcp/McpIdentity.html')}><code>McpIdentity</code></a> | Хранит данные о вызывающей стороне отдельно от объекта запроса. По ним система проверяет доступ к транспорту MCP и определяет владельца сеанса. | [Безопасность MCP](../../mcp/security/) |
+| <a href={javadoc('mcp', prefix + 'mcp/McpSessionLimits.html')}><code>McpSessionLimits</code></a> | Ограничивает число создаваемых сеансов и задаёт срок их действия при бездействии. | [Безопасность MCP](../../mcp/security/) |
+
+## Javadoc по библиотекам
+
+| Артефакт | Javadoc |
+| --- | --- |
+| `shoostr-core` | <a href={javadoc('core')}>{libraries.core}</a> |
+| `shoostr-http` | <a href={javadoc('http')}>{libraries.http}</a> |
+| `shoostr-test` | <a href={javadoc('test')}>{libraries.test}</a> |
+| `shoostr-pac4j` | <a href={javadoc('pac4j')}>{libraries.pac4j}</a> |
+| `shoostr-micrometer` | <a href={javadoc('micrometer')}>{libraries.micrometer}</a> |
+| `shoostr-opentelemetry` | <a href={javadoc('opentelemetry')}>{libraries.opentelemetry}</a> |
+| `shoostr-openapi` | <a href={javadoc('openapi')}>{libraries.openapi}</a> |
+| `shoostr-mcp` | <a href={javadoc('mcp')}>{libraries.mcp}</a> |

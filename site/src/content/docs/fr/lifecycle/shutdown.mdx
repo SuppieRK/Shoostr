@@ -1,0 +1,69 @@
+---
+title: "Démarrer l’application et l’arrêter en toute sécurité"
+description: "Démarrez Shoostr, prévenez les gestionnaires en attente avant l’arrêt progressif et libérez les ressources dont vous avez la charge à l’arrêt ou en cas d’échec du démarrage."
+next:
+  label: "Configurer le connecteur et le serveur Jetty"
+  link: ../../application/native-configuration/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/12-lifecycle/src/main/java/io/github/suppierk/shoostr/example/lifecycle/ShutdownExample.java?raw';
+import test from '../../../../../../examples/12-lifecycle/src/test/java/io/github/suppierk/shoostr/example/lifecycle/ShutdownExampleTest.java?raw';
+
+## Description
+
+Fermez l’application Shoostr que vous avez configurée, même si vous ne la démarrez jamais. Lorsque le serveur est en marche, l’arrêt progressif laisse aux requêtes actives le temps de se terminer. Shoostr libère ses propres ressources pendant l’arrêt. Les composants empruntés restent sous la responsabilité de leur propriétaire.
+
+Enregistrez les fonctions de rappel d’arrêt avant le démarrage. Cet exemple en utilise une pour réveiller les gestionnaires en attente et une autre pour libérer une ressource de l’application après le nettoyage du framework.
+
+| Méthode | Moment d’exécution |
+|---------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `start` | Appelé par le propriétaire pour compiler les routes et démarrer l’écoute. Une fois le démarrage réussi, plus aucun enregistrement n’est possible. |
+| `close` | Appelée explicitement ou par le crochet d’arrêt de la JVM. Également invoquée si le démarrage échoue après la compilation des routes. Les appels répétés sont sans effet. |
+| `beforeClose` | Les fonctions de rappel s’exécutent dans l’ordre d’enregistrement au début de la première fermeture, avant l’arrêt progressif de Jetty. Utilisez-les pour prévenir les traitements de longue durée. |
+| `afterClose` | Les fonctions de rappel s’exécutent dans l’ordre inverse de leur enregistrement, après le nettoyage du framework et des extensions. Utilisez-les pour libérer définitivement les ressources de l’application. |
+
+- Le constructeur enregistre un crochet d’arrêt de la JVM. La fermeture explicite le retire lorsque la JVM l’autorise. `start()` n’en ajoute aucun.
+- `Shoostr` n’implémente ni `Closeable` ni `AutoCloseable`. Le propriétaire gère sa durée de vie. Dans les tests HTTP, l’environnement de test `TestServer`, qui peut être fermé, peut se charger de l’arrêt.
+- Les deux listes de fonctions de rappel s’exécutent de manière synchrone sur le thread qui ferme l’application, même si celle-ci n’a jamais démarré.
+- Pour redémarrer après la fermeture, créez une nouvelle application.
+
+Les fonctions de rappel qui envoient un signal doivent se terminer rapidement pour que Jetty puisse commencer l’arrêt progressif. Prévenez les gestionnaires en attente et laissez-les finir pendant que Jetty attend les requêtes en cours. Le propriétaire de l’exécuteur détermine qui arrête le pool et qui coordonne le travail encore en cours.
+
+| Exécuteur ou tâche | Responsable du nettoyage |
+|----------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Le pool de threads de plateforme de Jetty | Jetty l’arrête en même temps que le serveur. |
+| L’exécuteur dédié aux threads virtuels créé par Shoostr | Shoostr le ferme. |
+| Un exécuteur fourni par la configuration native | L’appelant en est responsable, sauf si son cycle de vie est explicitement enregistré auprès de Jetty. |
+| Tâches sur un exécuteur géré par l’appelant | L’appelant les coordonne avant de libérer les ressources qu’elles utilisent encore. Les tâches peuvent se poursuivre après que Jetty a fini d’attendre les requêtes en cours. Consultez les [exécuteurs de points de terminaison](../executors/). |
+
+La possibilité de retenter le démarrage dépend du moment de l’échec. Pendant l’arrêt, le type d’échec d’une fonction de rappel détermine si les fonctions restantes de la phase s’exécutent.
+
+| Échec | Ce qui se passe |
+|-------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| La compilation des routes est rejetée | L’enregistrement reste ouvert afin que le propriétaire puisse corriger les routes et réessayer. |
+| Le démarrage échoue après la compilation des routes | Shoostr ferme les ressources acquises et empêche une nouvelle tentative de démarrage. |
+| Une fonction de rappel d’arrêt lève une `RuntimeException` | Shoostr retient l’échec, exécute les fonctions suivantes et tente tout de même le nettoyage. |
+| Une fonction de rappel d’arrêt lève une `Error` | Shoostr n’exécute pas les fonctions restantes de cette phase. Après une erreur dans `beforeClose`, Shoostr tente tout de même le nettoyage du framework, puis exécute la phase distincte `afterClose`. |
+
+Après le nettoyage, Shoostr relance la première `Error` et conserve les autres échecs sous forme d’exceptions secondaires (« suppressed »). En l’absence d’`Error`, `close()` signale les échecs d’arrêt au moyen d’une `IOException`.
+
+## Exemple
+
+`/wait-for-shutdown` renvoie `200` avec `stopping` lorsqu’il reçoit le signal d’arrêt. Après 30 secondes sans signal, il renvoie `204`. La fonction de rappel `beforeClose` réveille les gestionnaires en attente pendant que leurs ressources sont encore disponibles. L’exemple enregistre la fonction `dispose` de l’appelant avec `afterClose` pour le nettoyage final.
+
+<Code code={application} lang="java" title="ShutdownExample.java" />
+
+## Test
+
+- `TestServer` démarre l’application créée par `ShutdownExample.application(...)` sur un port disponible de l’interface de bouclage. `/ready` répond avant le nettoyage, et la fermeture de l’environnement de test exécute `dispose` une seule fois.
+- Pendant qu’un gestionnaire attend, le test ferme l’application et vérifie que la réponse est `200` avec `stopping` dans le corps. Il contrôle aussi le nettoyage final.
+- Fermer deux fois une application jamais démarrée exécute chaque fonction de rappel une seule fois, dans l’ordre documenté. Toute tentative de démarrage ultérieure échoue.
+- Une `ApplicationExtension<Object>` lève une exception depuis `beforeStart()` afin que le test puisse contrôler le nettoyage et vérifier qu’une seconde tentative de démarrage échoue.
+- Lorsqu’une fonction de rappel de signalement lève une `Error`, la fonction de nettoyage final s’exécute avant que `close()` ne relance l’erreur.
+
+<Code code={test} lang="java" title="ShutdownExampleTest.java" />
+
+## Étape suivante
+
+Ensuite, [configurez les paramètres natifs de Jetty](../../application/native-configuration/) pour ajuster l’écoute et le transport avant le démarrage.

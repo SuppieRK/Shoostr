@@ -1,0 +1,55 @@
+---
+title: "자동 생성되는 오류 응답 맞춤 설정하기"
+description: "자동 생성된 404 및 405 응답을 맞춤 설정하고 Allow 헤더를 유지합니다. 사용할 수 없는 라우트에는 해당 범위의 오류 렌더러를 선택합니다."
+next:
+  label: "조건에 따라 라우트 활성화하기"
+  link: ../../routing/conditions/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/08-errors/src/main/java/io/github/suppierk/shoostr/example/errors/GeneratedStatusExample.java?raw';
+import test from '../../../../../../examples/08-errors/src/test/java/io/github/suppierk/shoostr/example/errors/GeneratedStatusExampleTest.java?raw';
+
+## 설명
+
+엔드포인트 핸들러를 호출하기 전에 Shoostr가 생성하는 `404`, `405`, `501` 응답을 사용자 정의합니다. 이 예제는 상태 렌더러로 `404`와 `405`에 자체 텍스트를 제공합니다. `501`도 같은 방법으로 등록할 수 있습니다.
+
+| 상태 코드가 발생하는 경우 | 응답을 제공하는 주체 |
+| ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------- |
+| 어떤 경로에서도 Shoostr가 인식하지 못하는 요청 메서드임(`501`). | 등록된 애플리케이션 상태 렌더러(있는 경우). |
+| 인식되는 메서드이지만 일치하는 경로가 없거나(`404`) 경로가 해당 메서드를 지원하지 않음(`405`). | 등록된 애플리케이션 상태 렌더러(있는 경우). |
+| `when(...)` 조건 때문에 선택된 엔드포인트를 사용할 수 없음(`404`). | 로컬 상태 렌더러. 설정되지 않았다면 애플리케이션 상태 렌더러를 대신 사용합니다. |
+| 핸들러가 `NotFoundException`을 던짐(`404`). | 등록된 [예외 렌더러](../exceptions/)가 있으면 그 렌더러, 없으면 Shoostr의 기본 오류 응답. |
+| 핸들러가 `response.status(...)`로 `404`를 설정함. | 핸들러가 응답을 제공합니다. |
+
+애플리케이션 렌더러는 시작하기 전에 `app.status(status, handler)`로 등록하세요. 이 예제는 `404`에 `HttpStatusCodes.NOT_FOUND.value()`를, `405`에 `HttpStatusCodes.METHOD_NOT_ALLOWED.value()`를 사용합니다. Shoostr는 렌더러를 호출하기 전에 상태 코드를 설정하고, `405`에서는 필수인 `Allow` 헤더를 유지합니다. 같은 상태 코드에 두 번째 애플리케이션 렌더러를 등록하면 거부합니다. Shoostr가 이 상태 코드 중 하나를 선택하는 방식은 [메서드 라우팅 가이드](../../routing/methods/)를 참고하세요.
+
+## 예제
+
+`path(...)` 호출은 엔드포인트를 `/reports` 아래로 묶습니다. 설정 콜백은 Shoostr에 내장된 라우트 및 그룹 설정 객체인 `Lifecycle`을 받습니다. 이 객체의 `status(...)`를 호출해 그룹의 `404` 렌더러를 등록하세요.
+
+`when(() -> false, ...)`는 `/reports/daily`가 선택된 뒤 사용할 수 없게 만듭니다. 생성된 `404`는 `Cache-Control: no-store`를 유지합니다. Shoostr가 이 조건을 언제 평가하는지는 [조건부 라우팅 가이드](../../routing/conditions/)를 참고하세요.
+
+로컬 상태 설정은 선택된 엔드포인트에 적용됩니다. 이 예제에서는 URL이 `/reports`로 시작하더라도 일치하는 라우트가 없으면 애플리케이션 렌더러를 사용합니다.
+
+| 요청 | 결과 |
+| ---------------------- | ----------------------------------------------------------------------------------- |
+| `GET /reports/daily` | `404`. 그룹 렌더러가 `Report unavailable`을 반환합니다. |
+| `GET /reports/missing` | `404`. 애플리케이션 렌더러가 `Route not found`를 반환합니다. |
+| `POST /reports/daily` | `405`. 애플리케이션 렌더러가 `Method unavailable`을 반환합니다. `Allow`에는 `GET`이 표시됩니다. |
+| `GET /thrown` | `404`. 본문은 이 예외의 기본값인 `Not Found`입니다. |
+| `GET /manual` | `404`. 본문은 `Chosen by the handler`입니다. |
+
+<Code code={application} lang="java" title="GeneratedStatusExample.java" />
+
+## 테스트
+
+`TestServer`는 `GeneratedStatusExample.application()`으로 만든 애플리케이션을 루프백 인터페이스에서 사용 가능한 포트로 시작하고, 픽스처를 닫을 때 애플리케이션도 종료합니다.
+
+HTTP 테스트는 라우터가 생성한 응답을 던져진 예외 및 핸들러가 설정한 상태 코드와 구별합니다. 사용할 수 없는 엔드포인트가 로컬 렌더러를 사용하고 `Cache-Control: no-store`를 유지하는지, `405` 응답의 `Allow`에 허용된 메서드가 유지되는지 확인합니다.
+
+<Code code={test} lang="java" title="GeneratedStatusExampleTest.java" />
+
+## 다음 단계
+
+다음으로 [라우트 가용성을 제어](../../routing/conditions/)하면서 조건부 매칭과 핸들러 오류를 구별해 보세요.

@@ -1,0 +1,50 @@
+---
+title: "注册 HTTP 方法"
+description: "为不同的 HTTP 方法注册处理器，处理 HEAD 和 OPTIONS 请求，并区分 404 和 405。"
+next:
+  label: "匹配路径并提取参数"
+  link: ../patterns/
+prev:
+  label: "处理第一个 HTTP 请求"
+  link: ../../start/first-request/
+---
+
+import { Code } from '@astrojs/starlight/components';
+import application from '../../../../../../examples/03-routing/src/main/java/io/github/suppierk/shoostr/example/routing/MethodsExample.java?raw';
+import test from '../../../../../../examples/03-routing/src/test/java/io/github/suppierk/shoostr/example/routing/MethodsExampleTest.java?raw';
+
+## 说明
+
+同一条路径可以支持多种 HTTP 方法。为每种方法注册一个处理器，也就是负责准备响应的 Java 回调函数。在这个例子中，`GET /notes` 返回文本，`POST /notes` 返回 `201`。
+
+如果 Shoostr 无法识别某个方法，例如 `FOO` 或小写的 `get`，则对任何路径都返回 `501`。对于可识别的方法，如果没有路由与路径匹配，Shoostr 返回 `404`。如果路径匹配，但对应的路由都不支持所请求的方法，Shoostr 返回带有 `Allow` 头的 `405`。
+
+对于普通路由，`Allow` 会列出所有与[路径完整匹配](../patterns/)的路由上注册的方法，包括匹配程度较低的路由。
+
+可以使用[状态码渲染器](../../errors/statuses/)自定义自动生成的响应。
+
+普通的 `GET` 路由只处理 `GET` 请求。在示例中，`/read-only` 对 `HEAD` 和 `OPTIONS` 都返回 `405`。如果需要这些方法，请显式注册。
+
+[静态资源挂载点](../../resources/static/)会对已有文件处理 `HEAD` 请求。[CORS 策略](../../security/cors/)可以直接用 `204` 响应允许的预检请求。
+
+WebSocket 握手请通过 [WebSocket API](../../websockets/managed/) 注册。Shoostr 将[用于 WebSocket 的 HTTP/2 扩展 `CONNECT`](../../websockets/native/)与普通的 `CONNECT` 路由分开处理。
+
+## 示例
+
+示例在启动前为 `/notes` 注册了七种方法。`HEAD` 处理器设置 `X-Notes-Mode` 并返回空响应体。`OPTIONS` 处理器返回 `204`，并在 `Allow` 中列出为 `/notes` 注册的方法。
+
+对于没有专用便捷方法的 HTTP 方法，请使用 `route(...)`。示例传入方法常量 `HttpMethods.PROPFIND` 来注册 `/properties`。接受字符串的重载只认可已知的方法名，并区分大小写。注册时，它接受 `"PROPFIND"`，遇到 `"get"` 和 `"FETCH"` 则抛出 `IllegalArgumentException`。
+
+<Code code={application} lang="java" title="MethodsExample.java" />
+
+## 测试
+
+HTTP 测试使用 `MethodsExample.application()` 创建应用。`TestServer` 在环回接口的可用端口上启动应用，并在自身关闭时停止应用。
+
+测试会请求每个已注册的方法，检查显式注册的 `HEAD` 和 `OPTIONS` 响应，并区分未知路径（`404`）和不支持的方法（`405`）。当 `Allow` 列出多个方法时，测试按集合进行比较，因此响应头中的顺序不会影响结果。单独的注册测试确认 `"PROPFIND"` 会被接受，而 `"get"` 和 `"FETCH"` 会被拒绝。
+
+<Code code={test} lang="java" title="MethodsExampleTest.java" />
+
+## 下一步
+
+接下来，[匹配路径并提取参数](../patterns/)，接收 URL 中的值。

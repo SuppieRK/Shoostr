@@ -1,0 +1,54 @@
+---
+title: "Anfrageparameter lesen"
+description: "Lies erfasste Pfadwerte, Abfrageparameter und URL-kodierte Formularfelder getrennt nach ihrer Herkunft aus."
+next:
+  label: "Text, Bytes oder eine Antwort auf HEAD senden"
+  link: ../../responses/bodies/
+prev:
+  label: "Pfade abgleichen und Parameter erfassen"
+  link: ../../routing/patterns/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/04-request/src/main/java/io/github/suppierk/shoostr/example/request/ParametersExample.java?raw';
+import test from '../../../../../../examples/04-request/src/test/java/io/github/suppierk/shoostr/example/request/ParametersExampleTest.java?raw';
+
+## Beschreibung
+
+Shoostr hält Pfadparameter, Abfragewerte und URL-kodierte Formularfelder auch bei identischen Namen getrennt.
+
+Der Handler liest die Werte der einzelnen Quellen aus dem `Request`-Objekt. Wähle die Zugriffsmethode nach der Herkunft und der benötigten Anzahl der Werte aus.
+
+| Quelle | Erster Wert zu einem Namen | Alle Werte zu einem Namen in Ankunftsreihenfolge | Alle Einträge |
+|--------|---------------------|-------------------------------------------|-------------------|
+| Pfad | `pathParam(...)` | Ein erfasster Wert pro Name | `pathParamMap()` |
+| Abfrage | `queryParam(...)` | `queryParams(...)` | `queryParamMap()` |
+| Formular | `formParam(...)` | `formParams(...)` | `formParamMap()` |
+
+Die Groß- und Kleinschreibung der Namen ist relevant. Ein übermittelter leerer Wert gilt als vorhanden. Bei einem fehlenden Namen erhältst du ein leeres `Optional` oder eine leere Liste.
+
+Abfragen und URL-kodierte Formulare verwenden UTF-8 und dekodieren `+` als Leerzeichen. Erfasste Pfadwerte behalten ein wörtliches `+` bei. Dekodiert wird nur einmal. Aus dem Abfragewert `%2520` wird der wörtliche Text `%20`. Im Pfad lehnt der Standardtransport diese doppelt kodierte Schreibweise ab.
+
+Die Mustersyntax und die Routenauswahl erklärt der [Pfadabgleich](../../routing/patterns/). Wie du Rohtext oder Bytes liest, erfährst du unter [Anfragebody](../../bodies/buffered/). Verwende für Datei-Uploads [Multipart-Felder und Dateien](../../bodies/multipart/).
+
+## Beispiel
+
+Der `GET`-Handler liest die Kategorie und Such-Tags. Der `POST`-Handler liest Tags aus dem URL-kodierten Body und gibt die Tags der Abfrage separat aus. Sende Formulardaten als `application/x-www-form-urlencoded` ohne Zeichensatzparameter oder mit einer unterstützten UTF-8-Angabe.
+
+Der erste Zugriff auf einen Abfragewert oder ein URL-kodiertes Formularfeld prüft die gesamte Abfrage bzw. das gesamte Formular. Ein einziger fehlerhafter Wert macht alle Einträge der jeweiligen Quelle ungültig, selbst wenn du einen anderen Namen abfragst. Bei fehlerhafter Kodierung oder zu vielen Paaren gibt Shoostr `400` zurück, bei einem zu großen Formular `413`. Fehlt der Inhaltstyp oder wird der Inhaltstyp oder Zeichensatz nicht unterstützt, lautet der Status `415`. Die Transportschicht kann ungültige Anfragen schon vor dem Aufruf dieser Zugriffsmethoden ablehnen.
+
+<Code code={application} lang="java" title="ParametersExample.java" />
+
+## Test
+
+Die HTTP-Tests erstellen die Anwendung mit `ParametersExample.application()`. `TestServer` startet sie auf einem freien Loopback-Port und beendet sie beim Schließen der Testumgebung.
+
+Die Tests prüfen, dass `/search/caf%C3%A9+books` den Wert `café+books` ergibt und wiederholte Werte ihre Reihenfolge behalten. Sie prüfen dekodierte Namen, Groß- und Kleinschreibung, leere und fehlende Werte sowie die Trennung von Formular und Abfrage. Der Test zur einmaligen Dekodierung prüft `%2520` in einer Abfrage und die Ablehnung dieser Schreibweise im Pfad durch den Standardtransport.
+
+Die Tests prüfen, ob ein einziger fehlerhafter Wert die gesamte Abfrage oder das gesamte Formular ungültig macht. Bei fehlendem oder nicht unterstütztem Medientyp und bei nicht unterstütztem Zeichensatz erwarten sie `415`. Ein weiterer Test prüft, dass die Parameter-Maps und Wertelisten von Abfragen und Formularen unveränderliche Momentaufnahmen sind. Unter [Anfragebezogener Zustand](../state/) erfährst du, wie lange Momentaufnahmen gültig sind und wie sich Momentaufnahmen von Attributen unterscheiden.
+
+<Code code={test} lang="java" title="ParametersExampleTest.java" />
+
+## Nächster Schritt
+
+[Sende als Nächstes Text, Bytes oder eine Antwort auf HEAD](../../responses/bodies/) aus einem Handler.

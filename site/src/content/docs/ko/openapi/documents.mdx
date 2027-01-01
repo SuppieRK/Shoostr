@@ -1,0 +1,71 @@
+---
+title: "OpenAPI로 HTTP 작업 기술하기"
+description: "선택한 라우트와 명시적으로 정의한 스키마로 OpenAPI 문서를 생성합니다. 요청 및 응답 본문을 기술하고 각 문서를 독립적으로 유지합니다."
+next:
+  label: "접근이 제한된 OpenAPI UI를 로컬에서 제공하기"
+  link: ../ui/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/16-openapi/src/main/java/io/github/suppierk/shoostr/example/openapi/OpenApiDocumentExample.java?raw';
+import test from '../../../../../../examples/16-openapi/src/test/java/io/github/suppierk/shoostr/example/openapi/OpenApiDocumentExampleTest.java?raw';
+
+## 설명
+
+OpenAPI 문서를 게시하면 독자와 도구가 API의 작업, 매개변수, 표현 형식을 확인할 수 있습니다. 작업 구현, 입력 검증, 코덱 선택, 접근 규칙 적용은 여전히 애플리케이션이 담당합니다. 각 문서는 해당 제공자를 선택한 라우트를 기술합니다. 접근 권한은 작업과 각 문서 URL에 별도로 설정하세요. [OpenAPI 3.1.1 명세](https://spec.openapis.org/oas/v3.1.1.html)를 참고하세요.
+
+:::note[필요한 라이브러리]
+- `io.github.suppierk:shoostr-openapi`는 `OpenApi`를 제공하고 Swagger 모델 클래스를 함께 포함합니다.
+- `tools.jackson.core:jackson-databind`는 이 예제에서 JSON을 읽고 쓰는 데 사용하는 Jackson 3 라이브러리입니다. 제공자의 의존성에 이미 포함되어 있습니다.
+
+게시된 Shoostr 아티팩트 좌표는 [Maven 및 Gradle 설치 안내](../../start/libraries/)를 참고하세요.
+:::
+
+Shoostr의 `OpenApi` 제공자는 등록된 라우트에서 명시적인 작업 설명을 수집합니다. 이 예제는 항목 API를 기술하고, 그 문서를 별도의 운영용 문서와 함께 제공합니다.
+
+1. `OpenApi` 인스턴스를 만들고 재사용할 스키마를 명시적인 Swagger `Schema` 모델로 등록합니다.
+2. 라우트 또는 그룹의 `Lifecycle` 콜백에서 `lifecycle.withExtension(docs)`로 선택합니다. 반환된 `OpenApiOperation`에 작업 메타데이터를 설정합니다. 처음 선택할 때 제공자가 자동으로 설치됩니다.
+3. 별도의 GET 라우트에 `docs.handler()`를 등록해 JSON 문서를 제공합니다.
+
+제공자는 등록된 라우트의 메타데이터와 명시적으로 정의한 모델로 문서를 만듭니다. 핸들러가 코덱을 사용하더라도 스키마와 미디어 타입을 지정하세요.
+
+Shoostr는 게시된 작업을 시작할 때 검사합니다.
+
+- 모든 경로 매개변수를 템플릿에 있는 이름 그대로 선언하고 필수로 표시하세요.
+- 제약이 있는 매개변수에는 타입이 `string` 하나뿐인 인라인 스키마를 지정하세요. 이런 매개변수에 대해 Shoostr는 참조와 content 기반 선언을 거부합니다. 게시된 스키마는 라우트 제약과 스키마에 이미 있는 패턴을 모두 만족하도록 요구합니다.
+- 게시된 포괄 라우트, 지원되지 않는 HTTP 메서드, 누락된 경로 매개변수 선언, 중복된 작업 식별자, 모호한 작업 경로가 있으면 시작되지 않습니다.
+- Shoostr는 알려진 로컬 구성 요소 참조를 문서와 대조해 검사합니다. 외부 참조와 그 밖의 JSON Schema 참조는 지정된 그대로 유지합니다. 완전한 JSON Schema 검증이나 참조 해석이 필요하면 별도의 검증기를 사용하세요.
+
+엔드포인트는 그룹 기본값의 자체 복사본으로 시작합니다. 이 복사본의 변경에는 다음 규칙이 적용됩니다.
+
+| 필드 | 하위 범위에서 설정했을 때의 효과 |
+| --- | --- |
+| 요약, 설명, 작업 식별자 | 해당 필드의 상속된 값을 바꿉니다. |
+| 태그 | 태그를 추가하고 같은 이름은 하나만 유지합니다. |
+| 매개변수 | 이름과 위치가 같은 매개변수를 바꿉니다. 다른 매개변수는 그대로 유지됩니다. |
+| 응답 | 상태 코드가 같은 응답을 바꿉니다. 다른 상태 코드의 응답은 그대로 유지됩니다. |
+| 요청 본문, 보안 | 해당 필드의 상속된 선언 전체를 바꿉니다. |
+
+설정 메서드는 [OpenApiOperation](https://github.com/SuppieRK/Shoostr/blob/main/openapi/src/main/java/io/github/suppierk/shoostr/openapi/OpenApiOperation.java)을 참고하세요. 생성된 JSON은 길이가 정해진 응답에 대한 애플리케이션의 바이트 제한을 넘지 않아야 합니다. 선택 사항인 UI는 크기가 제한된 스트리밍으로 리소스를 전송합니다.
+
+## 예제
+
+항목 API는 JSON 요청과 응답에 같은 `Item` 스키마를 사용합니다. GET 라우트는 숫자형 `id` 매개변수를 선언하고, `POST /api/items`는 입력을 직접 검사합니다. JSON 형식이 잘못되었거나, 이름이 없거나 문자열이 아니거나 공백이거나, 뒤에 다른 JSON 값이 이어지면 `400`을 반환합니다. `GET /operations/status`는 두 번째 `OpenApi` 인스턴스를 선택하며 `/internal-openapi.json` 문서에만 나타납니다. 항목 작업은 `/openapi.json`에 나타납니다.
+
+문서는 리스너가 시작되기 전에 라우트 메타데이터로 생성됩니다. 그 뒤 문서 핸들러는 항상 같은 JSON 바이트를 제공합니다. 핸들러 실행과 사용 가능 여부 검사는 문서 생성 시가 아니라 실제 요청에서 이루어집니다. 조건부 라우트는 사용할 수 없는 동안에도 문서에 남습니다. 선택한 라우트나 그룹을 제외하려면 `hidden()`을 사용하세요.
+
+문서가 비공개 작업을 기술한다면 문서 URL을 명시적으로 보호하세요. 페이지, 리소스, 문서를 함께 보호하는 방법은 [OpenAPI UI 안내](../ui/)에서 다룹니다.
+
+<Code code={application} lang="java" title="OpenApiDocumentExample.java" />
+
+## 테스트
+
+테스트는 `TestServer`로 `OpenApiDocumentExample.application()`을 루프백 인터페이스의 사용 가능한 포트에서 시작합니다. 애플리케이션 종료는 픽스처가 담당합니다. 테스트는 생성된 작업과 스키마를 검사하고, GET 및 POST 핸들러를 호출하며, 잘못된 입력에 대한 `400` 응답과 각 문서에 나타나는 작업을 확인합니다.
+
+별도의 픽스처는 등록 후 스키마를 변경하고 문서가 등록 시점의 복사본을 유지하는지 확인합니다. 또한 시작할 때 설정이 고정되는지, 반복 요청이 동일한 문서 바이트를 반환하는지, 사용 가능 여부 검사나 핸들러 호출보다 먼저 `/preview`가 문서에 포함되는지 확인합니다. `/preview`에 실제로 요청하면 `404`를 반환합니다.
+
+<Code code={test} lang="java" title="OpenApiDocumentExampleTest.java" />
+
+## 다음 단계
+
+다음으로 [OpenAPI UI를 제공](../ui/)해 독자가 브라우저에서 생성된 문서를 살펴볼 수 있게 하세요.

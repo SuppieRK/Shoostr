@@ -1,0 +1,82 @@
+---
+title: "Leer campos y archivos de formularios multipart"
+description: "Lee los campos de un formulario multipart y varios archivos enviados con el mismo nombre de campo. Define límites explícitos y usa almacenamiento temporal."
+next:
+  label: "Guardar un archivo subido"
+  link: ../persist-upload/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/05-bodies/src/main/java/io/github/suppierk/shoostr/example/bodies/MultipartExample.java?raw';
+import test from '../../../../../../examples/05-bodies/src/test/java/io/github/suppierk/shoostr/example/bodies/MultipartExampleTest.java?raw';
+
+## Descripción
+
+Lee campos de texto y archivos subidos de la misma solicitud multipart. Shoostr representa cada parte de archivo como un `Upload` que pertenece a la solicitud actual.
+
+Este ejemplo lee campos y archivos dentro del manejador. `MultipartOptions` establece los límites de análisis y el almacenamiento temporal. Tu aplicación decide dónde guardar los archivos aceptados.
+
+Crea un objeto `MultipartOptions`, configúralo y pásalo a `Options.setMultipart(...)` antes de construir `Shoostr`. El límite por archivo no puede superar el límite total. Si el nuevo límite total va a quedar por debajo del límite por archivo, reduce primero este último. Si el nuevo límite por archivo va a superar el límite total, aumenta primero el total. Una llamada no válida a un setter conserva el valor anterior. Si pasas `null`, la propiedad recupera su valor predeterminado, siempre que respete los demás límites.
+
+`Shoostr` copia los ajustes durante su construcción. No los modifiques mientras hace esa copia. Los cambios posteriores solo se aplican a las aplicaciones que crees después.
+
+| Para leer | Método |
+| --- | --- |
+| El primer valor de texto con un nombre dado | `formParam(name)` |
+| El primer archivo subido con un nombre dado | `file(name)` |
+| Todos los archivos subidos con el mismo nombre, en orden de llegada | `files(name)` |
+| Todos los archivos subidos, agrupados por nombre | `files()` |
+| El primer valor de una cabecera de la parte de archivo | `upload.header(name)` |
+| Los valores repetidos de una cabecera de la parte de archivo, en orden de llegada | `upload.headers(name)` |
+| Todas las cabeceras conservadas de una parte de archivo | `upload.headerMap()` |
+
+Usa `upload.header("Content-Type")` para leer el tipo que declaró el cliente para esa parte de archivo, incluidos los parámetros. El resultado está vacío si el cliente omite la cabecera. Usa `request.header("Content-Type")` para obtener el tipo multipart y el delimitador de toda la solicitud. Trata el tipo declarado por el cliente como un metadato que no es de confianza e inspecciona los bytes del archivo para validar su tipo real.
+
+Un nombre de archivo vacío sigue identificando una parte de archivo. En una solicitud que no es multipart, los métodos de acceso a archivos devuelven resultados vacíos. Consulta [parámetros de solicitud](../../request/parameters/) para la entrada de consultas y formularios codificados en URL.
+
+Shoostr analiza todo el cuerpo multipart y valida los metadatos obligatorios de cada parte antes de dar acceso a los campos o a los archivos subidos. Cambiar entre el análisis multipart y la [entrada en búfer o en streaming](../buffered/) lanza `IllegalStateException`.
+
+En los campos de texto, `Content-Type` puede faltar o ser `text/plain`. Si declaras un juego de caracteres, usa UTF-8. Shoostr decodifica el texto como UTF-8 y conserva los caracteres `+` literales.
+
+| Problema | Código de estado de la respuesta |
+| --- | --- |
+| Tipo de medio o juego de caracteres no admitido en un campo de texto | `415` |
+| Entrada multipart mal formada | `400` |
+| Se supera el límite configurado de tamaño o de número de partes | `413` |
+
+Un archivo subido y sus flujos de contenido solo están disponibles mientras se ejecuta el manejador. Léelos ahí o [guarda el archivo subido](../persist-upload/) antes de pasar su contenido a un trabajo posterior. Shoostr elimina los archivos temporales no conservados cuando finaliza el intercambio, lo que puede ocurrir después de que el cliente reciba la respuesta. Mientras el manejador se ejecuta, las lecturas válidas de longitud cero devuelven `0`, incluso al final del flujo.
+
+## Ejemplo
+
+El endpoint lee un título y resume los archivos subidos en `document`, incluidos sus bytes exactos en texto hexadecimal. El límite por parte acota cada lectura binaria. Para calcular la suma de comprobación del cuerpo original de una solicitud sin almacenarlo en búfer, usa la [lectura en streaming](../streaming-input/).
+
+Trata los nombres de archivo enviados como metadatos. Cuando guardes un archivo, elige la ruta en el código de la aplicación.
+
+El ejemplo establece los siguientes límites de análisis.
+
+| Límite | Valor |
+| --- | --- |
+| Cuerpo multipart completo | 8192 bytes |
+| Cada parte de archivo o de texto | 1024 bytes |
+| Número de partes | 8 |
+| Cabeceras por parte | 1024 bytes |
+
+El límite total incluye los delimitadores multipart y las cabeceras. El análisis multipart limita el número de partes con `maxParts`. Las consultas y los formularios codificados en URL usan `maxParameters`. El límite total de multipart es independiente de `maxRequestBytes`.
+
+La aplicación crea el directorio temporal antes del arranque. Si una parte de archivo supera los 128 bytes, se guarda en ese directorio. Este umbral determina dónde se almacena cada archivo. El analizador usa los límites de la tabla para decidir si debe rechazar la solicitud.
+
+<Code code={application} lang="java" title="MultipartExample.java" />
+
+## Prueba
+
+Las pruebas HTTP crean la aplicación con `MultipartExample.application(directory)`. `TestServer` la inicia en un puerto libre de la interfaz de bucle local y la detiene al cerrar el entorno de prueba.
+
+Las pruebas envían cuerpos multipart reales con campos de texto, varios archivos con el mismo nombre, contenido binario y un nombre de archivo vacío. Ponen a prueba los cuatro límites de análisis, comprueban `400` cuando los metadatos de una parte están mal formados y `415` cuando no se admite la representación de un campo de texto, y verifican que el análisis multipart impide las lecturas en búfer y en streaming.
+
+La prueba de escritura en disco cuenta los archivos temporales desde el manejador. Un archivo de 128 bytes no genera ninguno y uno de 129 bytes genera uno. La prueba usa Awaitility, una biblioteca de pruebas adicional, para esperar a que desaparezcan los archivos temporales tras la respuesta. Otra prueba comprueba que al construir la aplicación se rechazan tanto la ruta de un archivo como `null` si se proporcionan como directorio de almacenamiento.
+
+<Code code={test} lang="java" title="MultipartExampleTest.java" />
+
+## Siguiente paso
+
+A continuación, [guarda un archivo subido](../persist-upload/) para que la aplicación se haga cargo del contenido aceptado.

@@ -1,0 +1,48 @@
+---
+title: "以 JSON 格式返回 Problem Details"
+description: "以 application/problem+json 格式返回符合 RFC 9457 的 Problem Details，明确指定 HTTP 状态码，仅公开可安全披露的错误字段。"
+next:
+  label: "自定义自动生成的错误响应"
+  link: ../statuses/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/08-errors/src/main/java/io/github/suppierk/shoostr/example/errors/ProblemDetailsExample.java?raw';
+import test from '../../../../../../examples/08-errors/src/test/java/io/github/suppierk/shoostr/example/errors/ProblemDetailsExampleTest.java?raw';
+
+## 说明
+
+以 <a href="https://www.rfc-editor.org/rfc/rfc9457.html" target="_blank" rel="noopener noreferrer">Problem Details</a>（RFC 9457 定义的格式）返回 API 错误。Shoostr 的 `ProblemDetails` 模型保存响应中的公开字段。本示例使用 `app.codec(codec)` 注册 JSON 编解码器，对这些字段进行编码。
+
+1. 使用要发送的字段构建 `ProblemDetails`。
+2. 使用 `response.status(...)` 设置 HTTP 状态码。
+3. 将 `application/problem+json` 和 `toMap()` 返回的 Map 传给类型化的辅助方法 `response.body(...)`。编解码器会对该 Map 进行编码。
+
+如果响应体中包含 `status` 成员，请使用与 HTTP 响应相同的状态码。
+
+- 标准成员都是可选的。`toMap()` 会省略未设置的成员。
+- 扩展成员位于顶层。构建器会拒绝标准成员保留的名称。
+
+说明文字应面向客户端编写。异常消息和内部诊断信息不应对外公开。
+
+## 示例
+
+`/items/42` 的处理器抛出 `NotFoundException`。其路由作用域的渲染器将 HTTP 状态码和 JSON 中的 `status` 都设为 `404`。返回的问题描述还包含类型、标题、公开的详细说明、实例的 URI 引用，以及数值类型的扩展成员 `itemId`。渲染器将 Map 传给 `response.body(...)`，再由 `JacksonCodec` 使用 Jackson 2 的 `jackson-databind` 进行编码。
+
+请选择你的 JSON 序列化器能够编码的扩展值。`ProblemDetails` 会将扩展中的 Map 和列表递归复制到不可修改的容器中。其他对象和 Map 的键仍与调用方共享。`toMap()` 每次返回一个新的、顶层可变的 Map，供编码使用。
+
+有关渲染器的选择规则，请参阅[异常处理](../exceptions/)。有关使用编解码器转换对象，请参阅 [JSON 编解码器指南](../../json/codec/)。
+
+<Code code={application} lang="java" title="ProblemDetailsExample.java" />
+
+## 测试
+
+`TestServer` 使用 `ProblemDetailsExample.application()` 创建的应用，在环回接口的可用端口上启动它，并在自身关闭时停止应用。
+
+测试检查 HTTP 状态码 `404`、媒体类型 `application/problem+json`，以及解析后的标准成员和扩展成员。测试还验证 `42` 两侧的引号在 JSON 编码和解析后仍然保留，并且响应体不包含私有的故障消息。
+
+<Code code={test} lang="java" title="ProblemDetailsExampleTest.java" />
+
+## 下一步
+
+接下来，[自定义自动生成的状态响应](../statuses/)，为路由故障设置专门的表示形式。

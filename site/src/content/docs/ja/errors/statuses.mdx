@@ -1,0 +1,55 @@
+---
+title: "自動生成されるエラーレスポンスをカスタマイズする"
+description: "自動生成される 404 と 405 のレスポンスをカスタマイズし、Allow ヘッダーを保持します。利用できないルートにはローカルのエラーレンダラーを選びます。"
+next:
+  label: "条件に応じてルートの有効・無効を切り替える"
+  link: ../../routing/conditions/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/08-errors/src/main/java/io/github/suppierk/shoostr/example/errors/GeneratedStatusExample.java?raw';
+import test from '../../../../../../examples/08-errors/src/test/java/io/github/suppierk/shoostr/example/errors/GeneratedStatusExampleTest.java?raw';
+
+## 説明
+
+エンドポイントのハンドラーを呼び出す前に Shoostr が生成する `404`、`405`、`501` のレスポンスをカスタマイズします。この例では、ステータスレンダラーを使って `404` と `405` に独自のテキストを返します。`501` も同じ方法で登録できます。
+
+| ステータスが発生する状況 | レスポンスを提供するもの |
+| ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------- |
+| どのパスに対しても、Shoostr がリクエストメソッドを認識できない（`501`）。 | アプリケーション全体のステータスレンダラー（登録されている場合）。 |
+| メソッドは認識できるが、一致するパスがない（`404`）か、パスがそのメソッドに対応していない（`405`）。 | アプリケーション全体のステータスレンダラー（登録されている場合）。 |
+| `when(...)` の条件により、選択されたエンドポイントが利用できない（`404`）。 | ローカルのステータスレンダラー。設定されていない場合は、アプリケーション全体のステータスレンダラー。 |
+| ハンドラーが `NotFoundException` をスローする（`404`）。 | 登録されていれば[例外レンダラー](../exceptions/)、なければ Shoostr のデフォルトのエラーレスポンス。 |
+| ハンドラーが `response.status(...)` で `404` を設定する。 | ハンドラー自身がレスポンスを提供します。 |
+
+アプリケーション全体のレンダラーは、起動前に `app.status(status, handler)` で登録します。この例では、`404` に `HttpStatusCodes.NOT_FOUND.value()`、`405` に `HttpStatusCodes.METHOD_NOT_ALLOWED.value()` を使っています。Shoostr はレンダラーを呼び出す前にステータスを設定し、`405` では必須の `Allow` ヘッダーを保持します。同じステータスに対する 2 つ目のアプリケーション全体のレンダラーは拒否されます。Shoostr がこれらのステータスをどう使い分けるかについては、[メソッドルーティングのガイド](../../routing/methods/)を参照してください。
+
+## 実装例
+
+`path(...)` は、エンドポイントを `/reports` の下にまとめます。その設定用コールバックは、ルートとグループを設定するための Shoostr の組み込みオブジェクト `Lifecycle` を受け取ります。このオブジェクトの `status(...)` を呼び出すと、グループの `404` レンダラーを登録できます。
+
+`when(() -> false, ...)` を指定すると、`/reports/daily` は選択された後に利用不可になります。生成される `404` には `Cache-Control: no-store` が維持されます。Shoostr がこれらの条件をいつ評価するかについては、[条件付きルーティングのガイド](../../routing/conditions/)を参照してください。
+
+ローカルのステータス設定は、選択されたエンドポイントに適用されます。この例では、URL が `/reports` で始まっていても、一致するルートがなければアプリケーション全体のレンダラーが使われます。
+
+| リクエスト | 結果 |
+| ---------------------- | ----------------------------------------------------------------------------------- |
+| `GET /reports/daily` | `404`。グループのレンダラーが `Report unavailable` を返します。 |
+| `GET /reports/missing` | `404`。アプリケーション全体のレンダラーが `Route not found` を返します。 |
+| `POST /reports/daily` | `405`。アプリケーション全体のレンダラーが `Method unavailable` を返します。`Allow` には `GET` が含まれます。 |
+| `GET /thrown` | `404`。ボディは、この例外のデフォルトである `Not Found` です。 |
+| `GET /manual` | `404`。ボディは `Chosen by the handler` です。 |
+
+<Code code={application} lang="java" title="GeneratedStatusExample.java" />
+
+## テスト
+
+`TestServer` は、`GeneratedStatusExample.application()` で作成したアプリケーションをループバックインターフェースの空きポートで起動し、フィクスチャを閉じるとアプリケーションも停止します。
+
+HTTP テストでは、ルーターが生成するレスポンス、スローされた例外、ハンドラーが設定したステータスを区別します。利用できないエンドポイントがローカルのレンダラーを使い、`Cache-Control: no-store` を維持することと、`405` レスポンスの `Allow` に許可されたメソッドが残ることを確認します。
+
+<Code code={test} lang="java" title="GeneratedStatusExampleTest.java" />
+
+## 次のステップ
+
+次に、[ルートの有効条件を設定](../../routing/conditions/)し、条件によるマッチングとハンドラーの失敗を区別します。

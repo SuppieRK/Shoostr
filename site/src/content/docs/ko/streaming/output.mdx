@@ -1,0 +1,51 @@
+---
+title: "끝이 있는 응답을 스트리밍하기"
+description: "응답을 조각으로 나눠 보내거나 크기가 제한된 버퍼로 입력 데이터를 스트리밍합니다. 핸들러가 끝나기 전에 출력을 플러시하고 성공 여부와 관계없이 입력 리소스를 해제합니다."
+next:
+  label: "서버 전송 이벤트(SSE) 보내기"
+  link: ../sse/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/10-streaming/finite/src/main/java/io/github/suppierk/shoostr/example/streaming/FiniteStreamingExample.java?raw';
+import test from '../../../../../../examples/10-streaming/finite/src/test/java/io/github/suppierk/shoostr/example/streaming/FiniteStreamingExampleTest.java?raw';
+
+## 설명
+
+핸들러가 실행되는 동안 출력을 전송합니다. `response.startStream(...)`로 조각을 쓰거나 입력 소스를 `response.input(...)`에 전달하세요. 두 방식 모두 길이가 정해진 본문의 크기 제한을 받지 않으며, 크기가 제한된 출력 버퍼를 사용합니다.
+
+버퍼 용량은 한 번에 전송 대기할 수 있는 바이트 수를 제한합니다. 핸들러와 전송 계층이 스트림을 열어 두는 동안 대용량 전송은 버퍼를 플러시하고 재사용할 수 있습니다.
+
+- 버퍼는 필요에 따라 커지며 기본 용량은 최대 8KiB(8,192바이트)입니다. 가득 차면 자동으로 플러시됩니다.
+- 버퍼가 가득 차기 전에 대기 중인 바이트를 보내려면 `flush()`를 호출하세요. 어떤 방식의 플러시든 전송 계층이 버퍼 사용을 마칠 때까지 기다립니다. 이 대기가 핸들러에 배압으로 작용합니다. 바이트는 그보다 나중에 클라이언트에 도착할 수 있습니다.
+- 핸들러가 반환되면 Shoostr가 남은 바이트를 모두 전송합니다.
+- Shoostr의 버퍼 용량을 변경하려면 `new Shoostr(options)`를 생성하기 전에 `options.setStreamBufferBytes(16_384)`를 호출하세요. Jetty의 네이티브 출력 버퍼 설정은 전송 계층에 적용됩니다. [애플리케이션 설정](../../application/server-options/)을 참고하세요.
+
+스트림을 시작하면 선택한 상태 코드와 헤더가 커밋됩니다. 커밋 후 오류가 발생하면 Shoostr가 전송을 중단합니다. [예외 처리](../../errors/exceptions/)를 참고하세요.
+
+- 스트림을 시작하기 전에 상태 코드와 헤더를 설정하세요.
+- 응답마다 출력 모드를 하나만 선택하세요. 교체할 수 있는 출력에는 [길이가 정해진 응답 본문](../../responses/bodies/)을, 경로로 전송을 준비하려면 [파일 다운로드](../../resources/downloads/)를 사용하세요.
+- `Stream.write(String)`은 항상 UTF-8로 인코딩합니다. 다른 문자 집합을 사용하려면 콘텐츠 유형에 선언하고, 텍스트를 직접 인코딩한 뒤 결과 바이트를 쓰세요.
+
+## 예제
+
+`/chunks` 핸들러는 레코드 두 개를 쓰기 전에 CSV 헤더를 플러시합니다. `/input` 핸들러는 보고서를 열고 그 소스를 `response.input(...)`에 전달합니다. 이 호출은 읽기나 쓰기에 실패한 경우를 포함해 끝날 때 소스를 닫습니다.
+
+- 핸들러가 실행되는 동안 핸들러 스레드에서만 응답과 스트림을 사용하세요. 응답을 완료하는 일은 Shoostr가 담당합니다.
+- 직접 연 다른 입력 소스는 사용이 끝나면 닫으세요.
+- HTTP 교환에 대한 허가는 핸들러가 반환된 뒤의 마지막 전송 쓰기를 포함해 요청이 최종 완료될 때까지 유지하세요. [동시 스트림 수 제한](../../lifecycle/stream-admission/)을 참고하세요.
+- 클라이언트 연결이 끊기면 출력 데이터가 아직 대기 중일 때도 교환이 중단될 수 있습니다.
+
+이벤트 단위의 프레이밍과 클라이언트 재전송에는 [서버 전송 이벤트](../sse/)를 사용하세요.
+
+<Code code={application} lang="java" title="FiniteStreamingExample.java" />
+
+## 테스트
+
+`TestServer`는 `FiniteStreamingExample.application(report)`로 만든 애플리케이션을 루프백 인터페이스에서 사용 가능한 포트로 시작하고 종료도 담당합니다. 테스트는 길이가 정해진 본문의 기본 제한보다 큰 입력을 바이트 단위로 모두 비교하고, 핸들러가 아직 멈춰 있는 동안 클라이언트가 플러시된 CSV 헤더를 읽는지 확인합니다. 또한 성공했을 때와 읽기 오류로 이미 커밋된 응답이 중단되었을 때 입력 소스가 닫히는지 검증합니다.
+
+<Code code={test} lang="java" title="FiniteStreamingExampleTest.java" />
+
+## 다음 단계
+
+다음으로 [서버 전송 이벤트를 보내](../sse/)면서 HTTP로 텍스트 이벤트 피드를 프레임 단위로 전송해 보세요.

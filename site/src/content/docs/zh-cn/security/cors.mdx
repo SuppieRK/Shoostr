@@ -1,0 +1,93 @@
+---
+title: "使用 CORS 允许跨源请求"
+description: "为指定的浏览器来源配置 CORS。允许浏览器读取携带凭据的请求所对应的响应，处理预检请求，并公开指定的响应头。"
+next:
+  label: "信任代理请求头并解析转发的元数据"
+  link: ../proxies/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/14-security/src/main/java/io/github/suppierk/shoostr/example/authentication/CorsExample.java?raw';
+import test from '../../../../../../examples/14-security/src/test/java/io/github/suppierk/shoostr/example/authentication/CorsExampleTest.java?raw';
+
+## 说明
+
+通过跨源资源共享（CORS），可以告知浏览器哪些源能够读取响应，以及预检通过后允许发送哪些内容。请另行通过[身份验证](../authentication/)核实调用方的身份。
+
+1. 构建 `CorsPolicy`，指定允许的源、方法和请求头，然后将其传给 `new Cors(policy)`。
+2. 在路由或路由组的配置回调中，使用传入的 `Lifecycle` 调用 `lifecycle.withExtension(cors)`。Shoostr 在首次选用时完成共享初始化。
+3. 要将该策略用作应用默认策略，请在注册路由前调用 `app.withExtension(cors)`。对于要排除的路由或路由组，请调用 `lifecycle.withoutExtension(cors)`。
+
+路由组会将所选配置传给在该组下注册的所有后代，包括静态资源挂载点和 SSE 路由。单独注册的端点使用自己的作用域，即使其 URL 以该组的前缀开头也是如此。
+
+- 子项继承完整策略。要替换策略，请调用 `lifecycle.withExtension(cors).policy(replacement)`。
+- 替换策略对未指定的设置使用自身的默认值，源、方法和请求头也使用自己的集合。父级和同级策略在各自的作用域内继续生效。
+- 替换策略或在排除后重新启用防护时，请选择同一个 `Cors` 实例。重复选择仍然只生效一次。多次调用 `policy(...)` 时，以最后提供的完整策略为准。
+
+| 设置 | 独立策略的默认值和限制 |
+| --- | --- |
+| 源 | 默认不允许任何源。请指定确切的源，包括 URL 方案和非默认端口。不要包含路径或末尾斜杠。 |
+| 方法 | `GET` 和 `HEAD`。空集表示不允许任何方法。`allMethods()` 允许所有语法有效的方法标记。 |
+| 允许的请求头 | 仅限浏览器安全列表中的请求头。 |
+| 公开的响应头 | 仅限浏览器安全列表中的响应头。 |
+| 凭据 | `false`。允许携带凭据的跨源共享时，请指定确切的源，并逐一列出要公开的响应头。 |
+| 最长缓存时间 | 5 秒。设为 `0` 可禁用浏览器的预检缓存。 |
+
+源或头字段集合中出现通配符时，它会取代该集合中的所有其他值。预检响应会列出请求中已通过验证的方法和请求头，即使策略对方法或请求头使用了通配符也是如此。参见 [Fetch 规范中的 CORS 协议](https://fetch.spec.whatwg.org/#http-cors-protocol)。
+
+浏览器发起预检时，会发送带有 `OPTIONS` 方法的请求，并包含 `Origin` 和 `Access-Control-Request-Method`，不携带凭据。参见 [Fetch 规范中的凭据规则](https://fetch.spec.whatwg.org/#cors-protocol-and-credentials)。
+
+- Shoostr 在身份验证、CSRF 检查和原生会话处理之前，使用预检中指定的目标方法查找目标端点。
+- 预检通过后返回 `204`，并附上配置的缓存有效期和必要的 `Vary` 字段。Shoostr 无需 `OPTIONS` 处理器即可处理预检。
+- 应用级请求头准入钩子仍会执行。预检通过时，会跳过身份验证、CSRF 检查、原生会话处理、目标路由条件、局部钩子和目标处理器。
+
+| 预检结果 | 状态码 |
+| --- | --- |
+| 已注册目标的策略允许共享 | `204` |
+| 已注册目标的策略拒绝共享，或该目标没有 CORS 策略 | `403` |
+| CORS 字段格式有误 | `400` |
+| 请求的路径或方法没有对应目标 | 按常规返回 `404` 或 `405` |
+
+即使浏览器使用了缓存的预检结果，Shoostr 仍会检查实际跨源请求。权限不足时，会在调用处理器之前返回 `403`，不授予共享权限。CORS 输入格式有误时返回 `400`。一旦实际请求通过 CORS 检查，身份验证失败和框架生成的错误响应也会保留适用的共享响应头及 `Vary` 头，即使响应被重置过也是如此。
+
+没有 `Origin` 的请求和同源请求按常规路由处理。普通 `OPTIONS` 请求使用自身的路由及其策略。对某个路由排除 CORS 后，常规 HTTP 访问仍然可用，实际请求不再自动获得共享权限，也不会因来源而被拒绝。请通过 [CSRF 防护](../csrf/)保护基于 Cookie 的写操作。对于 WebSocket，请在[握手时检查 Origin](../../websockets/managed/)，验证浏览器的源。
+
+构建器中设置集合的方法要求至少提供一个值，还可传入其他参数。如果集合由计算得出，或需要显式指定空集，请传入一个集合。每次调用都会替换相应设置，`build()` 会验证完整策略。`new Cors(policy)` 和作用域内的策略替换操作都会验证并复制传入的策略。作用域配置器只在注册期间接受更改。
+
+| 访问器 | 配置的头字段 |
+| --- | --- |
+| `policy.allowedHeaders()` | 预检允许的请求头。 |
+| `policy.exposedHeaders()` | 浏览器脚本可以读取的额外响应头。 |
+
+两个访问器都返回不可修改的 `HttpHeaders` 集合。调用 `cors.policy()` 可获得扩展实例基础策略的防御性副本。如果应用的其他部分需要替换策略中的头字段名，请用变量保存该策略。
+
+## 示例
+
+应用策略允许 `https://app.example` 读取 `GET` 和 `POST` 的响应。预检可以请求使用 `Authorization` 和 `Content-Type`，脚本可以从实际响应中读取 `X-Request-Id`。该策略允许携带凭据的跨源共享，并将预检缓存有效期设为 600 秒。
+
+| 作用域 | 策略 |
+| --- | --- |
+| 应用默认配置，包括 `/messages` | 使用上述应用策略。 |
+| `/reports` 路由组 | 用允许源 `https://reports.example` 和请求头 `X-Report-Format` 的策略替换默认策略。禁用携带凭据的共享和预检缓存。 |
+| `/health` | 排除 CORS，仍可通过普通 HTTP 访问。 |
+| 单独注册的 `/reports/outside`（仅用于测试） | 使用应用默认配置。 |
+
+报表端点对来自应用源的请求返回 `403`。消息端点对来自报表源的请求返回 `403`。
+
+<Code code={application} lang="java" title="CorsExample.java" />
+
+## 测试
+
+测试使用 `CorsExample.application()` 创建应用，并通过 `TestServer` 在环回接口的可用端口上启动它。测试服务器负责关闭应用。
+
+- 预检测试检查响应字段、策略的完整替换以及对不允许的方法、源和请求头的拒绝。
+- 路由测试确认找不到目标时不会授予共享权限，并检查健康检查路由的排除设置，以及单独注册的路由使用的应用默认策略。
+- 用于身份验证的测试组件在处理实际请求时抛出 `AuthenticationRequiredException`。预检成功，随后的实际请求收到带有共享响应头的 `401` 响应。
+
+这些 HTTP 测试检查服务器返回的状态码和响应头。要验证浏览器如何执行策略以及是否发送 Cookie，需要进行浏览器测试。
+
+<Code code={test} lang="java" title="CorsExampleTest.java" />
+
+## 下一步
+
+接下来，[配置可信代理](../proxies/)，将浏览器策略与对代理转发信息的信任分开处理。

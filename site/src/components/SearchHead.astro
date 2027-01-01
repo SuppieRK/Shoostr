@@ -2,7 +2,12 @@
 import DefaultHead from '@astrojs/starlight/components/Head.astro';
 import { agentLinks } from '../agent-links.mjs';
 
-const { title, description } = Astro.locals.starlightRoute.entry.data;
+const route = Astro.locals.starlightRoute;
+// GitHub Pages serves one 404.html. Starlight would advertise a nonexistent /404/ for each language.
+if (route.entry.id === '404') {
+  route.head = route.head.filter(({ attrs }) => !attrs?.hreflang);
+}
+const { title, description } = route.entry.data;
 const searchTitle = title.replaceAll('-', ' ');
 const links = agentLinks(Astro);
 ---

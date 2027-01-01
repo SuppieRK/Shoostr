@@ -1,0 +1,70 @@
+---
+title: "Protéger les écritures avec cookies contre les attaques CSRF"
+description: "Protégez les écritures du navigateur avec un jeton lié à la session. Vérifiez l’origine et rejetez les anciens jetons après le renouvellement de l’ID de session ou l’invalidation de la session."
+next:
+  label: "Gérer la connexion et la déconnexion avec des cookies de session"
+  link: ../login-logout/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/14-security/src/main/java/io/github/suppierk/shoostr/example/authentication/CsrfProtectionExample.java?raw';
+import test from '../../../../../../examples/14-security/src/test/java/io/github/suppierk/shoostr/example/authentication/CsrfProtectionExampleTest.java?raw';
+
+## Description
+
+Lorsque le navigateur envoie automatiquement des cookies d’authentification, exigez un jeton lié à la session pour les requêtes qui modifient l’état. La protection contre la falsification de requêtes intersites (CSRF) vérifie ce jeton et l’origine de la requête avant d’exécuter le gestionnaire. Cet exemple utilise `Csrf` pour protéger la modification d’une préférence de session et le renouvellement de l’identifiant de session.
+
+1. Activez les [sessions natives](../sessions/). Le démarrage échoue si un point de terminaison protégé ne prend pas en charge les sessions.
+2. Créez une instance de `Csrf`. Dans la fonction de configuration de la route ou du groupe, sélectionnez cette instance sur l’objet `Lifecycle` fourni en appelant `lifecycle.withExtension(csrf)`. Shoostr effectue la configuration commune lors de la première sélection.
+3. Pour protéger les routes par défaut, appelez `app.withExtension(csrf)` avant de les enregistrer. Appelez `lifecycle.withoutExtension(csrf)` sur les routes ou les groupes à exclure.
+
+Les routes enfants héritent de la protection. Même si vous sélectionnez plusieurs fois la même instance, le contrôle n’a lieu qu’une fois. Après une exclusion, les descendants ne peuvent réactiver que l’instance d’origine.
+
+Transmettez la valeur de `csrf.token(request)` dans le corps d’une réponse ou dans une page. Pour une requête utilisant une méthode HTTP non sûre, envoyez cette valeur une seule fois dans un en-tête `X-CSRF-Token` ou un champ de formulaire `_csrf`. Si les deux canaux sont utilisés, la requête échoue même si les valeurs concordent. Shoostr conserve le jeton attendu dans la session native et le lie à l’identifiant actuel. Le cookie de session contient cet identifiant. Protégez-le avec HTTPS et des attributs de cookie adaptés. Évitez de stocker les réponses contenant un jeton dans des caches partagés et d’inclure les jetons dans les URL. Consultez les [recommandations de l’OWASP sur les jetons de synchronisation](https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html#synchronizer-token-pattern).
+
+Une requête protégée utilisant une méthode non sûre nécessite une session existante, un seul jeton valide et une origine autorisée. Par défaut, l’origine de la requête doit correspondre à l’origine de destination effective. Shoostr vérifie d’abord `Origin` et n’utilise `Referer` qu’en l’absence de `Origin`. Il rejette la requête si l’information sur l’origine est absente, mal formée, ambiguë ou non fiable.
+
+Pour autoriser d’autres origines dans le navigateur, utilisez `Csrf.builder().trustedOrigins(...)` avec des origines HTTP(S) exactes. Fournissez une première origine, éventuellement suivie d’un nombre variable d’autres origines, ou passez un ensemble. Le constructeur les valide lors de l’appel à `build()`. Les scripts du navigateur qui accèdent à une autre origine nécessitent aussi une [politique CORS](../cors/).
+
+| Opération | Comportement du jeton |
+| --- | --- |
+| `csrf.token(request)` | Crée une session si nécessaire et renvoie un jeton stable et imprévisible pour son identifiant actuel. |
+| `request.renewSessionId()` | Conserve les attributs de session et invalide immédiatement l’ancien jeton. Le prochain appel à `token(request)` crée un jeton pour le nouvel identifiant. |
+| `session.invalidate()` | Supprime la session et le jeton attendu. Obtenez une nouvelle session et un nouveau jeton avant la prochaine écriture protégée. |
+
+Réutilisez le jeton tant que l’identifiant de session pour lequel il a été émis reste valide. La persistance et la cohérence entre les instances de l’application dépendent du stockage configuré pour les sessions natives.
+
+Ajoutez l’authentification aux routes qui exigent une identité vérifiée. Elle s’exécute avant les hooks d’admission locaux, dont le contrôle CSRF. Un point de terminaison public de connexion peut exclure l’authentification tout en conservant le contrôle CSRF avant l’exécution du gestionnaire des identifiants. Pour la vérification des identifiants et les transitions de session, consultez l’[exemple de connexion et de déconnexion](../login-logout/).
+
+:::caution[Hébergez les scripts non fiables sur un hôte distinct]
+
+Ne servez du HTML exécutable et du JavaScript depuis l’origine de confiance de l’application que si vous faites confiance à ce code. Les scripts de même origine peuvent obtenir des jetons et envoyer des requêtes avec les cookies de l’utilisateur, quels que soient les groupes de routes, les instances d’extensions ou les noms de cookies.
+
+Pour les applications qui ne se font pas mutuellement confiance, utilisez des origines distinctes sur des hôtes distincts et limitez les cookies à leur hôte respectif. La portée des cookies s’étend à plusieurs ports. L’attribut `Path` détermine les chemins auxquels le navigateur envoie le cookie. Les scripts de même origine peuvent toujours envoyer des requêtes à ces chemins. Consultez la [RFC 6265](https://www.rfc-editor.org/rfc/rfc6265.html#section-8.5).
+
+:::
+
+## Exemple
+
+| Route | Comportement |
+| --- | --- |
+| `GET /csrf-token` | Renvoie le jeton de session avec `Cache-Control: no-store`. |
+| `GET /preferences` | Lit le thème de la session ou renvoie `unset`. |
+| `POST /preferences` | Effectue le contrôle CSRF puis accepte `light` ou `dark`. Si la valeur est incorrecte ou absente, le gestionnaire lève `BadRequestException` et le serveur renvoie `400`. |
+| `POST /session/renew` | Effectue le contrôle CSRF avec la session actuelle, renouvelle son identifiant et renvoie un nouveau jeton avec `Cache-Control: no-store`. |
+
+Réservez les changements d’état aux méthodes HTTP non sûres. La protection CSRF laisse passer `GET`, `HEAD`, `OPTIONS` et `TRACE` sans vérifier de jeton.
+
+<Code code={application} lang="java" title="CsrfProtectionExample.java" />
+
+## Test
+
+Les tests démarrent `CsrfProtectionExample.application()` avec `TestServer` sur un port libre de l’interface de bouclage. L’utilitaire de test se charge d’arrêter l’application.
+
+Ils vérifient via HTTP la réutilisation du jeton, `Cache-Control: no-store` et les deux canaux de transmission du jeton. Si la session, le jeton ou l’origine manque ou n’est pas valide, le serveur renvoie `403` avant toute écriture. Les tests couvrent aussi le recours à `Referer`, une route sans l’extension sélectionnée et le rejet de l’ancien jeton après le renouvellement de l’identifiant.
+
+<Code code={test} lang="java" title="CsrfProtectionExampleTest.java" />
+
+## Étape suivante
+
+Ensuite, [coordonnez la connexion et la déconnexion](../login-logout/) pour associer vérification des identifiants, état de la session et protection des écritures.

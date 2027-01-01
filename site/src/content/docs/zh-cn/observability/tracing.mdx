@@ -1,0 +1,73 @@
+---
+title: "使用 OpenTelemetry 追踪 HTTP 请求"
+description: "使用 OpenTelemetry 追踪 HTTP 请求。在端点执行器之间传递上下文，并使用应用管理的 SDK 创建子 Span。"
+next:
+  label: "使用 OpenAPI 描述 HTTP 操作"
+  link: ../../openapi/documents/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/15-observability/opentelemetry/src/main/java/io/github/suppierk/shoostr/example/tracing/RequestTracingExample.java?raw';
+import test from '../../../../../../examples/15-observability/opentelemetry/src/test/java/io/github/suppierk/shoostr/example/tracing/RequestTracingExampleTest.java?raw';
+
+## 说明
+
+追踪选定的 HTTP 端点，并跟随其上下文进入工作线程。追踪将跨服务的操作关联起来。服务器 Span 表示请求中由本应用处理的部分，子 Span 表示它执行的工作。本示例将 `OpenTelemetryTracing` 与应用自行管理的 SDK 搭配使用。
+
+配置追踪并选择其适用范围。
+
+1. 在应用代码中配置 OpenTelemetry SDK 的传播器、采样器和导出器。
+2. 将该 SDK 传给 `shoostr-opentelemetry` 中的 `new OpenTelemetryTracing(telemetry)`。
+3. 在路由或路由组的配置回调中，对传入的 `Lifecycle` 调用 `lifecycle.withExtension(tracing)` 来选用该提供者。Shoostr 会自动初始化共享的扩展。
+4. 如需设为应用级默认配置，请在注册路由之前调用 `app.withExtension(tracing)`。使用 `lifecycle.withoutExtension(tracing)` 进行局部排除。
+
+选用扩展后，只会为选定的端点创建 `SERVER` Span。对于未匹配到路由的请求，扩展不会产生 Span。
+
+该提供者在整个请求处理过程中传递追踪上下文。
+
+- 它使用 SDK 中配置的传播器提取传入的上下文。如需读取 `traceparent` 和 `tracestate`，请配置 W3C 传播器。参见 [W3C Trace Context](https://www.w3.org/TR/trace-context/)。
+- 它在调用期间将服务器 Span 设为当前 Span，将其附加到选定的工作线程，并在调用结束时恢复该线程先前的上下文。参见[端点的执行方式](../../lifecycle/executors/)。
+- 对于你自行启动的异步任务，请使用 SDK 传播上下文，并向任务传递独立于请求的值。活动的请求和响应对象仍由当前的请求所有者使用。参见 [OpenTelemetry 上下文传播](https://opentelemetry.io/docs/concepts/context-propagation/)。
+
+使用追踪请求头关联各项操作。调用方的身份验证需另行处理。
+
+已发布的集成构件坐标，请参阅 [Maven 和 Gradle 安装指南](../../start/libraries/)。
+
+## 示例
+
+两个路由都在传入的执行器上运行。
+
+| 路由 | 行为 |
+| --- | --- |
+| `GET /api/items/{id}` | 选用追踪，并在当前服务器 Span 下创建 `load-item` 子 Span。 |
+| `GET /health` | 报告当前是否存在有效的 Span。如果准入时上下文为空，则返回 `traced=false`。 |
+
+共享的初始化也会将请求准入时捕获的 SDK 上下文传递到处理 `/health` 的工作线程。该路由可以将此上下文用于自己的 Span。只有条目路由会让提供者创建服务器 Span。
+
+请求终止时，提供者会结束服务器 Span。
+
+- Span 名称由 HTTP 方法和组合后的路由模板构成，例如 `GET /api/items/{id}`。如果 HTTP 状态码已提交，提供者会加以记录。它不会记录原始请求路径、凭据和异常事件。
+- 传输失败、5xx 响应，或者没有已提交响应的应用失败，都会将 Span 状态设为 `ERROR`。`error.type` 属性按优先顺序取 `transport`、5xx 状态码或 `application`。如果已处理的异常产生 4xx 响应，则 Span 状态保持未设置，除非传输也失败。
+
+采样和导出由你传入的 SDK 决定。如有全局 SDK，请单独配置。在应用关闭期间，以及使用它们的未完成工作结束之前，请保持 SDK 和工作线程池可用。之后由你自行关闭它们。
+
+<Code code={application} lang="java" title="RequestTracingExample.java" />
+
+## 测试
+
+测试通过 `TestServer` 在环回接口的可用端口上启动 `RequestTracingExample.application(telemetry, workers, options)`。应用的关闭由测试服务器负责。测试通过 `afterRequest(...)` 收集独立于请求对象的 `RequestOutcome` 摘要，等到这些摘要后，再检查已结束的 Span。
+
+测试使用 `opentelemetry-sdk`，以及仅用于测试的 `opentelemetry-sdk-testing` 库中的内存导出器，并覆盖平台线程和虚拟线程两种应用执行模式。
+
+- 服务器 Span 延续传入的 W3C 父级上下文。`load-item` 是该服务器 Span 的子 Span。请求结束后，工作线程上没有有效的当前 Span。
+- `/health` 不导出任何 Span。Shoostr 关闭后，工作线程仍可接受任务，SDK 也会导出新的应用 Span。
+- 使用测试 SDK 的默认采样器时，如果远程父 Span 未被采样，则不会导出任何 Span。端点仍会返回相应条目。
+- 失败的请求会导出一个 `ERROR` 服务器 Span，状态码为 `500`，其中不含机密属性或异常事件。
+
+这些测试不涵盖后端对数据的接收。
+
+<Code code={test} lang="java" title="RequestTracingExampleTest.java" />
+
+## 下一步
+
+接下来，[描述 HTTP API](../../openapi/documents/)，发布明确的操作契约。

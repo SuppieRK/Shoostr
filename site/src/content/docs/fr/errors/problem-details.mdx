@@ -1,0 +1,48 @@
+---
+title: "Renvoyer Problem Details au format JSON"
+description: "Renvoyez des Problem Details conformes à la RFC 9457 au format application/problem+json. Précisez le code d’état HTTP et limitez les champs d’erreur aux informations publiables sans risque."
+next:
+  label: "Personnaliser les réponses d’erreur automatiques"
+  link: ../statuses/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/08-errors/src/main/java/io/github/suppierk/shoostr/example/errors/ProblemDetailsExample.java?raw';
+import test from '../../../../../../examples/08-errors/src/test/java/io/github/suppierk/shoostr/example/errors/ProblemDetailsExampleTest.java?raw';
+
+## Description
+
+Renvoyez les erreurs d’API sous forme de <a href="https://www.rfc-editor.org/rfc/rfc9457.html" target="_blank" rel="noopener noreferrer">Problem Details</a>, le format défini par la RFC 9457. Le modèle `ProblemDetails` de Shoostr contient les champs publics de la réponse. Cet exemple enregistre un codec JSON avec `app.codec(codec)` pour les encoder.
+
+1. Construisez un objet `ProblemDetails` avec les champs que vous voulez envoyer.
+2. Définissez le code d’état HTTP avec `response.status(...)`.
+3. Passez `application/problem+json` et la map renvoyée par `toMap()` à la méthode typée `response.body(...)`. Le codec encode la map.
+
+Si vous incluez un membre `status` dans le corps, utilisez le même code dans la réponse HTTP.
+
+- Les membres standard sont facultatifs. `toMap()` omet ceux que vous ne définissez pas.
+- Les membres d’extension apparaissent au premier niveau. Le builder rejette les noms réservés aux membres standard.
+
+Rédigez des explications destinées au client et ne divulguez ni les messages d’exception ni les diagnostics internes.
+
+## Exemple
+
+Le gestionnaire de `/items/42` lève une exception `NotFoundException`. La fonction de rendu de sa portée de routes définit à `404` le code d’état HTTP et le champ JSON `status`. Le problème contient aussi un type, un titre, un détail public, une référence URI d’instance et l’extension numérique `itemId`. La fonction de rendu passe la map à `response.body(...)` et `JacksonCodec` l’encode avec `jackson-databind` de Jackson 2.
+
+Choisissez des valeurs d’extension que votre sérialiseur JSON sait encoder. `ProblemDetails` copie récursivement les maps et les listes des extensions dans des conteneurs non modifiables. Les autres objets et les clés des maps restent partagés avec l’appelant. `toMap()` renvoie une nouvelle map de premier niveau, modifiable, prête à être encodée.
+
+Consultez la [gestion des exceptions](../exceptions/) pour savoir comment la fonction de rendu est choisie. Pour convertir des objets à l’aide d’un codec, consultez le [guide du codec JSON](../../json/codec/).
+
+<Code code={application} lang="java" title="ProblemDetailsExample.java" />
+
+## Test
+
+`TestServer` démarre l’application créée par `ProblemDetailsExample.application()` sur un port disponible de l’interface de bouclage et l’arrête à la fermeture de l’environnement de test.
+
+Le test vérifie le code HTTP `404`, le type de média `application/problem+json` et les membres standard et d’extension après analyse. Il confirme que les guillemets autour de `42` sont conservés lors de l’encodage et de l’analyse du JSON, et que le corps ne contient pas le message d’échec privé.
+
+<Code code={test} lang="java" title="ProblemDetailsExampleTest.java" />
+
+## Étape suivante
+
+Ensuite, [personnalisez les réponses d’erreur générées](../statuses/) pour donner aux échecs de routage leur propre représentation.

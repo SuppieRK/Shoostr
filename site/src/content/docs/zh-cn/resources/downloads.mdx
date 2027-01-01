@@ -1,0 +1,43 @@
+---
+title: "提供文件下载"
+description: "将文件作为带 UTF-8 文件名的附件发送，或在浏览器中内联显示。注册对应的 HEAD 处理器，无需在内存中缓冲整个文件。"
+next:
+  label: "处理文件字节范围和条件请求"
+  link: ../caching/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/09-resources/src/main/java/io/github/suppierk/shoostr/example/resources/DownloadExample.java?raw';
+import test from '../../../../../../examples/09-resources/src/test/java/io/github/suppierk/shoostr/example/resources/DownloadExampleTest.java?raw';
+
+## 说明
+
+发送由应用选定的文件，无需将整个文件加载到内存中。使用 `response.file(...)` 以内联方式输出，或使用 `response.attachment(...)` 在 `Content-Disposition` 中建议下载文件名。两者都按原样发送文件中的字节。
+
+- 提供描述该文件的媒体类型，适用时应包含字符集。
+- Shoostr 以两种形式发送建议的附件名称：ASCII `filename` 和 UTF-8 `filename*`。
+- 附件名称不能为空。Shoostr 会拒绝 ASCII 控制字符和路径分隔符。
+
+请在应用代码中选择路径。如果请求输入会影响路径，请先验证，再传给文件系统。文件输出支持默认文件系统上可读的常规文件。文件传输、有限长度的响应体和流式传输是相互独立的模式，因此每个响应只能选择一种输出模式。如需挂载目录，请使用[静态资源](../static/)。
+
+## 示例
+
+`/file` 端点以内联方式发送 CSV 报告。`/download` 端点将相同的字节作为 `résumé.csv` 提供下载。两个端点都显式注册了 `HEAD`，客户端可以只查看表示形式的响应头。
+
+在传输完成之前，请确保文件可读且内容不变。Shoostr 在处理器运行期间准备传输，并在处理器返回之后发送文件。处理器的 `finally` 块会在传输之前运行，因此请等到传输完成后再删除临时文件。
+
+已准备好的传输仍可能失败。只有在响应提交之前，才能[替换为错误响应](../../errors/exceptions/)。
+
+<Code code={application} lang="java" title="DownloadExample.java" />
+
+## 测试
+
+`TestServer` 使用 `DownloadExample.application(report)` 创建的应用，在环回接口的可用端口上启动它，并在自身关闭时停止应用。
+
+下载测试使用 Java 的 `BodyHandlers.ofFile(...)` 将 HTTP 响应保存到单独的文件，并检查两种形式的文件名。服务器关闭后，测试会验证保存的副本。其他检查区分内联输出和附件，并测试两个显式的 `HEAD` 路由。测试还会在关闭后读取原始报告，确认其存储由调用方管理。
+
+<Code code={test} lang="java" title="DownloadExampleTest.java" />
+
+## 下一步
+
+接下来，[处理条件文件请求](../caching/)，支持验证器和选定的字节范围。

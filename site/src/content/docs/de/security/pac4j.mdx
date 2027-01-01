@@ -1,0 +1,65 @@
+---
+title: "Mit einem direkten pac4j-Client authentifizieren"
+description: "Prüfe HTTP-Basic-Zugangsdaten mit einem direkten pac4j-Client und autorisiere verifizierte Profile für ausgewählte Routen, ohne Sitzungen anzulegen."
+next:
+  label: "Sitzungszustand speichern und Sitzungs-ID erneuern"
+  link: ../sessions/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/14-security/src/main/java/io/github/suppierk/shoostr/example/authentication/Pac4jAuthenticationExample.java?raw';
+import test from '../../../../../../examples/14-security/src/test/java/io/github/suppierk/shoostr/example/authentication/Pac4jAuthenticationExampleTest.java?raw';
+
+## Beschreibung
+
+Verwende den `Pac4j`-Adapter von Shoostr, wenn jede geschützte Anfrage eigene Zugangsdaten enthält. Ein `DirectClient` von pac4j liest diese Daten aus der aktuellen Anfrage und prüft sie, um ein Benutzerprofil zu erhalten. Browseranmeldungen mit Weiterleitungen und Callbacks nutzen indirekte Clients und erfordern eine eigene Integration.
+
+:::note[Benötigte Bibliotheken]
+- `io.github.suppierk:shoostr-pac4j` — Shoostrs pac4j-Adapter.
+- `org.pac4j:pac4j-http` — der `DirectBasicAuthClient`, der in diesem Beispiel verwendet wird.
+
+Die veröffentlichten Koordinaten von Shoostr findest du unter [Installation mit Maven und Gradle](../../start/libraries/).
+:::
+
+1. Konfiguriere den Authentifikator des direkten Clients. Die [HTTP-Client-Referenz für pac4j 6.6](https://www.pac4j.org/6.6.x/docs/clients/http.html) beschreibt die Clienttypen und die Formate der Zugangsdaten.
+2. Erstelle `Pac4j` mit dem konfigurierten Client und einer Challenge für `WWW-Authenticate`. Das Beispiel übergibt außerdem einen Authorizer für die Rollenprüfung. Ändere die Clientkonfiguration nicht, solange die Anwendung Anfragen verarbeitet.
+3. Rufe `lifecycle.withExtension(authentication)` am `Lifecycle`-Objekt auf, das der Konfigurations-Callback der Route oder Gruppe erhält. Shoostr richtet den Adapter bei der ersten Auswahl ein. Vererbung und Ausnahmen beschreibt der Abschnitt [Authentifizierung für Routen](../authentication/).
+
+Doppelte `Authorization`-Felder lehnt der Adapter ab, bevor er den Client aufruft. Bei Anfragen, die diese Prüfung bestehen, führt er die folgenden Schritte nacheinander aus.
+
+1. Der direkte Client liest die Zugangsdaten aus und prüft sie.
+2. Der Adapter ermittelt anhand der geprüften Zugangsdaten ein Profil und prüft, ob es noch gültig ist.
+3. Er ordnet der Anfrage den Principal des Profils zu.
+4. Er übergibt das Profil an den konfigurierten Authorizer.
+
+Fehlende oder abgelehnte Zugangsdaten sowie fehlende oder abgelaufene Profile führen zu `401` mit der konfigurierten Challenge. Lehnt der Authorizer ein verifiziertes Profil ab, lautet der Status `403`.
+
+## Beispiel
+
+Das Beispiel wählt für die Gruppe `/accounts` einen Adapter aus. Der Authentifikator prüft die lokalen Konten und weist `admin` die Rolle `administrator` zu.
+
+| Route | Ergebnis |
+| --- | --- |
+| `/accounts/me` | Gibt den Namen des authentifizierten Aufrufers zurück. |
+| `/accounts/admin` | Gibt `permitted` zurück, wenn der Aufrufer die Rolle `administrator` hat. |
+
+Die festen Passwörter dienen lokalen Tests. Ersetze die Testkonfiguration durch die Zugangsdatenprüfung deiner Anwendung. Verwende für HTTP Basic außerhalb kontrollierter lokaler Tests HTTPS. Siehe [Sicherheitshinweise zu HTTP Basic](https://www.rfc-editor.org/rfc/rfc7617.html#section-4).
+
+Sitzungen und Proxys konfigurierst du auf Anwendungsebene.
+
+- Der Adapter authentifiziert jede geschützte Anfrage, ohne eine Sitzung zu erstellen oder ein Profil darin zu speichern, auch wenn die Anwendung Sitzungen aktiviert hat.
+- Der Sicherheitskontext von pac4j verwendet `request.isEffectivelySecure()`. Liegt eine vertrauenswürdige Angabe zum weitergeleiteten Protokoll vor, gilt diese. Andernfalls prüft der Adapter die direkte TLS-Verbindung. Wenn ein Proxy TLS terminiert, konfiguriere ihn explizit als vertrauenswürdig, bevor du das weitergeleitete Schema verwendest. Siehe [Vertrauenswürdige Proxys](../proxies/).
+
+<Code code={application} lang="java" title="Pac4jAuthenticationExample.java" />
+
+## Test
+
+Die Tests starten `Pac4jAuthenticationExample.application()` mit `TestServer` auf einem freien Loopback-Port. Die Testumgebung übernimmt das Herunterfahren der Anwendung.
+
+Die Tests senden HTTP-Basic-Zugangsdaten und prüfen den ermittelten Principal und die Rollenentscheidung. Fehlende, abgelehnte oder doppelte Zugangsdaten führen zu `401`. Ein verifizierter Leser erhält unter `/accounts/admin` den Status `403`, ein verifizierter Administrator erhält Zugriff. Bei aktivierten Sitzungen prüfen die Tests, dass die Authentifizierung kein Sitzungs-Cookie setzt und eine spätere Anfrage weiterhin keine Sitzung hat.
+
+<Code code={test} lang="java" title="Pac4jAuthenticationExampleTest.java" />
+
+## Nächster Schritt
+
+[Nutze als Nächstes native HTTP-Sitzungen](../sessions/), um Anwendungsdaten über mehrere Browseranfragen hinweg zu erhalten.
