@@ -45,7 +45,7 @@ La ruta `GET /metadata` devuelve la dirección del cliente resuelta por `clientA
 | Método | Qué indica |
 | --- | --- |
 | `isSecure()` | Si la conexión directa a Shoostr utiliza TLS. |
-| `isEffectivelySecure()` | Si el protocolo reenviado por un proxy de confianza es HTTPS, cuando se proporciona. En su ausencia indica si el transporte directo es seguro. El adaptador de pac4j usa este método. |
+| `isEffectivelySecure()` | Indica si el protocolo reenviado por un proxy de confianza es HTTPS, cuando se proporciona. En su ausencia, indica si el transporte directo es seguro. El adaptador de pac4j usa este método. |
 
 Cuando un proxy de confianza recibe HTTPS y reenvía la solicitud por HTTP sin cifrar, si Shoostr acepta la indicación de HTTPS, `isEffectivelySecure()` devuelve `true`. Como la conexión directa no está cifrada, `isSecure()` devuelve `false`. Usa estos métodos para las comprobaciones de seguridad. El esquema de `effectiveUrl()` también puede proceder del texto de la URL solicitada. Consulta los [metadatos de la solicitud](../../request/metadata/) y el [adaptador de pac4j](../pac4j/).
 

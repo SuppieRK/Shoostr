@@ -1,6 +1,6 @@
 ---
 title: "Rastrear solicitudes HTTP con OpenTelemetry"
-description: "Rastrea las solicitudes HTTP con OpenTelemetry. Propaga el contexto entre los ejecutores de los endpoints y crea spans secundarios con un SDK gestionado por tu aplicación."
+description: "Rastrea las solicitudes HTTP con OpenTelemetry. Propaga el contexto entre los ejecutores de los endpoints y crea spans hijos con un SDK gestionado por tu aplicación."
 next:
   label: "Describir operaciones HTTP con OpenAPI"
   link: ../../openapi/documents/
@@ -12,7 +12,7 @@ import test from '../../../../../../examples/15-observability/opentelemetry/src/
 
 ## Descripción
 
-Rastrea un endpoint HTTP seleccionado y sigue su contexto hasta un hilo de trabajo. Una traza conecta operaciones entre servicios. Un span de servidor representa la parte de la solicitud que corresponde a esta aplicación, y los spans secundarios representan el trabajo que realiza. El ejemplo usa `OpenTelemetryTracing` con un SDK gestionado por tu aplicación.
+Rastrea un endpoint HTTP seleccionado y sigue su contexto hasta un hilo de trabajo. Una traza conecta operaciones entre servicios. Un span de servidor representa la parte de la solicitud que corresponde a esta aplicación, y los spans hijos representan el trabajo que realiza. El ejemplo usa `OpenTelemetryTracing` con un SDK gestionado por tu aplicación.
 
 Configura el rastreo y selecciona dónde se ejecuta.
 
@@ -39,7 +39,7 @@ Ambas rutas se ejecutan en el ejecutor proporcionado.
 
 | Ruta | Comportamiento |
 | --- | --- |
-| `GET /api/items/{id}` | Selecciona el rastreo y crea un span secundario `load-item` dentro del span de servidor actual. |
+| `GET /api/items/{id}` | Selecciona el rastreo y crea un span hijo `load-item` dentro del span de servidor actual. |
 | `GET /health` | Indica si hay un span válido activo. Si el contexto de admisión está vacío, devuelve `traced=false`. |
 
 La configuración compartida también transmite al hilo de trabajo de `/health` el contexto del SDK capturado durante la admisión de la solicitud. La ruta puede usar ese contexto para sus propios spans. Solo la ruta de elementos selecciona un span de servidor del proveedor.
@@ -59,9 +59,9 @@ Las pruebas inician `RequestTracingExample.application(telemetry, workers, optio
 
 Las pruebas usan `opentelemetry-sdk` y el exportador en memoria de la biblioteca `opentelemetry-sdk-testing`, incluida solo para pruebas. Cubren los dos modos de ejecución de la aplicación, con hilos de plataforma y con hilos virtuales.
 
-- El span de servidor continúa el span principal W3C entrante. `load-item` es un span secundario de ese span de servidor. Tras la solicitud, el hilo de trabajo no tiene ningún span válido activo.
+- El span de servidor continúa el span padre W3C entrante. `load-item` es un span hijo de ese span de servidor. Tras la solicitud, el hilo de trabajo no tiene ningún span válido activo.
 - `/health` no exporta spans. Después de cerrar Shoostr, el hilo de trabajo sigue aceptando tareas y el SDK exporta un nuevo span de la aplicación.
-- Con el muestreador predeterminado del SDK de pruebas, un span principal remoto no muestreado no produce spans exportados. El endpoint sigue devolviendo su elemento.
+- Con el muestreador predeterminado del SDK de pruebas, un span padre remoto no muestreado no produce spans exportados. El endpoint sigue devolviendo su elemento.
 - Una solicitud fallida exporta un span de servidor `ERROR` con el estado `500` y sin atributos secretos ni eventos de excepción.
 
 La recepción de los datos en el backend queda fuera de estas comprobaciones.

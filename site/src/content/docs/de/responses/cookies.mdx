@@ -36,7 +36,7 @@ Sind sowohl `Max-Age` als auch `Expires` gesetzt, bestimmen Clients mit Unterst�
 
 Die HTTP-Tests erstellen die Anwendung mit `ResponseCookiesExample.application()`. `TestServer` startet sie auf einem freien Loopback-Port und beendet sie beim Schließen der Testumgebung.
 
-Der Client sendet die gespeicherte Einstellung unter `/preferences` zurück, bis die Löschantwort sie ungültig macht. Der Test prüft auch, dass beim Setzen der Einstellung `Cache-Control` ungesetzt bleibt. Eine Testroute ersetzt und löscht ein auf einen bestimmten Pfad beschränktes Cookie namens `theme`. Das Cookie `theme` für den Stammpfad bleibt erhalten. Der Sicherheitstest prüft, dass die Löschantwort den ursprünglichen Pfad sowie `Secure`, `HttpOnly` und `SameSite` beibehält.
+Der Client sendet die gespeicherte Einstellung unter `/preferences` zurück, bis die Löschantwort sie ungültig macht. Der Test prüft auch, dass beim Setzen der Einstellung `Cache-Control` ungesetzt bleibt. Eine Testroute ersetzt und löscht ein auf einen bestimmten Pfad beschränktes Cookie namens `theme`. Das Cookie `theme` für den Stammpfad bleibt erhalten. Der Test für das sichere Cookie prüft, dass die Löschantwort den ursprünglichen Pfad sowie `Secure`, `HttpOnly` und `SameSite` beibehält.
 
 Der Ablauftest prüft, dass der Header neben einem positiven `Max-Age` ein explizites `Expires`-Datum enthält. Der Kopiertest prüft, dass das Original unverändert bleibt und ungültige Attributkombinationen sofort beim Erstellen einer Kopie eine `IllegalArgumentException` auslösen.
 

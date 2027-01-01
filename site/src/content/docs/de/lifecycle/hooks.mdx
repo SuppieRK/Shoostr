@@ -53,7 +53,7 @@ Bewahre `RequestOutcome` für Aufgaben auf, die erst nach Abschluss der Anfrage 
 - `routePattern()` enthält nur die zusammengesetzte registrierte Pfadvorlage, etwa `/jobs/{id}`. Hat Shoostr keinen Endpunkt ausgewählt, ist der Wert `null`.
 - `method()` enthält die ursprüngliche HTTP-Methode.
 
-Verwende `routePattern()` zur Kennzeichnung der Endpunkte in Protokollen und Metriken. Maskiere Sonderzeichen entsprechend dem Ausgabeformat. Fehlerobjekte enthalten unverarbeitete Diagnosedaten. Prüfe sie vor dem Protokollieren und übernimm sie weder in Antwortbodys noch in Metrik-Labels.
+Verwende `routePattern()` zur Kennzeichnung der Endpunkte in Logs und Metriken. Maskiere Sonderzeichen entsprechend dem Ausgabeformat. Fehlerobjekte enthalten unverarbeitete Diagnosedaten. Prüfe sie vor dem Protokollieren und übernimm sie weder in Antwortbodys noch in Metrik-Labels.
 
 Abschluss-Callbacks können auf Transportthreads laufen, denen die threadlokalen Werte des Handlers fehlen. Vermeide blockierende Aufrufe in diesen Callbacks. Löst ein Abschlussbeobachter eine Laufzeitausnahme aus, führt Shoostr die übrigen Beobachter trotzdem aus.
 

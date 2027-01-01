@@ -1,6 +1,6 @@
 ---
 title: "Eingaben vom MCP-Client anfordern und Ressourcenabos aktivieren"
-description: "Nutze MCP-Sampling und Formulare für Eingabeanfragen. Sende Protokolle und Fortschritt gezielt an einzelne Clients und aktiviere Ressourcenabos mit Live-Updates und Sitzungsbereinigung."
+description: "Nutze MCP-Sampling und Formulare für Eingabeanfragen. Sende Logs und Fortschritt gezielt an einzelne Clients und aktiviere Ressourcenabos mit Live-Updates und Sitzungsbereinigung."
 head:
   - tag: title
     content: "Eingaben vom MCP-Client und Ressourcenabos | Shoostr"
@@ -29,7 +29,7 @@ Das öffentliche Beispiel gibt nur einen nicht vertraulichen Dienststatus weiter
 
 Das Tool erfasst den aktuellen Status, lässt den Client die Zielgruppe auswählen und fordert eine darauf abgestimmte Zusammenfassung an. Bei Ablehnung oder Abbruch übernimmt es die Formularantwort ohne anschließendes Sampling. Es prüft akzeptierte Eingaben und lehnt leere oder nicht als Text vorliegende Zusammenfassungen ab. Der Server wartet höchstens zwei Minuten auf jede Clientantwort. Der Client kann ein kürzeres Zeitlimit setzen.
 
-Nur der aufrufende Client erhält die MCP-Protokolle und Fortschrittsmeldungen. Mit dem vom Aufrufer übergebenen `progressToken` meldet der Server den Start, die Bestätigung der Zielgruppe und die Fertigstellung der Zusammenfassung. Ohne Token gibt es keine Fortschrittsmeldungen.
+Nur der aufrufende Client erhält die MCP-Log- und Fortschrittsmeldungen. Mit dem vom Aufrufer übergebenen `progressToken` meldet der Server den Start, die Bestätigung der Zielgruppe und die Fertigstellung der Zusammenfassung. Ohne Token gibt es keine Fortschrittsmeldungen.
 
 Der HTTP-Handler für Aktualisierungen lehnt ungültigen Statustext mit `BadRequestException` und `400` ab. Nach dem Entfernen äußerer Leerzeichen akzeptiert er eine nicht leere Statuszeile mit höchstens 80 UTF-16-Codeeinheiten. Nach der Aktualisierung des gemeinsamen Werts benachrichtigt er über den geliehenen Verwaltungszugriff `mcp.server()` die Abonnenten von `status://current`. Die Ressource unterstützt Abonnements, aber keine Änderungen der Ressourcenliste. Eine Benachrichtigung meldet nur eine Änderung und übermittelt keinen dauerhaften Verlauf. Bei überlappenden Aktualisierungen kann der nächste Lesezugriff bereits einen neueren Wert liefern. Shoostr übernimmt die Bereinigung des nativen Servers. Schließe den geliehenen Server daher nicht selbst.
 

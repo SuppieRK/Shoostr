@@ -15,6 +15,16 @@ const languages = {
     es: 'Español', de: 'Deutsch', fr: 'Français',
 };
 
+const localizedControls = {
+    'zh-CN': {copy: '复制到剪贴板', section: title => `标题为“${title}”的章节`},
+    ja: {copy: 'クリップボードにコピー', section: title => `「${title}」セクション`},
+    ko: {copy: '클립보드로 복사', section: title => `섹션 제목: “${title}”`},
+    ru: {copy: 'Копировать', section: title => `Заголовок раздела «${title}»`},
+    es: {copy: 'Copiar al portapapeles', section: title => `Sección titulada «${title}»`},
+    de: {copy: 'In Zwischenablage kopieren', section: title => `Abschnitt betitelt „${title}“`},
+    fr: {copy: 'Copier dans le presse-papiers', section: title => `Section intitulée « ${title} »`},
+};
+
 test.beforeEach(async ({page}) => {
     await page.route('https://static.cloudflareinsights.com/beacon.min.js', route =>
         route.fulfill({contentType: 'text/javascript', body: ''}));
@@ -97,6 +107,15 @@ test('switching languages keeps the guide and opens a translation report for tha
         await expect(page).toHaveURL(url => url.pathname === basePath + path);
         await expect(page.locator('html')).toHaveAttribute('lang', tag);
         await expect(page.locator('main')).toHaveAttribute('lang', tag);
+        const {copy, section} = localizedControls[tag];
+        const content = page.locator('main .sl-markdown-content');
+        await expect(content.getByRole('button', {name: copy, exact: true})).toHaveCount(2);
+        const headings = content.locator('.sl-heading-wrapper');
+        await expect(headings).toHaveCount(4);
+        for (const heading of await headings.all()) {
+            const title = await heading.getByRole('heading').innerText();
+            await expect(heading.getByRole('link')).toHaveAccessibleName(section(title));
+        }
         await expect(page.locator('link[type="text/markdown"]')).toHaveCount(0);
         await expect(report).toBeVisible();
         const strings = JSON.parse(await readFile(new URL(`../src/content/i18n/${tag}.json`, import.meta.url), 'utf8'));

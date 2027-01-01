@@ -1,4 +1,5 @@
 {
+  "heading.anchorLabel": "标题为“{{title}}”的章节",
   "shoostr.reportTranslation": "在 GitHub 上报告翻译错误",
   "shoostr.routeExample": "应用路由注册",
   "shoostr.scrollToTop": "返回顶部",

@@ -16,7 +16,7 @@ Activez ou désactivez une route pendant l’exécution de l’application. Enre
 
 Utilisez `when(...)` pour enregistrer des routes conditionnelles. Un `BooleanSupplier` lit un indicateur de l’application. Un `Predicate<Request>` examine la requête en cours.
 
-Shoostr sélectionne une route en fonction de la méthode et du chemin. Une fois les contrôles d’admission effectués, y compris l’éventuelle authentification, Shoostr évalue les conditions de la route sélectionnée, du niveau le plus externe au plus interne. Dès qu’une condition renvoie `false`, Shoostr répond `404` avec `Cache-Control: no-store` sans essayer d’autre route correspondante.
+Shoostr sélectionne une route en fonction de la méthode et du chemin. Une fois les contrôles d’admission réussis, y compris l’éventuelle authentification, Shoostr évalue les conditions de la route sélectionnée, du niveau le plus externe au plus interne. Dès qu’une condition renvoie `false`, Shoostr répond `404` avec `Cache-Control: no-store` sans essayer d’autre route correspondante.
 
 Shoostr détermine les méthodes disponibles à partir des routes enregistrées. Même si une route est indisponible, sa méthode peut apparaître dans l’en-tête `Allow` d’une réponse `405` générée par Shoostr.
 

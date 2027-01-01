@@ -1,5 +1,7 @@
 export default {
     themes: ['github-dark', 'github-light'],
+    // Starlight's default mistakes the base path for the language, which leaves the copy button in English.
+    getBlockLocale: ({file}) => file.url?.pathname.slice(import.meta.env.BASE_URL.length).split('/')[0],
     styleOverrides: {
         borderColor: 'var(--line)',
         borderRadius: '10px',

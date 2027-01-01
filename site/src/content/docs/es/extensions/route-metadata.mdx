@@ -49,10 +49,10 @@ Shoostr llama a los métodos de la extensión en estos momentos.
 Ambas interfaces exigen `configure(...)`. Úsalo para registrar el comportamiento en el ámbito recibido y devolver sus ajustes. El catálogo devuelve una `Description`, por lo que `lifecycle.withExtension(catalog).summary(...)` establece la descripción de ese ámbito.
 
 - Lee los ajustes del ámbito superior en `inherited`. El argumento es `null` cuando no hay ajustes heredados.
-- Da a cada ámbito sus propios ajustes modificables. En las selecciones heredadas, Shoostr llama a `configure(...)` sin volver a ejecutar la función de configuración del grupo. Con ajustes independientes, cada ámbito secundario puede cambiar sus propios valores. Un proveedor sin ajustes por ámbito puede devolverse a sí mismo.
+- Da a cada ámbito sus propios ajustes modificables. En las selecciones heredadas, Shoostr llama a `configure(...)` sin volver a ejecutar la función de configuración del grupo. Con ajustes independientes, cada ámbito hijo puede cambiar sus propios valores. Un proveedor sin ajustes por ámbito puede devolverse a sí mismo.
 - Registra el comportamiento de la extensión en el `Lifecycle` recibido. Selecciona las extensiones que colaboran con ella por separado, en la función de configuración de la ruta o del grupo de la aplicación.
 
-La autenticación, CSRF y CORS conservan la instancia seleccionada tanto al heredarse como al excluirse. Al volver a incluirlas se usa la misma instancia. Con CORS, un ámbito secundario puede reemplazar toda la política heredada con `lifecycle.withExtension(cors).policy(replacement)`. El ámbito superior y los del mismo nivel mantienen sus propias políticas. Consulta [CORS](../../security/cors/).
+La autenticación, CSRF y CORS conservan la instancia seleccionada tanto al heredarse como al excluirse. Al volver a incluirlas se usa la misma instancia. Con CORS, un ámbito hijo puede reemplazar toda la política heredada con `lifecycle.withExtension(cors).policy(replacement)`. El ámbito superior y los del mismo nivel mantienen sus propias políticas. Consulta [CORS](../../security/cors/).
 
 Las sesiones HTTP usan la configuración de Jetty de la aplicación y la API de solicitud habitual. Consulta [sesiones](../../security/sessions/).
 
