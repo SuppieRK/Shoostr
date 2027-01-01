@@ -1,0 +1,53 @@
+---
+title: "处理文件字节范围和条件请求"
+description: "返回文件的单个字节范围，检查 If-None-Match 条件，并为 If-Range 使用强版本标识。区分 HTTP 验证器与应用缓存。"
+next:
+  label: "提供静态文件和类路径资源"
+  link: ../static/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/09-resources/src/main/java/io/github/suppierk/shoostr/example/resources/FileCachingExample.java?raw';
+import test from '../../../../../../examples/09-resources/src/test/java/io/github/suppierk/shoostr/example/resources/FileCachingExampleTest.java?raw';
+
+## 说明
+
+允许客户端复用已存在的文件或恢复中断的下载。通过 `response.file(...)` 提供应用选定的文件。Shoostr 提供文件验证器，评估条件头字段，并可逐字节范围提供服务。客户端管理其存储的副本。
+
+对于下方的 `GET` 端点，Shoostr 在考虑范围之前会检查前置条件。前置条件失败将阻止部分响应。`If-Match` 优先于 `If-Unmodified-Since`，`If-None-Match` 优先于 `If-Modified-Since`。
+
+| 请求条件 | 响应 |
+|--------------------------------------------------------------------|---------------------------------------------------|
+| 匹配的 `If-None-Match` 或符合条件的未变更日期 | `304` 无正文或 `Content-Type` |
+| 符合条件的 `If-Match` 或 `If-Unmodified-Since` 前置条件失败 | `412` 无正文 |
+| 一个可满足的字节范围 | `206` 带有 `Content-Range` 和所选字节 |
+| 有效但不满足的范围 | `416` 带有 `Content-Range: bytes */length` |
+| 不支持、多个或格式错误的范围 | 完整的 `200` 表示 |
+
+Shoostr 仅对响应状态本应为 `200` 的 `GET` 请求考虑 `Range`。
+
+[强 ETag](https://www.rfc-editor.org/rfc/rfc9110.html#section-8.8.1) 标识精确修订版，每当文件字节变更时必须更新。当请求包含 `If-Range` 时，Shoostr 仅在头字段匹配文件的当前强 ETag 时才处理范围。弱标签、不匹配的标签或 `If-Range` 中的日期将导致返回完整文件。
+
+在传输完成之前，请确保选定的文件始终可用且内容不变。请参阅[文件下载](../downloads/)。
+
+## 示例
+
+示例提供固定版本的文件。在选择文件之前，先将强 ETag 设为 `"revision-1"`，这样客户端就能在 `If-Range` 中发送该标签。
+
+这个字面量仅适用于示例中的固定版本。对于内容会变化的文件，请提供与版本关联的强标签，或让 Shoostr 生成验证器。
+
+文件响应和[静态资源挂载](../static/)都支持条件请求。选择私有文件之前，必须先检查访问权限。条件请求和范围请求也不例外。
+
+<Code code={application} lang="java" title="FileCachingExample.java" />
+
+## 测试
+
+`TestServer` 在可用回环端口上从 `FileCachingExample.application(file)` 启动应用程序，并在 fixture 关闭时将其关闭。
+
+测试使用一个十字节的文件来检查所选范围或完整响应返回的精确字节。它们检查 ETag 条件优先于日期条件，并且失败的预条件在范围选择之前返回 `412`。
+
+<Code code={test} lang="java" title="FileCachingExampleTest.java" />
+
+## 下一步
+
+接下来，[提供静态资源](../static/) 以挂载目录或类路径资源集合。

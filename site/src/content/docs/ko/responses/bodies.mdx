@@ -1,0 +1,54 @@
+---
+title: "텍스트, 바이트 또는 HEAD 응답 전송하기"
+description: "응답 상태 코드를 설정하고 지정한 문자 집합으로 텍스트를 인코딩하거나 기존 바이트를 전송합니다. 빈 응답이나 HEAD 요청에 대한 응답도 반환합니다."
+next:
+  label: "요청 본문을 텍스트나 바이트로 읽기"
+  link: ../../bodies/buffered/
+prev:
+  label: "요청 매개변수 읽기"
+  link: ../../request/parameters/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/06-responses/src/main/java/io/github/suppierk/shoostr/example/responses/ResponseBodyExample.java?raw';
+import test from '../../../../../../examples/06-responses/src/test/java/io/github/suppierk/shoostr/example/responses/ResponseBodyExampleTest.java?raw';
+
+## 설명
+
+응답 바디를 전송할 방식을 선택합니다. UTF-8을 사용하려면 `text(value)`를, 다른 인코딩을 사용하려면 `text(value, charset)`를, 이미 애플리케이션에서 인코딩한 바이트를 사용하려면 `body(...)`를 사용하세요. 상태를 설정하려면 `status(...)`를 사용하며, 예를 들어 `201` 상태 코드는 `status(HttpStatusCodes.CREATED.value())`와 같이 설정합니다.
+
+텍스트 헬퍼는 바디를 인코딩하는 데 사용하는 문자셋과 함께 `Content-Type`을 설정합니다. 인코딩은 `String.getBytes(Charset)`을 따르며, 잘못된 형식이나 매핑할 수 없는 입력에 대해 대체 바이트를 사용합니다. Java 객체의 경우 명시적인 [JSON 코덱](../../json/codec/)을 사용하세요.
+
+인코딩된 바이트의 경우 바디를 설명하는 `MediaType`를 전달합니다. `MediaType.of(...)`는 맨발 `type/subtype`을 정규화하고 매개변수, 범위, 와일드카드 및 주변 공백을 거부합니다. `withCharset(...)`은 바이트에 문자셋을 표시합니다. `body(...)`에 전달하기 전에 해당 문자셋으로 바이트를 인코딩하세요. 임의의 매개변수를 위해 `String` 콘텐츠 타입 오버로드를 사용하세요. `body(...)`는 바이트 배열을 복사하므로 배열의 후속 변경 사항은 응답에 영향을 주지 않습니다.
+
+[`HEAD` 라우트를 명시적으로 등록하세요](../../routing/methods/). Shoostr는 표현의 메타데이터만 보내고 본문 바이트는 전송하지 않습니다.
+
+`204`, `205`, `304`에 대해서는 바디를 설정하지 않습니다. `HEAD`가 아닌 요청의 경우 Shoostr는 완료 시점에 설정된 비어있지 않은 바디를 거부하며 기본 오류 처리 시 `500`을 반환합니다. 클라이언트가 기존 표현을 재사용할 수 있는 조건부 `GET` 또는 `HEAD`에는 [`304 Not Modified`](https://www.rfc-editor.org/rfc/rfc9110.html#section-15.4.5)를 사용하세요.
+
+## 예제
+
+메시지 엔드포인트는 UTF-8 텍스트와 함께 `201`을 반환하며, `/bytes`는 바이너리 데이터를 전송하고 `/latin1`은 텍스트 헬퍼를 사용하여 ISO-8859-1을 선택합니다. DELETE 핸들러는 `204`를 반환하며, `/message`에 대한 일치하는 `GET` 및 `HEAD` 핸들러는 동일한 표현을 선택하고 HEAD는 전송된 바이트를 억제합니다.
+
+이 예제는 `maxResponseBytes`를 사용하여 유한한 응답 바디를 64 바이트로 제한합니다. 바이트 배열이 해당 제한을 초과하면 `body(...)`는 기존에 배치된 출력을 대체하기 전에 `IllegalArgumentException`을 발생시킵니다.
+
+유한한 출력은 핸들러가 성공적으로 반환할 때까지 배치 상태로 유지됩니다. 다른 바디를 선택하면 이전 바디가 대체됩니다. 응답이 커밋되면 상태, 헤더 및 이미 전송된 바이트는 대체할 수 없습니다. 오류가 발생할 경우 Shoostr가 전송할 수 있는 내용에 대해서는 [예외 복구](../../errors/exceptions/)를 참조하세요.
+
+`Response`는 소유 스레드에서 요청 처리 수명 동안만 사용하세요. Shoostr가 완료 및 클로저를 소유합니다.
+
+파일 출력 및 그 긴 전송 수명을 위해서는 [다운로드 레시피](../../resources/downloads/)를 사용하세요. 핸들러 실행 중 점진적 출력을 위해서는 [응답 스트리밍](../../streaming/output/)을 사용하세요.
+
+<Code code={application} lang="java" title="ResponseBodyExample.java" />
+
+## 테스트
+
+HTTP 테스트는 `ResponseBodyExample.application()`으로 애플리케이션을 생성합니다. `TestServer`는 사용 가능한 루프백 포트에서 애플리케이션을 시작하고, 테스트가 종료되면 이를 종료합니다.
+
+테스트는 UTF-8 텍스트, ISO-8859-1 텍스트, 및 바이너리 출력의 정확한 바이트와 `Content-Type`을 비교합니다. 바디가 설정되지 않았을 때 `204`, `205`, `304`는 콘텐츠를 전송하지 않으며, 핸들러가 비어 있지 않은 바디를 배치할 경우 `500`을 생성합니다. `HEAD` 테스트는 응답 바디가 비어 있는 상태에서 `Content-Length`와 `Content-Type`이 `GET` 표현을 기술하는지 확인합니다.
+
+크기 제한 테스트에서는 0바이트와 64바이트를 허용합니다. 65바이트 본문이 거부되어도 기존에 준비한 내용과 `Content-Type`은 그대로 유지됩니다. 다른 테스트에서는 `body(...)`가 응답을 커밋하지 않으며 원본 배열이 변경되어도 준비된 바이트가 바뀌지 않는지 확인합니다.
+
+<Code code={test} lang="java" title="ResponseBodyExampleTest.java" />
+
+## 다음 단계
+
+다음으로, [제한된 페이로드를 읽기 위한 요청 본문 텍스트 및 바이트 읽기](../../bodies/buffered/)를 수행합니다.

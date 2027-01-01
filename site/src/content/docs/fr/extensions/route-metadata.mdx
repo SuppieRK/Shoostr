@@ -1,0 +1,110 @@
+---
+title: "Créer une extension"
+description: "À partir d’un catalogue de descriptions de routes, créez une extension qui ajoute un traitement réutilisable des requêtes, des paramètres de route typés et des rappels de cycle de vie."
+next:
+  label: "Mesurer les requêtes HTTP avec Micrometer"
+  link: ../../observability/metrics/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/13-extensions/src/main/java/io/github/suppierk/shoostr/example/extensions/RouteCatalogExample.java?raw';
+import test from '../../../../../../examples/13-extensions/src/test/java/io/github/suppierk/shoostr/example/extensions/RouteCatalogExampleTest.java?raw';
+
+## Description
+
+Créer une extension lorsque le comportement réutilisable nécessite sa propre configuration ou son cycle de vie. Pour exécuter quelques callbacks à des phases de requête nommées, enregistrez directement [points d’intervention sur les requêtes](../../lifecycle/hooks/).
+
+Une extension implémente une ou les deux interfaces. Utilisez le même type de paramètres `C` lors de l'implémentation des deux.
+
+- `ApplicationExtension<C>` fournit les valeurs par défaut de l'application.
+- `RouteExtension<C>` prend en charge la sélection sur les routes et les groupes.
+
+Les deux interfaces partagent les méthodes de propriété, de configuration, de démarrage et d'arrêt de l'interface `Extension` scellée. Les callbacks de configuration de route et de groupe reçoivent `Lifecycle`, qui sélectionne les extensions, enregistre les hooks de requête locaux et collecte les métadonnées de route. À l'intérieur de `install(...)`, utilisez `ApplicationCallbacks` pour enregistrer un comportement à l'échelle de l'application.
+
+Cet exemple construit un catalogue de routes à partir de descriptions collectées lors de l'enregistrement. L'extension les compile en une capture fixe avant que l'application ne commence à servir les requêtes.
+
+### Sélectionner une instance de fournisseur
+
+Passez l'instance prévue dans les méthodes d'enregistrement de route réutilisables. Shoostr recherche les sélections par identité d'objet, donc des instances séparées de la même classe ont des paramètres et des contributions distincts.
+
+- Dans un callback de route ou de groupe, sélectionnez-le avec `lifecycle.withExtension(instance)`. La première sélection revend la propriété et appelle `install(...)` une seule fois. L'appel active également la contribution et retourne les paramètres typés du contexte. Sélectionner à nouveau l'instance dans ce contexte retourne les mêmes paramètres sans ajouter une autre contribution.
+- Pour une `ApplicationExtension`, utilisez `app.withExtension(instance)` avant d'enregistrer les routes. Utilisez `app.withExtension(instance, settings -> ...)` pour personnaliser les valeurs par défaut. Les points de terminaison enregistrés héritent de la sélection. Shoostr rejette une deuxième sélection au niveau de l'application de la même instance.
+- Utilisez `lifecycle.withoutExtension(instance)` pour exclure sa contribution contextuelle. Les callbacks d'installation et les ressources propriétaires restent attachés à l'application. Un `withExtension(instance)` plus profond inclut à nouveau le même fournisseur avec ses paramètres conservés.
+
+### Suivez le cycle de vie du fournisseur
+
+Shoostr appelle les méthodes d'extension à ces points.
+
+| Méthode | Objectif et moment d'exécution |
+|--------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `claimOwnership()` | Revendez la propriété avant l'installation. Surchargez cette méthode pour rejeter la réutilisation d'états ou de ressources spécifiques à l'application. Une revendication réussie rend l'application responsable de la nettoyage, même si la configuration ultérieure échoue. |
+| `install(callbacks)` | Configurez l'infrastructure partagée lors de la première sélection. Les callbacks enregistrés ici peuvent voir les requêtes non sélectionnées. Placez le comportement sélectionné dans `configure(...)`. Le collecteur se fige lorsque cette méthode retourne. |
+| `configure(endpoint, inherited)` | Créez les paramètres typés propres à l'extension et enregistrez le comportement pour une route ou un groupe sélectionné. Shoostr l'appelle également lorsqu'un enfant hérite de la sélection. |
+| `beforeStart()` | Finaliser les faits de route collectés et préparer les ressources possédées après l'arrivée des métadonnées de route, avant que l'écouteur n'accepte le trafic. |
+| `beforeStop()` | Signaler rapidement la fin du travail possédé avant l'arrêt natif gracieux, y compris le nettoyage après une installation ou un démarrage incomplets. La disposition finale appartient à `close()`. |
+| `close()` | Libérer les ressources possédées après une revendication de propriété réussie, y compris lorsque l'installation ou le démarrage échoue. Ne pas fermer les dépendances empruntées. |
+
+### Configurer les paramètres hérités
+
+Les deux interfaces nécessitent `configure(...)`. Utilisez-le pour enregistrer un comportement sur l'étendue fournie et retournez ses paramètres. Le catalogue retourne un `Description`, donc `lifecycle.withExtension(catalog).summary(...)` définit la description pour cette étendue.
+
+- Lire les paramètres du parent depuis `inherited`. L'argument est `null` lorsqu'il n'y a pas de paramètres hérités.
+- Donner à chaque étendue ses propres paramètres mutables. Shoostr appelle `configure(...)` pour les sélections héritées sans rejouer le callback de groupe. Des paramètres indépendants permettent à chaque enfant de modifier ses propres valeurs. Un fournisseur sans paramètres locaux à l'étendue peut retourner lui-même.
+- Enregistrer les contributions de l'extension sur le `Lifecycle` fourni. Sélectionner les extensions collaboratrices séparément dans le callback de configuration de route ou de groupe de l'application.
+
+L'authentification, le CSRF et le CORS maintiennent le propriétaire sélectionné par héritage et exclusion. La ré-inclusion utilise la même instance. Le CORS permet à un enfant de remplacer la politique héritée complète avec `lifecycle.withExtension(cors).policy(replacement)`. Les paramètres du parent et des frères gardent leurs propres politiques. Voir [CORS](../../security/cors/).
+
+Les sessions HTTP utilisent la configuration Jetty au niveau de l'application et l'API de requête ordinaire. Voir [sessions](../../security/sessions/).
+
+### Enregistrer des callbacks et des métadonnées de routage
+
+Utilisez le `Lifecycle` fourni dans `configure(...)` pour enregistrer le comportement des requêtes pour des routes et groupes sélectionnés. Utilisez `endpoint.onRoute(...)` pour recevoir les métadonnées d'enregistrement avant le démarrage. Le tableau montre quelles méthodes sont disponibles sur l'application, dans le contexte local, ou les deux.
+
+| Méthode d'enregistrement | Ce qu'elle fournit |
+|-----------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `onRequestHeaders(...)` | Hook exclusif à l'application avant le traitement de la route correspondante, y compris les requêtes non correspondantes. |
+| `onRouteMatched(...)` | Hook exclusif à l'application ou local après qu'une route corresponde, lorsque son modèle de route composé est disponible. |
+| `beforeRouteHandler(...)` | Hook d'admission exclusif à l'application ou local avant le handler. Lancez une exception pour rejeter la requête ; le streaming de réponse n'est pas disponible à cette phase. |
+| `afterRouteHandler(...)` | Hook exclusif à l'application ou local après que le handler ait retourné avec succès ; ignoré lorsqu'il lance une exception. |
+| `beforeResponseFlush(...)` | Hook en lecture seule exclusif à l'application ou local avant chaque flush de réponse possédé par le framework. |
+| `afterResponseFlush(...)` | Hook en lecture seule exclusif à l'application ou local après chaque flush de réponse possédé par le framework qui a été engagé. |
+| `afterRequest(...)` | Observateur terminal exclusif à l'application ou local avec un `RequestOutcome` détaché après la finalisation de l'application et la terminaison du transport. |
+| `observe(...)` | Observation de requête exclusive à l'application ou local avec attachement de contexte et nettoyage à travers les transferts d'exécuteur. Les observations d'application incluent les requêtes non correspondantes ; les observations locales ne commencent qu'après qu'une route corresponde. |
+| `onRoute(...)` | Métadonnées d'enregistrement locales pour les routes HTTP et SSE : méthode, modèle de chemin composé et disponibilité conditionnelle. Exécuté avant `beforeStart()` sans invoquer les handlers ni évaluer les conditions. |
+| `status(...)` | Rendu local pour un statut généré par le framework. Un rendu local correspondant a la priorité sur le rendu d'application. |
+
+La [référence du cycle de vie des requêtes](../../lifecycle/hooks/) explique l'ordre des appels de retour et les règles de complétion, tandis que [les exécuteurs d'extrémités](../../lifecycle/executors/) explique le contexte d'observation lors des transferts de threads.
+
+## Exemple
+
+`RouteCatalogExample.application(BooleanSupplier previewAvailable)` sélectionne le catalogue comme valeur par défaut de l'application avant d'enregistrer les routes. `RouteCatalog` copie la description pour chaque portée et reçoit la méthode, le modèle de chemin composé et le indicateur conditionnel via `onRoute(...)`. Son `beforeStart()` compile une capture textuelle. Les requêtes vers `/catalog` lisent directement cette capture.
+
+| Route | Comportement du catalogue |
+| --- | --- |
+| `/catalog` | Hérite de la description par défaut de l'application. |
+| `/health` | Exclut à la fois son entrée de catalogue et l'en-tête de découverte. |
+| `/api/status` | Surcharge sa propre description. `/api/items/{id}` conserve la description héritée de `/api`. |
+| `/preview` | Apparaît avec un indicateur conditionnel même s'il est indisponible. |
+
+`onRoute(...)` signale les liaisons HTTP ordinaires et SSE. Les poignées de main WebSocket et les montages statiques sont hors de cette portée. L'indicateur enregistre la présence d'une condition, et l'application vérifie cette condition sur les requêtes correspondantes. Restreignez l'accès si les noms de routes révèlent la structure privée de l'application. Voir [l'authentification](../../security/authentication/).
+
+Le catalogue rejette atomiquement un deuxième propriétaire et ne conserve que les faits d'enregistrement détachés. Lorsque l'application propriétaire se ferme, le catalogue efface son état. Une réclamation réussie transfère la responsabilité du nettoyage, même si la configuration ultérieure échoue. Le propriétaire original reste responsable d'un fournisseur que l'application n'a pas encore réclamé ou dont la réclamation a été rejetée.
+
+Pour les extensions qui gèrent des tâches à longue durée, utilisez `beforeStop()` pour signaler le travail en temps opportun et `close()` pour la libération finale. Shoostr invoque chaque phase dans l'ordre inverse de la revendication. Les registres, SDK et clients empruntés restent avec leurs propriétaires.
+
+<Code code={application} lang="java" title="RouteCatalogExample.java" />
+
+## Test
+
+`TestServer` démarre l'application depuis `RouteCatalogExample.application(...)` sur un port de boucle locale disponible et en assume l'arrêt. Les tests configurent également un catalogue directement pour exercer le comportement de propriété et de snapshot.
+
+- La réponse du catalogue contient les modèles de route composés et la description héritée ou remplacée de chaque route. `/health` n'apparaît ni dans le catalogue ni avec l'en-tête de découverte.
+- Une seconde application échoue à revendiquer le catalogue. La première application continue de servir sa route et conserve son catalogue jusqu'à l'arrêt. La fermeture efface l'état du catalogue.
+- Les requêtes vers `/preview` vérifient la disponibilité, tandis que les requêtes de démarrage et de catalogue laissent la condition non évaluée.
+- L'exemple rejette les descriptions vides. Modifier une description conservée après le démarrage laisse le snapshot intact.
+
+<Code code={test} lang="java" title="RouteCatalogExampleTest.java" />
+
+## Étape suivante
+
+Ensuite, [utilisez une intégration de métriques existante](../../observability/metrics/) pour comparer une implémentation de fournisseur avec une configuration de consommateur.

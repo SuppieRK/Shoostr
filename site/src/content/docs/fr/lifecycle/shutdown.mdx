@@ -1,0 +1,69 @@
+---
+title: "Démarrer l’application et l’arrêter en toute sécurité"
+description: "Démarrez Shoostr, prévenez les gestionnaires en attente avant l’arrêt progressif et libérez les ressources dont vous avez la charge à l’arrêt ou en cas d’échec du démarrage."
+next:
+  label: "Configurer le connecteur et le serveur Jetty"
+  link: ../../application/native-configuration/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/12-lifecycle/src/main/java/io/github/suppierk/shoostr/example/lifecycle/ShutdownExample.java?raw';
+import test from '../../../../../../examples/12-lifecycle/src/test/java/io/github/suppierk/shoostr/example/lifecycle/ShutdownExampleTest.java?raw';
+
+## Description
+
+Fermer l'application Shoostr que vous avez configurée, même si vous ne l'avez jamais démarrée. Lorsque le serveur est en cours d'exécution, l'arrêt gracieux donne aux requêtes actives le temps de se terminer. Shoostr libère ses ressources lors de l'arrêt. Les composants empruntés conservent leur propriétaire d'origine.
+
+Inscrire les callbacks d'arrêt avant le démarrage. Cet exemple utilise un callback pour réveiller les handlers en attente et un autre pour libérer une ressource d'application après le nettoyage du framework.
+
+| Méthode | Lorsqu'il s'exécute |
+|---------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `start` | Appelé par le propriétaire pour compiler les routes et démarrer l'écouteur. Un démarrage réussi fige l'enregistrement. |
+| `close` | Appelé explicitement ou par le hook d'arrêt de la JVM. Les échecs de démarrage après la compilation des routes l'invoquent également ; les appels répétés ne font rien. |
+| `beforeClose` | Les callbacks inscrits s'exécutent dans l'ordre d'enregistrement au début de la première fermeture, avant l'arrêt gracieux natif. Utilisez-les pour signaler les travaux de longue durée. |
+| `afterClose` | Les callbacks inscrits s'exécutent dans l'ordre inverse d'enregistrement après le nettoyage du framework et des extensions. Utilisez-les pour la destruction finale des ressources détenues par l'application. |
+
+- La construction inscrit un hook d'arrêt de la JVM. La fermeture explicite le retire lorsque la JVM le permet. `start()` n'ajoute aucun hook.
+- `Shoostr` n'implémente ni `Closeable` ni `AutoCloseable`. Le propriétaire gère sa durée de vie. Dans les tests HTTP, le fixture `TestServer` closable peut prendre en charge l'arrêt.
+- Les deux listes de callbacks s'exécutent de manière synchrone sur le thread de fermeture, même lorsque l'application n'a jamais été démarrée.
+- Créer une nouvelle application pour redémarrer après la fermeture.
+
+Retournez rapidement depuis les callbacks de signalisation afin que Jetty puisse initier l'arrêt gracieux. Signalez les handlers en attente et laissez-les terminer pendant le drain. La propriété de l'executor détermine qui arrête le pool et qui coordonne tout travail toujours en cours.
+
+| Executor ou tâche | Responsable du nettoyage |
+|----------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Pool de threads de plateforme de Jetty | Jetty l'arrête avec le serveur. |
+| L'executor dédié aux threads virtuels créé par Shoostr | Shoostr le ferme. |
+| Un executor fourni via la configuration native | Le caller en est propriétaire sauf si son cycle de vie est explicitement enregistré auprès de Jetty. |
+| Tâches sur un executor appartenant au caller | Le caller les coordonne avant de disposer des ressources qu'il utilise encore. Les tâches peuvent survivre au drain de Jetty. Voir [executors de endpoints](../executors/). |
+
+La possibilité de réessayer le démarrage dépend du moment de l'échec. Pendant l'arrêt, le type d'échec du callback détermine si les callbacks restants de cette phase s'exécutent.
+
+| Échec | Quel est le résultat |
+|-------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| La compilation des routes est rejetée | L'enregistrement reste ouvert afin que le propriétaire puisse corriger les routes et réessayer. |
+| Le démarrage échoue après la compilation des routes | Shoostr ferme les ressources acquises et empêche une nouvelle tentative de démarrage. |
+| Un callback d'arrêt lance une `RuntimeException` | Shoostr recueille l'échec, exécute les callbacks ultérieurs et tente toujours le nettoyage. |
+| Un callback d'arrêt lance un `Error` | Shoostr arrête les callbacks restants de cette phase. Après une erreur `beforeClose`, Shoostr tente toujours le nettoyage du framework, puis exécute la phase séparée `afterClose`. |
+
+Shoostr relance le premier `Error` après le nettoyage et conserve les autres échecs comme exceptions supprimées. Si aucun `Error` ne se produit, `close()` signale les échecs d'arrêt via `IOException`.
+
+## Exemple
+
+`/wait-for-shutdown` renvoie `200` avec `stopping` lorsqu'il reçoit le signal d'arrêt. Après 30 secondes sans signal, il renvoie `204`. Le callback `beforeClose` réveille les handlers en attente tant que leurs ressources sont encore disponibles. L'exemple enregistre le callback `dispose` de l'appelant avec `afterClose` pour le nettoyage final.
+
+<Code code={application} lang="java" title="ShutdownExample.java" />
+
+## Test
+
+- `TestServer` démarre l'application depuis `ShutdownExample.application(...)` sur un port bouclé disponible. `/ready` répond avant le nettoyage, et la fermeture du fixture exécute `dispose` une seule fois.
+- Avec un handler en attente, le test ferme l'application et vérifie une réponse `200` avec `stopping` dans le corps. Il vérifie également le nettoyage final.
+- La fermeture d'une application non démarrée deux fois exécute chaque callback une seule fois dans l'ordre documenté. Une tentative de démarrage ultérieure échoue.
+- Une `ApplicationExtension<Object>` lance une exception depuis `beforeStart()` afin que le test puisse vérifier le nettoyage et vérifier qu'une seconde tentative de démarrage échoue.
+- Lorsqu'un callback de signalisation lance une `Error`, le callback de nettoyage final s'exécute avant que `close()` ne relance l'erreur.
+
+<Code code={test} lang="java" title="ShutdownExampleTest.java" />
+
+## Étape suivante
+
+Ensuite, [configurez les paramètres natifs Jetty](../../application/native-configuration/) pour ajuster l'écouteur et le transport avant le démarrage.

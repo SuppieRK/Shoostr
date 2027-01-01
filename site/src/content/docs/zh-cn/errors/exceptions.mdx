@@ -1,0 +1,73 @@
+---
+title: "处理应用和路由组中的异常"
+description: "为应用和路由组注册异常处理器，选择匹配最精确的处理器，并在提交响应前安全地从异常中恢复。"
+head:
+  - tag: title
+    content: "处理应用程序和路由异常 | Shoostr"
+next:
+  label: "以 JSON 格式返回 Problem Details"
+  link: ../problem-details/
+prev:
+  label: "读写 JSON"
+  link: ../../json/codec/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/08-errors/src/main/java/io/github/suppierk/shoostr/example/errors/ExceptionHandlingExample.java?raw';
+import test from '../../../../../../examples/08-errors/src/test/java/io/github/suppierk/shoostr/example/errors/ExceptionHandlingExampleTest.java?raw';
+
+## 说明
+
+为应用程序或一组路由设置一次错误响应。在本示例中，缺少 `name` 在 `/input` 处返回 `400`，在 `/group/input` 处返回 `409`，其中该组拥有自己的渲染器。渲染器接收交换的原始 `Request` 和 `Response`，可以设置状态、头字段和正文。
+
+当你知道失败的 HTTP 状态时，抛出 `HttpException` 的子类型，如 `BadRequestException`。`HttpClientException` 和 `HttpServerException` 分别携带 `4xx` 和 `5xx` 状态。其他未处理的异常产生 `500`。默认正文使用状态原因，并保持诊断异常文本私有。[HEAD 和有限响应限制](../../responses/bodies/) 仍然适用。
+
+要自定义错误响应，请使用 `app.exception(...)` 为应用程序注册渲染器，或使用 `routes.exception(...)` 为路由范围及其后代注册渲染器。
+
+- 来自路由范围的匹配渲染器优先于应用程序范围的渲染器。
+- 在范围自身和继承的映射中，最具体的匹配异常类胜出。
+- 子范围替换继承的相同类映射。继承的更具体类映射仍然胜出子范围中更广泛的映射。
+- Shoostr 匹配直接抛出的异常，并忽略其原因链。
+
+在启动前完成注册。Shoostr 会拒绝为同一异常类注册第二个应用级渲染器。若在路由作用域中再次注册同一类，将替换该作用域的映射。
+
+作用域映射涵盖该作用域内的所有端点，包括在流畅式链中较早注册的端点。
+
+## 示例
+
+当 `/checkout` 失败时，Shoostr 会在应用渲染器写入错误响应之前，丢弃其暂存的正文和私有头字段。`/number` 处理器允许 `NumberFormatException` 到达其专用渲染器。`/recover` 处理器自行捕获该异常。内置和未处理的路由显示默认错误响应。
+
+发送状态和头字段即提交响应。从此点起，状态、头字段以及任何已发送的正文字节均最终确定。
+
+| 当异常逃逸时 | Shoostr 执行的操作 |
+| ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| 在提交前处理器抛出异常且渲染器匹配 | 清除暂存的应用输出，并在调用渲染器之前设置初始错误状态。框架必需的元数据可以保留。 |
+| 在提交前渲染器抛出异常 | 发送安全的 `500` 回退响应并跳过任何其他渲染器。 |
+| 在提交后处理器或渲染器抛出异常 | 中止响应。 |
+
+Shoostr 以 `ERROR` 级别记录意外失败，包含堆栈跟踪和 HTTP 方法。当路由处于激活状态时，条目包含路由模式。Shoostr 使用名为 `io.github.suppierk.shoostr.Shoostr` 的 `System.Logger`。配置该日志记录器以更改或静默输出。
+
+| 失败 | 已记录 |
+| --- | --- |
+| 在提交前或后，没有任何渲染器处理的异常 | 是，除非它是 `HttpException` |
+| 渲染器处理的异常 | 否。如需记录，请在渲染器中记录它。 |
+| 一个抛出异常的渲染器 | 是的。Shoostr 也会记录它收到的异常，除非该异常是 `HttpException`。 |
+| 一个在发送错误响应时或任何响应之后抛出异常的响应刷新回调 | 是的 |
+| 一个 `Error` | 是的 |
+| 一个断开连接或停止读取流式响应的客户端 | 否 |
+
+[流式处理示例](../../streaming/output/) 涵盖了缓冲、源清理和处理器拥有的写入器生命周期。使用 [状态渲染器](../statuses/) 生成 `404` 和 `405` 响应。使用 [问题详情 JSON](../problem-details/) 表示结构化错误。
+
+<Code code={application} lang="java" title="ExceptionHandlingExample.java" />
+
+## 测试
+
+`TestServer` 从 `ExceptionHandlingExample.application()` 在可用的回环端口上启动应用程序，并在夹具关闭时将其关闭。
+
+HTTP 测试检查当作用域继承或覆盖映射时哪个渲染器胜出。它们涵盖本地恢复、安全默认响应和私有阶段输出的移除。它们还检查当渲染器抛出异常时的 `500` 回退，并验证提交后的失败会中止流。
+
+<Code code={test} lang="java" title="ExceptionHandlingExampleTest.java" />
+
+## 下一步
+
+接下来，[返回问题详情](../problem-details/) 以给 API 错误提供标准表示。

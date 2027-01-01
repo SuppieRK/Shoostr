@@ -1,0 +1,43 @@
+---
+title: "Compartir el estado dentro de una solicitud"
+description: "Comparte atributos durante el procesamiento y conserva instantáneas de los datos sin guardar el objeto de la solicitud activa."
+next:
+  label: "Conservar el estado de la sesión y renovar su identificador"
+  link: ../../security/sessions/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/04-request/src/main/java/io/github/suppierk/shoostr/example/request/RequestStateExample.java?raw';
+import test from '../../../../../../examples/04-request/src/test/java/io/github/suppierk/shoostr/example/request/RequestStateExampleTest.java?raw';
+
+## Descripción
+
+Pasar valores desde un gancho al manejador del endpoint sin colocarlos en el estado global o de sesión. Un [gancho de solicitud](../../lifecycle/hooks/) se ejecuta en una fase nombrada del procesamiento de la solicitud. Los atributos que establece pertenecen a ese intercambio.
+
+Establecer un atributo con `attribute(name, value)` y leerlo con `attribute(name)`. Las claves son sensibles a mayúsculas y minúsculas. Establecer la misma clave nuevamente reemplaza su valor. Asignar `null` elimina la clave.
+
+Accede al objeto `Request` únicamente desde el hilo que lo gestiona y durante el procesamiento de la solicitud. Shoostr lanza `IllegalStateException` si accedes a él desde otro hilo o una vez finalizado el procesamiento. Guarda los valores o las instantáneas que necesites durante el procesamiento para poder usarlos después.
+
+Las colecciones de parámetros, encabezados y cookies son instantáneas inmutables profundas que se pueden conservar después del intercambio. `attributeMap()` devuelve una copia inmutable de las vinculaciones. Los valores son los objetos de la aplicación originales, por lo que los cambios a un valor mutable son visibles a través de la instantánea. Si comparte un valor mutable entre hilos, coordine el acceso usted mismo.
+
+Después de una actualización de WebSocket, lea los valores desvinculados de [`WebSocketConnection`](../../websockets/managed/).
+
+## Ejemplo
+
+El gancho asigna un ID de solicitud y un idioma antes de que se ejecute el manejador de saludo. El manejador lee un atributo individual para el encabezado de respuesta, y luego pasa una instantánea de atributos a `greeting(...)`, de modo que ese método no necesita una solicitud activa.
+
+<Code code={application} lang="java" title="RequestStateExample.java" />
+
+## Prueba
+
+Las pruebas HTTP crean la aplicación con `RequestStateExample.application()`. `TestServer` la inicia en un puerto libre de la interfaz de bucle local y la detiene al cerrar el entorno de prueba.
+
+Dos solicitudes a `/greeting` obtienen diferentes IDs de solicitud. La primera selecciona francés y la segunda obtiene el saludo predeterminado en inglés. La prueba de atributos reemplaza una vinculación y elimina otra. El snapshot mantiene ambas vinculaciones originales, y un cambio en la lista original es visible a través de él. Los intentos de modificar el mapa del snapshot mismo fallan.
+
+Un hilo de trabajo obtiene `IllegalStateException` cuando intenta leer los atributos o encabezados de la solicitud como mapas o establecer un atributo. El snapshot de encabezados capturado en el hilo propietario aún tiene su valor original después de la respuesta y una solicitud posterior.
+
+<Code code={test} lang="java" title="RequestStateExampleTest.java" />
+
+## Siguiente paso
+
+Cuando un solo intercambio no es suficiente, aprenda a [mantener el estado de sesión y renovar los identificadores de sesión](../../security/sessions/).

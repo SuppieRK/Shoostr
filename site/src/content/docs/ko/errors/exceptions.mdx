@@ -1,0 +1,73 @@
+---
+title: "애플리케이션과 라우트 그룹에서 예외 처리하기"
+description: "애플리케이션과 라우트 그룹에 예외 핸들러를 등록하고 가장 구체적으로 일치하는 핸들러를 선택해 응답이 확정되기 전에 안전하게 복구합니다."
+head:
+  - tag: title
+    content: "응용 프로그램 예외 및 라우트 예외 처리 | Shoostr"
+next:
+  label: "Problem Details를 JSON으로 반환하기"
+  link: ../problem-details/
+prev:
+  label: "JSON 읽고 쓰기"
+  link: ../../json/codec/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/08-errors/src/main/java/io/github/suppierk/shoostr/example/errors/ExceptionHandlingExample.java?raw';
+import test from '../../../../../../examples/08-errors/src/test/java/io/github/suppierk/shoostr/example/errors/ExceptionHandlingExampleTest.java?raw';
+
+## 설명
+
+응용 프로그램 또는 라우트 그룹에 한 번만 오류 응답을 설정합니다. 이 예제에서는 누락된 `name`이 `/input`에서 `400` 오류를 발생시키고, 자체 렌더러를 가진 그룹의 경우 `/group/input`에서 `409` 오류를 발생시킵니다. 렌더러는 교환의 원래 `Request`와 `Response`를 수신하여 상태, 헤더 및 바디를 설정할 수 있습니다.
+
+HTTP 상태 코지를 알 때 `BadRequestException`과 같은 `HttpException` 서브타입을 던집니다. `HttpClientException`과 `HttpServerException`은 각각 `4xx`와 `5xx` 상태를 포함합니다. 기타 처리되지 않은 예외는 `500` 상태를 생성합니다. 기본 바디는 상태 이유를 사용하며 진단 예외 텍스트는 비공개로 유지됩니다. [HEAD와 유한 응답 제한](../../responses/bodies/) 또한 적용됩니다.
+
+오류 응답을 커스터마이징하려면 응용 프로그램에는 `app.exception(...)` 나 라우트 스코프 및 그 하위에는 `routes.exception(...)`와 함께 렌더러를 등록합니다.
+
+- 라우트 스코프의 일치하는 렌더러는 응용 프로그램 전체 렌더러보다 우선합니다.
+- 스코프 자체의 매핑과 상속된 매핑 중 가장 구체적인 일치하는 예외 클래스가 승리합니다.
+- 자식은 동일한 클래스에 대한 상속된 매핑을 대체합니다. 자식에서 더 구체적인 클래스에 대한 상속된 매핑은 더 광범위한 매핑보다 여전히 승리합니다.
+- Shoostr는 직접 발생한 예외만 대조하며 원인 예외 체인은 확인하지 않습니다.
+
+시작 전에 등록을 마치세요. 같은 예외 클래스에 애플리케이션 전역 렌더러를 두 번 등록하면 Shoostr가 거부합니다. 라우트 범위에서 같은 클래스를 다시 등록하면 해당 범위의 매핑을 교체합니다.
+
+스코프 매핑은 해당 스코프의 모든 엔드포인트를 포함하며, 플루언트 체인에서 이전에 등록된 엔드포인트도 포함됩니다.
+
+## 예제
+
+`/checkout`이 실패할 경우, Shoostr는 애플리케이션 렌더러가 오류 응답을 작성하기 전에 스테이지된 바디와 프라이빗 헤더를 버립니다. `/number` 핸들러는 `NumberFormatException`이 특정 렌더러에 도달하도록 허용합니다. `/recover` 핸들러는 해당 예외를 직접 처리합니다. 기본 및 처리되지 않은 루트는 기본 오류 응답을 표시합니다.
+
+상태와 헤더를 전송하면 응답이 커밋됩니다. 그 시점 이후 상태, 헤더 및 이미 전송된 바이트는 최종적으로 확정됩니다.
+
+| 예외가 커밋 전에 도출될 경우 | Shoostr가 수행하는 작업 |
+| ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| 핸들러가 커밋 전에 예외를 던지고 렌더러가 일치할 경우 | 스테이지된 애플리케이션 출력을 지우고 렌더러를 호출하기 전에 초기 오류 상태를 설정합니다. 프레임워크가 요구하는 메타데이터는 유지될 수 있습니다. |
+| 렌더러가 커밋 전에 예외를 던질 경우 | 안전한 `500` 폴백을 전송하고 다른 렌더러는 건너뜁니다. |
+| 핸들러 또는 렌더러가 커밋 후에 예외를 던질 경우 | 응답을 중단합니다. |
+
+Shoostr는 `ERROR` 레벨로 스택 트레이스와 HTTP 메서드를 포함하여 예기치 않은 실패를 기록합니다. 라우트가 활성화된 경우 엔트리에는 라우트 패턴이 포함됩니다. Shoostr는 `io.github.suppierk.shoostr.Shoostr` 라는 이름의 `System.Logger`를 사용합니다. 해당 로그를 구성하여 출력을 변경하거나 침묵시킬 수 있습니다.
+
+| 실패 | 기록됨 |
+| --- | --- |
+| 커밋 전 또는 후에 렌더러가 처리하지 않는 예외 | 예, `HttpException` 인 경우를 제외하고 |
+| 렌더러가 처리하는 예외 | 아니요. 기록이 필요한 경우 렌더러에서 기록하십시오. |
+| 렌더링을 수행하다가 예외를 던지는 경우 | 예, Shoostr는 `HttpException`가 아닌 경우 해당 예외를 로깅합니다. |
+| 오류 응답이 전송 중이거나 어떤 응답이든 전송된 후 flush 콜백이 예외를 던지는 경우 | 예 |
+| An `Error` | 예 |
+| 스트리밍 응답을 읽거나 연결을 끊는 클라이언트 | 아니요 |
+
+[스트리밍 가이드](../../streaming/output/)에서는 버퍼링, 입력 소스 정리, 핸들러가 관리하는 출력 객체의 수명 주기를 설명합니다. 자동으로 생성되는 `404` 및 `405` 응답에는 [상태 코드별 렌더러](../statuses/)를 사용하세요. 구조화된 오류에는 [Problem Details JSON](../problem-details/)을 사용하세요.
+
+<Code code={application} lang="java" title="ExceptionHandlingExample.java" />
+
+## 테스트
+
+`TestServer`는 `ExceptionHandlingExample.application()`에서 앱을 사용 가능한 루프백 포트에서 시작하고, 테스트 환경이 닫히면 앱을 종료합니다.
+
+HTTP 테스트는 스코프가 매핑을 상속하거나 오버라이드할 때 어떤 렌더러가 우선권을 갖는지 확인합니다. 로컬 복구, 안전한 기본 응답 및 비공개 단계별 출력 제거를 다룹니다. 또한 렌더러가 예외를 던졌을 때의 `500` 폴백을 확인하고 커밋 후 실패 시 스트림이 중단되는지 검증합니다.
+
+<Code code={test} lang="java" title="ExceptionHandlingExampleTest.java" />
+
+## 다음 단계
+
+다음으로 [Problem Details를 반환](../problem-details/) 하여 API 오류에 대한 표준 표현을 제공합니다.

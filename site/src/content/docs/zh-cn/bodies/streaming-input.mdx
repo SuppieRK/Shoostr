@@ -1,0 +1,51 @@
+---
+title: "分块处理请求体"
+description: "逐段计算上传内容的校验和，无需缓冲整个请求体。"
+next:
+  label: "以流式方式发送有限长度的响应"
+  link: ../../streaming/output/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/05-bodies/src/main/java/io/github/suppierk/shoostr/example/bodies/StreamingInputExample.java?raw';
+import test from '../../../../../../examples/05-bodies/src/test/java/io/github/suppierk/shoostr/example/bodies/StreamingInputExampleTest.java?raw';
+
+## 说明
+
+请求体到达时即可分块处理，无需将其全部载入内存。示例每读取一块数据就更新一次校验和。
+
+当处理器可以分块处理数据时使用流式输入。当需要完整文本或字节数组时使用 [缓冲体](../buffered/)。
+
+使用 `input()` 打开流，并在读取时处理字节。再次调用 `input()` 会返回位于当前位置的同一流。
+
+一旦选择流式输入，切换到缓冲读取或多部分解析将抛出 `IllegalStateException`。
+
+在请求处理生命周期内，在处理器线程上读取流。Shoostr 会在请求最终化期间关闭流。
+
+您读取或跳过的字节数会计入配置的请求字节限制。打开流或提前停止会使未知长度体的未读部分不受该限制检查。
+
+要读取固定大小的前缀，调用 `input().readNBytes(n)`。一旦读取 `n` 个字节或到达体末尾，它就会返回。有效的零长度 `read(...)` 会立即返回 `0`，即使在流末尾也是如此。
+
+## 示例
+
+端点为每个请求单独创建消息摘要实例，并使用大小受限的传输缓冲区计算 SHA-256。只有成功读完整个请求体后，端点才返回校验和。
+
+本示例使用默认的 1 MiB 输入限制。如果声明的长度超过该限制，Shoostr 会在处理器运行之前返回 `413`。对于未知长度的体，读取超过限制会失败并产生 `413`。
+
+参见 [缓冲请求体](../buffered/) 了解 body-mode 对比，以及 [服务器选项](../../application/server-options/) 了解通用限制配置。
+
+<Code code={application} lang="java" title="StreamingInputExample.java" />
+
+## 测试
+
+HTTP 测试使用 `StreamingInputExample.application()` 创建应用。`TestServer` 在可用的回环端口上启动它，并在 fixture 关闭时将其关闭。
+
+测试检查空输入、`abc` 以及大于传输缓冲区的 body 的已知校验和。固定长度和分块请求在恰好 1 MiB 时均成功，并返回 `413` 以及一个额外字节。
+
+测试专用处理器检查再次调用 `input()` 返回相同的流，且下一次读取从上一次停止的位置继续。它们还检查在流式访问开始后，缓冲文本、字节、URL 编码表单读取和 multipart 解析会抛出 `IllegalStateException`。
+
+<Code code={test} lang="java" title="StreamingInputExampleTest.java" />
+
+## 下一步
+
+接下来，[以流式方式发送有限长度的响应](../../streaming/output/) 以增量方式写入输出。

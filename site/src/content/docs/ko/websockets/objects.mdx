@@ -1,0 +1,55 @@
+---
+title: "WebSocket으로 주고받는 객체 처리하기"
+description: "onObject로 완전한 WebSocket 바이너리 메시지를 디코딩하고 코덱으로 변환한 객체를 응답으로 보냅니다. 일반 텍스트 및 바이너리 작업도 계속 사용할 수 있습니다."
+next:
+  label: "Jetty에서 WebSocket 메시지 제한과 이벤트 수신 제어하기"
+  link: ../native/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/11-websockets/src/main/java/io/github/suppierk/shoostr/example/websocket/TypedWebSocketExample.java?raw';
+import test from '../../../../../../examples/11-websockets/src/test/java/io/github/suppierk/shoostr/example/websocket/TypedWebSocketExampleTest.java?raw';
+
+## 설명
+
+Java 값으로 완전한 바이너리 WebSocket 메시지를 디코딩하고 Java 값을 응답으로 인코딩합니다. `Codec`는 두 가지 변환을 모두 제공합니다. 애플리케이션은 페이로드 형식을 정의하고 수용할 값을 결정합니다. 이 예제는 [관리된 WebSocket](../managed/)을 통해 카운터 값을 교환하기 위해 코덱을 사용합니다.
+
+1. 시작 전에 `app.codec(codec)`를 호출합니다. 이는 동일한 애플리케이션에서 라우트를 등록하기 위한 `Shoostr.Typed` 뷰를 반환합니다. [코덱 구성](../../json/codec/)을 참조하세요.
+2. 그 뷰를 통해 `routes.websocket(...)`를 등록합니다. 해당 `WebSocket.Typed` 구성은 디코딩된 값을 수신하기 위한 `onObject(Class<T>, handler)`를 제공합니다.
+3. 콜백에 전달된 `WebSocketConnection.Typed`에서 `sendObject(value)`로 응답합니다.
+
+양방향 모두 동일한 코덱을 사용합니다. 일반 텍스트 및 바이트 배열 전송은 이를 우회합니다.
+
+:::note[객체 메시지는 바이너리입니다.]
+- 코덱이 JSON을 생성하더라도 객체 작업은 완전한 바이너리 메시지를 사용합니다.
+- 객체를 교환하기 전에 클라이언트와 페이로드 형식을 합의해야 합니다.
+- `onObject(...)`와 `onBinary(...)`는 하나의 콜백 슬롯을 공유합니다. 후속 등록은 이전 등록을 대체합니다. `onText(...)`는 일반 텍스트 메시지에 대해 자체 슬롯을 가집니다.
+:::
+
+- 타입화된 콜백은 관리된 승인, 수명 주기 및 순차적 전달 규칙을 따릅니다.
+- 전송이 쓰기를 완료할 때까지 보낸 요청이 대기합니다. 피어는 나중에 메시지를 수신할 수 있습니다.
+- Shoostr는 객체 핸들러를 호출하기 전에 메시지를 디코딩합니다. 개별 메시지의 디코딩 에러를 처리하려면 `onBinary(...)`를 등록하고 해당 콜백 내부에서 디코딩을 수행하세요.
+- 처리되지 않은 변환 예외는 관리된 실패 처리를 따릅니다. 예를 들어, 코덱이 `IllegalArgumentException`과 함께 유효하지 않은 페이로드를 거부하면 Shoostr는 `1011`으로 종료하고 실패를 `onError(...)`로 보고합니다.
+
+## 예제
+
+`/counter` 엔드포인트는 대역폭이 가장 높은 바이트가 먼저인 4 바이트 부호화 정수를 사용합니다. 이 교환에서는 요청 값을 증가시키고 동일한 형식으로 응답합니다.
+
+| 메시지 | 바이트 | 값 |
+|---------|---------------|-------|
+| 요청 | `00 00 00 29` | `41` |
+| 응답 | `00 00 00 2a` | `42` |
+
+텍스트 콜백은 `hello`에 `text: hello`로 응답하며 코덱을 우회합니다.
+
+<Code code={application} lang="java" title="TypedWebSocketExample.java" />
+
+## 테스트
+
+`TestServer`는 `TypedWebSocketExample.application()`에서 사용 가능한 루프백 포트에서 애플리케이션을 시작합니다. 테스트는 `openWebSocket(...)`로 연결하고 카운터를 두 개의 프래그먼트로 보내며 `receiveBinary(...)`로 완전한 4 바이트 응답을 읽습니다. 그 후 독립적인 텍스트 메시지를 교환합니다.
+
+<Code code={test} lang="java" title="TypedWebSocketExampleTest.java" />
+
+## 다음 단계
+
+다음으로 [네이티브 WebSocket 요청 구성](../native/)을 통해 필요할 때 Jetty 리스너 전달을 제어합니다.

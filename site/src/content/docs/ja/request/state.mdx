@@ -1,0 +1,43 @@
+---
+title: "リクエスト内で状態を共有する"
+description: "リクエストの処理中に属性を共有し、リクエストオブジェクト自体を保持せずにスナップショットを保存します。"
+next:
+  label: "セッションの状態を保持し、セッション ID を更新する"
+  link: ../../security/sessions/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/04-request/src/main/java/io/github/suppierk/shoostr/example/request/RequestStateExample.java?raw';
+import test from '../../../../../../examples/04-request/src/test/java/io/github/suppierk/shoostr/example/request/RequestStateExampleTest.java?raw';
+
+## 説明
+
+グローバル状態やセッション状態に格納せずに、フックからエンドポイントハンドラへ値を渡す。[リクエストフック](../../lifecycle/hooks/) はリクエストハンドリングの指定されたフェーズで実行される。そのフックが設定する属性は、その交換（exchange）に属する。
+
+`attribute(name, value)` で属性を設定し、`attribute(name)` で読み取る。キーは区別大文字小文字を区別する。同じキーを再度設定すると、その値が置換される。`null` を割り当てることでキーを削除できる。
+
+ライブな `Request` を所有スレッド上で、リクエストハンドリングのライフタイム内に保持する。Shoostr は、別のスレッドからアクセスした場合や、ライフタイムが終了した後には `IllegalStateException` をスローする。リクエストを処理する間に必要な値やスナップショットをキャプチャし、後で使用できるようにする。
+
+パラメータ、ヘッダー、およびクッキーコレクションは、交換後に保持できる深部不変のスナップショットである。`attributeMap()` はバインディングの不変コピーを返す。値は元のアプリケーションオブジェクトであるため、可変な値の変更はスナップショットを通じて可視化する。可変な値をスレッド間で共有する場合は、アクセス制御を自分で調整する必要がある。
+
+WebSocket アップグレード後、[`WebSocketConnection`](../../websockets/managed/) から離脱した値を読み取る。
+
+## 実装例
+
+フックは、挨拶ハンドラが実行される前にリクエスト ID とロケールを割り当てる。ハンドラはレスポンスヘッダー用の個別の属性を読み取り、その後 `greeting(...)` に属性スナップショットを渡すため、そのメソッドはライブなリクエストを必要としない。
+
+<Code code={application} lang="java" title="RequestStateExample.java" />
+
+## テスト
+
+HTTP テストでは、`RequestStateExample.application()` を使用してアプリケーションを作成します。`TestServer` は利用可能なループバックポートでアプリケーションを起動し、フィクスチャが閉じられたときにシャットダウンします。
+
+`/greeting` への 2 回のリクエストは異なるリクエスト ID を取得します。最初のリクエストはフランス語を選択し、2 番目のリクエストはデフォルトの英語の挨拶を取得します。属性テストでは、1 つのバインディングを置き換え、もう 1 つを削除します。スナップショットでは、両方の元のバインディングが保持され、元のリストの変更はスナップショットを通じて可視化されます。スナップショットマップ自体を変更しようとする試みは失敗します。
+
+ワーカースレッドが、リクエストの属性またはヘッダーをマップとして読み込もうとした場合、または属性を設定しようとした場合に `IllegalStateException` が発生します。所有スレッドでキャプチャされたヘッダーのスナップショットは、レスポンスおよび後のリクエスト後も元の値を保持しています。
+
+<Code code={test} lang="java" title="RequestStateExampleTest.java" />
+
+## 次のステップ
+
+1 つの交換では不十分な場合、[セッション状態を保持しセッション識別子を更新する](../../security/sessions/) ことを学びます。

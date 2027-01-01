@@ -1,0 +1,43 @@
+---
+title: "在单个请求内共享状态"
+description: "在处理请求时共享属性，并在不保留原始请求对象的情况下保存快照。"
+next:
+  label: "保存会话状态并更新会话 ID"
+  link: ../../security/sessions/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/04-request/src/main/java/io/github/suppierk/shoostr/example/request/RequestStateExample.java?raw';
+import test from '../../../../../../examples/04-request/src/test/java/io/github/suppierk/shoostr/example/request/RequestStateExampleTest.java?raw';
+
+## 说明
+
+将值从钩子传递到端点处理器，而不将其放入全局或会话状态中。[请求钩子](../../lifecycle/hooks/) 在请求处理的命名阶段运行。其设置的属性属于该交换。
+
+使用 `attribute(name, value)` 设置属性，使用 `attribute(name)` 读取属性。键区分大小写。再次设置同一键会替换其值。分配 `null` 会移除该键。
+
+在活动线程上保持活动 `Request` 并在请求处理生命周期内保留。Shoostr 如果您从其他线程或在该生命周期结束后访问它，将抛出 `IllegalStateException`。在处理请求时捕获您需要的值或快照，以便稍后使用。
+
+参数、头字段和 Cookie 集合是深度不可变的快照，您可以在交换后保留它们。`attributeMap()` 返回绑定的不可变副本。值是原始应用程序对象，因此对可变值的更改可通过快照可见。如果您在不同线程间共享可变值，请自行协调访问。
+
+WebSocket 升级后，从 [`WebSocketConnection`](../../websockets/managed/) 读取分离的值。
+
+## 示例
+
+钩子在问候处理器运行之前分配请求 ID 和区域设置。处理器读取用于响应头字段的单个属性，然后将属性快照传递给 `greeting(...)`，因此该方法无需活动请求。
+
+<Code code={application} lang="java" title="RequestStateExample.java" />
+
+## 测试
+
+HTTP 测试使用 `RequestStateExample.application()` 创建应用。`TestServer` 在可用回环端口上启动它，并在 fixture 关闭时将其关闭。
+
+对 `/greeting` 的两个请求获得不同的请求 ID。第一个请求选择法语，第二个请求获取默认的英语问候语。属性测试替换一个绑定并移除另一个。快照保留两个原始绑定，对原始列表的更改可通过它可见。尝试修改快照映射本身会失败。
+
+工作线程在尝试将请求的属性或头部读取为映射，或设置属性时会收到 `IllegalStateException`。在拥有线程上捕获的头部快照在响应和后续请求后仍保留其原始值。
+
+<Code code={test} lang="java" title="RequestStateExampleTest.java" />
+
+## 下一步
+
+当一次交换不足时，学习如何 [保持会话状态并更新会话标识符](../../security/sessions/)。

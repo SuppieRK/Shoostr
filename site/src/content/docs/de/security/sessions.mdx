@@ -1,0 +1,64 @@
+---
+title: "Sitzungszustand speichern und Sitzungs-ID erneuern"
+description: "Verwalte den HTTP-Sitzungszustand mit Jetty. Konfiguriere Sitzungscookies und dateibasierte Speicherung, erneuere Sitzungs-IDs und mache Sitzungen ungültig."
+next:
+  label: "Schreibzugriffe mit Cookies vor CSRF schützen"
+  link: ../csrf/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/14-security/src/main/java/io/github/suppierk/shoostr/example/authentication/SessionExample.java?raw';
+import test from '../../../../../../examples/14-security/src/test/java/io/github/suppierk/shoostr/example/authentication/SessionExampleTest.java?raw';
+
+## Beschreibung
+
+Mit einer HTTP-Sitzung kannst du den Anwendungszustand unter einer Sitzungs-ID über mehrere Anfragen hinweg speichern. Ein Anfrageattribut gilt nur für einen einzelnen Austausch von Anfrage und Antwort. Der Principal identifiziert den Aufrufer. Wenn die Sitzung Kontodaten enthält, prüfe die Identität des Aufrufers per [Authentifizierung](../authentication/).
+
+Das Beispiel speichert die bevorzugte Darstellung in einer Jetty-Sitzung. Es legt die Sitzung bei Bedarf an, erneuert ihre ID und macht die Sitzung schließlich ungültig, wobei es den gespeicherten Zustand löscht.
+
+- Rufe `app.sessions()` auf, um Sitzungen zu aktivieren, oder `app.sessions(handler -> ...)`, um den Jetty-Handler zu konfigurieren.
+- Für gewöhnliche Anfragen verwendet Shoostr einen gemeinsamen Sitzungs-Handler für die gesamte Anwendung. Eine Sitzung entsteht erst, wenn der Anwendungscode sie anfordert. Greife über die reguläre Anfrage-API darauf zu.
+
+| Methode | Ergebnis |
+| --- | --- |
+| `getSession()` | Liest eine bestehende Sitzung, ohne eine neue anzulegen. Gibt ein leeres `Optional` zurück, wenn keine Sitzung existiert oder Sitzungen deaktiviert sind. |
+| `getOrCreateSession()` | Gibt die aktuelle native `Session` auch nach dem Festschreiben der Antwort zurück. Eine fehlende Sitzung lässt sich nur anlegen, solange die Antwort noch offen und die Sitzungsverarbeitung verfügbar ist. Andernfalls löst der Versuch eine `IllegalStateException` aus. |
+| `renewSessionId()` | Ändert die ID einer bestehenden Sitzung, behält die Attribute bei und aktualisiert das Cookie, bevor die Antwort festgeschrieben wird. |
+| `session.invalidate()` | Macht die Sitzung ungültig und löscht den gespeicherten Zustand. |
+
+Der Konfigurations-Callback erhält den nativen `SessionHandler` nach den Aufrufen der `modifyServer(...)`-Callbacks und vor dem Start. Konfiguriere dort Cookie-Attribute, das Zeitlimit bei Inaktivität, den Cache und den Datenspeicher. Shoostr verwaltet diese Komponenten. Lass daher die Verbindungen des Handlers zum Server und zu seinen untergeordneten Komponenten bestehen. Siehe die [Jetty-Referenz zu Sitzungen](https://jetty.org/docs/jetty/12.1/programming-guide/server/session.html).
+
+Lass die Domain des Cookies offen, um es auf den ausstellenden Host zu beschränken. Wenn ein Proxy TLS terminiert und Anfragen über unverschlüsseltes HTTP an Jetty weiterleitet, setze `handler.setSecureCookies(true)`. Damit erhält das Cookie in jeder Antwort, die es setzt, das Attribut `Secure`. Allein das Vertrauen in weitergeleitete Angaben ändert die in Jetty konfigurierte Cookie-Richtlinie nicht.
+
+Übergib `SessionExample.application(directory)` ein vorhandenes privates Verzeichnis außerhalb aller öffentlich zugänglichen Ressourcenverzeichnisse und verwende serialisierbare Sitzungsattribute. Behalte das Speicherverzeichnis und die native Kontextkonfiguration über Neustarts hinweg bei. Verwende für unabhängige Dateispeicher getrennte Verzeichnisse. Beim Schließen der Anwendung stoppen die Sitzungskomponenten. Die vom Aufrufer verwalteten Dateien bleiben erhalten.
+
+## Beispiel
+
+Das Beispiel setzt ein auf den ausstellenden Host beschränktes Cookie namens `PREFERENCES` mit den Attributen `Secure`, `HttpOnly` und `SameSite=Strict`. Der Wert von `Max-Age` beträgt 900 Sekunden und bestimmt, wie lange der Browser das Cookie behält. Ein separates Inaktivitätslimit von ebenfalls 900 Sekunden bestimmt, wie lange eine ungenutzte Sitzung in Jetty gültig bleibt.
+
+| Route | Verhalten |
+| --- | --- |
+| `GET /preferences/session` | Legt bei Bedarf eine Sitzung an und setzt das Design auf `dark`, wenn noch keines ausgewählt ist. |
+| `GET /preferences/state` | Liest mit `getSession()` das aktuelle Design oder gibt `absent` zurück. |
+| `POST /preferences/renew` | Ändert die ID und behält die Attribute bei. Ohne Sitzung führt eine `NotFoundException` zur Antwort `404`. |
+| `POST /preferences/reset` | Macht eine vorhandene Sitzung ungültig und gibt `cleared` zurück. |
+
+Nach dem Ungültigmachen kannst du innerhalb derselben Anfrage `getOrCreateSession()` aufrufen, solange die Antwort noch nicht festgeschrieben ist. Die neue Sitzung hat eine neue ID und keine gespeicherten Attribute. Greife während der Anfrageverarbeitung auf den Sitzungszustand zu. Stelle sicher, dass mehrstufige Attributänderungen auch bei gleichzeitigen Anfragen sicher sind.
+
+Schütze Schreibzugriffe mit Cookie-Authentifizierung auch bei Verwendung von `SameSite` durch [CSRF-Prüfungen](../csrf/). Wie du Anmeldedaten prüfst, die Sitzung erneuerst, ein neues CSRF-Token ausgibst und Benutzer abmeldest, zeigt [An- und Abmeldung mit Sitzungs-Cookies](../login-logout/). Stelle Browseranwendungen, die einander nicht vertrauen, auf getrennten Hosts bereit und beschränke die Cookies auf den jeweiligen Host. Siehe die [Hinweise zu Vertrauensgrenzen im Browser](../csrf/#beschreibung).
+
+<Code code={application} lang="java" title="SessionExample.java" />
+
+## Test
+
+Die Tests starten die mit `SessionExample.application(directory)` erzeugte Anwendung über `TestServer` auf einem freien Port der Loopback-Schnittstelle. Die Testumgebung beendet die Anwendung.
+
+Die Tests prüfen die Cookie-Attribute und zeigen, dass eine Anfrage ohne Cookie die gespeicherte Einstellung nicht sieht. Sie verifizieren, dass der Zustand bei der Erneuerung unter der neuen ID erhalten bleibt und das alte Cookie nach der Erneuerung oder dem Ungültigmachen keinen Zugriff mehr gewährt. Eine Erneuerung ohne Sitzung liefert `404`. Ein ungültiger Speicherpfad führt bereits vor dem Start zu einem Fehler. Eine zweite Anwendung mit demselben temporären Verzeichnis stellt die Einstellung wieder her.
+
+Um das Serververhalten zu prüfen, senden die Tests das Cookie ausdrücklich über HTTP auf der Loopback-Schnittstelle. Bei einer bereitgestellten Anwendung benötigt der Browser HTTPS, um ein Cookie mit dem Attribut `Secure` zu senden.
+
+<Code code={test} lang="java" title="SessionExampleTest.java" />
+
+## Nächster Schritt
+
+Als Nächstes [schützt du Schreibzugriffe mit Cookies](../csrf/), indem du einen an die Browsersitzung gebundenen Nachweis verlangst.

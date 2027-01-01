@@ -1,0 +1,54 @@
+---
+title: "Ausführungsmodus für Endpunkte wählen"
+description: "Wähle Plattformthreads, virtuelle Threads oder einen vom Aufrufer verwalteten Executor für den Endpunkt. Gib den Beobachtungskontext beim Wechsel des Arbeitsthreads weiter."
+next:
+  label: "Anzahl gleichzeitiger Streams begrenzen"
+  link: ../stream-admission/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/12-lifecycle/src/main/java/io/github/suppierk/shoostr/example/lifecycle/ExecutorExample.java?raw';
+import test from '../../../../../../examples/12-lifecycle/src/test/java/io/github/suppierk/shoostr/example/lifecycle/ExecutorExampleTest.java?raw';
+
+## Beschreibung
+
+Lege fest, wo deine Handler laufen. Nutze Jettys Plattformthreads, aktiviere virtuelle Threads für die Anwendung oder weise einem Endpunkt einen eigenen Executor zu.
+
+| Auswahl | Konfiguration | Was dort ausgeführt wird |
+| --- | --- | --- |
+| Plattform-Threads | Verwende die Standardeinstellungen. | Reguläre Handler und verwaltete WebSocket-Callbacks laufen in Jettys Pool für Plattformthreads. |
+| Virtuelle Threads | Rufe `options.setVirtualThreads(true)` auf, bevor du die Optionen an den `Shoostr`-Konstruktor übergibst. | Reguläre Handler und verwaltete WebSocket-Callbacks laufen auf virtuellen Threads. |
+| Endpunkt-Executor | Übergib einen `ExecutorService` an die entsprechende Überladung der Routenmethode. | Die diesem Endpunkt zugeordneten Aufgaben laufen in beiden Anwendungsmodi auf dem bereitgestellten Executor. |
+
+Jetty behält seinen Plattform-Thread-Pool für Transportaufgaben in beiden Anwendungsmodi bei. Native Callbacks können die initiale Wahl durch [Jetty-Pool-Konfiguration](../../application/native-configuration/) überschreiben.
+
+Miss deine Arbeitslast, bevor du den Ausführungsmodus wechselst. Virtuelle Threads können helfen, wenn Aufgaben auf Ressourcen warten, die noch freie Kapazitäten haben. CPU, Datenbankverbindungen und nachgelagerte Dienste haben weiterhin eigene Grenzen. Siehe [Webtides Analyse der Arbeitslast](https://webtide.com/if-virtual-threads-are-the-solution-what-is-the-problem/) und [Jettys Leitfaden zu Threads](https://jetty.org/docs/jetty/12.1/programming-guide/arch/threads.html).
+
+Bei einem Endpunkt-Executor führt Shoostr zunächst die Hooks für Anfrage-Header aus und ermittelt die Route. Erst danach übergibt Shoostr die Aufgabe. Die Hooks der passenden Route, die Zugriffsprüfung und der Handler laufen auf dem ausgewählten Arbeitsthread. Verwende einen Executor, der Aufgaben asynchron ausführt oder ausdrücklich ablehnt. Shoostr lässt keine Ausführung auf dem übergebenden Thread zu. Halte den Executor verfügbar, bis die Anwendung geschlossen ist und alle laufenden Handler fertig sind.
+
+Beim Threadwechsel geht der exklusive Zugriff auf die aktuelle Anfrage und Antwort an den neuen Thread über. Eine `RequestObservation` kann dabei den Instrumentierungskontext übertragen und nach Abschluss ein eigenständiges `RequestOutcome` erhalten.
+
+- Greife während der Anfrageverarbeitung nur vom jeweils zuständigen Thread auf `Request` und `Response` zu. Kopiere benötigte Werte für Arbeiten außerhalb dieses Bereichs.
+- Jeder Thread behält seine eigenen threadlokalen Werte. Binde den erfassten Kontext mit `RequestObservation.attach()` an den Arbeitsthread. Shoostr löst die Bindung auf demselben Thread, sodass der vorherige Wert wiederhergestellt werden kann.
+
+## Beispiel
+
+`/default` meldet, ob sein Handler auf einem virtuellen Thread ausgeführt wird. `/selected` verwendet den bereitgestellten Executor in beiden Anwendungsmodi und liest die Anforderungs-ID aus dem angehängten Kontext aus. Das Beispiel behandelt die vom Client bereitgestellte ID als diagnostische Daten.
+
+- Lehnt der Executor die Aufgabe ab, bindet Shoostr den Beobachtungskontext wieder an den ursprünglichen Thread. Das Beispiel antwortet mit `503` und der Anfrage-ID. Der Endpunkt-Handler wird übersprungen.
+- Die Methode `close()` der Beobachtung stellt den ursprünglichen Aufrufkontext wieder her. `complete(...)` erhält das endgültige Ergebnis nach Abschluss der Anwendungs- und Transportverarbeitung.
+- Eine Aufgabe im Pool des Aufrufers kann nach dem Schließen der Anwendung weiterlaufen. Koordiniere ausstehende Aufgaben, bevor du Ressourcen freigibst, die sie noch verwenden. Siehe [Anwendung herunterfahren](../shutdown/).
+
+<Code code={application} lang="java" title="ExecutorExample.java" />
+
+## Test
+
+`TestServer` startet die von `ExecutorExample.application(...)` erstellte Anwendung auf einem freien Loopback-Port und übernimmt das Herunterfahren. Die Tests prüfen die Ausführung auf Plattformthreads und virtuellen Threads. In beiden Modi muss `/selected` auf dem benannten Arbeitsthread laufen. Eine zweite Aufgabe bestätigt, dass dessen vorheriger Kontext wiederhergestellt wurde und der Aufrufer auch nach dem Schließen der Anwendung Aufgaben einreichen kann. Bei gestopptem Pool liefert `/selected` den Status `503` mit der Anfrage-ID. Das Abschlussergebnis weist die Ablehnung als Anwendungsfehler aus.
+
+<Code code={test} lang="java" title="ExecutorExampleTest.java" />
+
+## Nächster Schritt
+
+<span id="compose-stream-admission"></span>
+
+[Begrenze als Nächstes die Zahl gleichzeitiger Streams](../stream-admission/), um die Anzahl dauerhaft offener Verbindungen zu steuern.

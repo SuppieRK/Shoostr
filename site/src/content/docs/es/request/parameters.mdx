@@ -1,0 +1,54 @@
+---
+title: "Leer los parámetros de la solicitud"
+description: "Lee por separado los valores capturados en la ruta, los parámetros de consulta y los campos de formulario codificados en URL."
+next:
+  label: "Enviar texto, bytes o una respuesta a HEAD"
+  link: ../../responses/bodies/
+prev:
+  label: "Comparar rutas de URL y extraer parámetros"
+  link: ../../routing/patterns/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/04-request/src/main/java/io/github/suppierk/shoostr/example/request/ParametersExample.java?raw';
+import test from '../../../../../../examples/04-request/src/test/java/io/github/suppierk/shoostr/example/request/ParametersExampleTest.java?raw';
+
+## Descripción
+
+Shoostr mantiene separadas las capturas de ruta, los valores de consulta y los campos de formulario codificados en URL, incluso cuando comparten un nombre.
+
+Este ejemplo lee cada fuente desde el objeto `Request` del manejador. Elige el método según la procedencia del valor y la cantidad de valores que necesites.
+
+| Fuente | Primer valor por nombre | Todos los valores para un nombre, en orden de llegada | Todas las entradas |
+|--------|---------------------|-------------------------------------------|-------------------|
+| Ruta | `pathParam(...)` | Una captura por nombre | `pathParamMap()` |
+| Consulta | `queryParam(...)` | `queryParams(...)` | `queryParamMap()` |
+| Formulario | `formParam(...)` | `formParams(...)` | `formParamMap()` |
+
+Los nombres son sensibles a mayúsculas y minúsculas. Un valor vacío enviado está presente. Una búsqueda por un nombre ausente devuelve un `Optional` o lista vacía.
+
+Las consultas y los formularios codificados en URL utilizan UTF-8 y decodifican `+` como espacio. Las capturas de ruta mantienen un `+` literal. La decodificación ocurre una sola vez. Un valor de consulta de `%2520` se convierte en el texto literal `%20`. El transporte predeterminado rechaza esa ortografía doblemente codificada en una ruta.
+
+Consulta [la comparación de rutas](../../routing/patterns/) para conocer la sintaxis de los patrones y cómo se seleccionan las rutas. Para leer el texto o los bytes originales, consulta [cuerpos de solicitud](../../bodies/buffered/). Para las subidas, usa [campos y archivos multiparte](../../bodies/multipart/).
+
+## Ejemplo
+
+El manejador `GET` lee la categoría y las etiquetas de búsqueda, mientras que el manejador `POST` lee las etiquetas desde un cuerpo codificado en URL e informa las etiquetas de consulta por separado. Envíe la entrada del formulario como `application/x-www-form-urlencoded`, con un parámetro de conjunto de caracteres nulo o una declaración UTF-8 compatible.
+
+El primer acceso a un valor de consulta o campo de formulario codificado en URL valida toda la consulta o el formulario. Un valor malformado rechaza toda la colección, incluso si solicitó un nombre diferente. Shoostr devuelve `400` para codificación malformada o demasiadas parejas y `413` cuando el cuerpo del formulario excede el límite de tamaño. Un tipo de contenido faltante o no soportado o un conjunto de caracteres no soportado resulta en `415`. El transporte puede rechazar solicitudes inválidas antes de que se ejecuten estos accedentes.
+
+<Code code={application} lang="java" title="ParametersExample.java" />
+
+## Prueba
+
+Las pruebas HTTP crean la aplicación con `ParametersExample.application()`. `TestServer` la inicia en un puerto libre de la interfaz de bucle local y la detiene al cerrar el entorno de prueba.
+
+Las pruebas verifican que una ruta como `/search/caf%C3%A9+books` produzca `café+books` y que los valores repetidos mantengan su orden. Cubren nombres decodificados, búsquedas sensibles a mayúsculas y minúsculas, valores vacíos versus ausentes, y la separación entre valores de formulario y consulta. La prueba de decodificación única verifica `%2520` en una consulta y su rechazo en una ruta por el transporte predeterminado.
+
+Las pruebas de entrada inválida verifican que un valor malformado rechaza toda la consulta o el formulario. También verifican las respuestas `415` para un tipo de contenido faltante, un tipo de medio no soportado o un conjunto de caracteres no soportado. Otra prueba verifica que los mapas de parámetros y las listas de valores de consulta y formulario son instantáneas inmutables. Consulte [estado local de solicitud](../state/) para la duración de las instantáneas y cómo difieren las instantáneas de atributos.
+
+<Code code={test} lang="java" title="ParametersExampleTest.java" />
+
+## Siguiente paso
+
+A continuación, aprenda a [enviar texto, bytes o una respuesta HEAD](../../responses/bodies/) desde un manejador.

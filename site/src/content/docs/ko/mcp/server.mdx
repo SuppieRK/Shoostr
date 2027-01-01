@@ -1,0 +1,56 @@
+---
+title: "MCP 도구, 리소스, 프롬프트 제공하기"
+description: "네이티브 Java SDK와 동기 또는 비동기 콜백을 사용해 Streamable HTTP로 MCP 도구, 리소스, 프롬프트를 제공합니다."
+next:
+  label: "MCP 사용자 인증, 권한 관리 및 세션 보호하기"
+  link: ../security/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/17-mcp/src/main/java/io/github/suppierk/shoostr/example/mcp/McpServerExample.java?raw';
+import test from '../../../../../../examples/17-mcp/src/test/java/io/github/suppierk/shoostr/example/mcp/McpServerExampleTest.java?raw';
+
+## 설명
+
+모델 컨텍스트 프로토콜 (MCP) 클라이언트가 검색하고 사용할 수 있는 카탈로그를 노출합니다. Shoostr의 선택적 `shoostr-mcp` 통합은 네이티브 MCP Java SDK 서버를 Streamable HTTP 엔드포인트에 연결합니다. 이 예시는 의도적으로 공개된 카탈로그를 제공합니다. `shoostr-mcp` 좌표에 대한 설치 방법은 [Maven과 Gradle 설치](../../start/libraries/)를 참조하세요.
+
+| 기능 | 클라이언트가 얻는 것 |
+| --- | --- |
+| [도구](https://modelcontextprotocol.io/specification/2025-11-25/server/tools) | 호출할 수 있는 이름이 지정된 작업. |
+| [리소스](https://modelcontextprotocol.io/specification/2025-11-25/server/resources) | MCP를 통해 URI를 통해 읽을 수 있는 컨텍스트. |
+| [프롬프트](https://modelcontextprotocol.io/specification/2025-11-25/server/prompts) | 재사용 가능한 메시지. 클라이언트가 이를 모델에 전송할지 여부를 결정합니다. |
+
+서버와 HTTP 마운트를 명시적으로 설정합니다.
+
+1. `McpHttpSecurity`를 사용하여 전송 승인 및 신원 정책 설정. 승인된 호출자에 대해 분리된 `McpIdentity`를 제공하는 신원 콜백. 필요 시 포함된 라우트 그룹에서 인증을 구성합니다.
+2. 정책과 네이티브 서버 팩토리를 `Mcp.sync(security, factory)` 또는 `Mcp.async(security, factory)`에 전달합니다. 팩토리 내부에서 기능과 콜백을 선언합니다.
+3. `routes.path("/mcp", mcp::routes)`를 사용하여 제공자를 리터럴 그룹 경로에 한 번 마운트합니다. 이 헬퍼는 프로토콜 핸들러를 등록하고 해당 경로에서 제공자를 활성화합니다. 라우트 활성화는 공유 전송을 설정합니다.
+
+`McpSessionLimits`를 사용하여 전체 세션의 기본 용량인 1,024 개와 소유자당 32 개를 변경하거나 30 분의 비활성 시간 제한을 변경할 수 있습니다. 이를 `Mcp.sync(security, limits, factory)` 또는 `Mcp.async(security, limits, factory)`에 전달합니다. 제공자는 팩토리를 호출하기 전에 제한 사항을 복사합니다. 세션 제한은 초기화 및 정리 포함 할당량을 세는 데 사용됩니다. 애플리케이션은 콜백에서 수행되는 작업에 대해 자체 제한을 설정합니다.
+
+어댑터는 상태가 있는 Streamable HTTP를 지원합니다. 이 예제는 `2025-11-25` 프로토콜 개정판을 대상으로 합니다. SSE 스트림은 실시간 이벤트를 전달합니다. SSE 재생 및 `Last-Event-ID` 복구는 사용할 수 없습니다.
+
+## 예제
+
+두 팩토리는 동일한 고정 카탈로그를 노출합니다. `greet` 도구는 `Hello from Shoostr`을 반환하고, `guide://start`는 컨텍스트를 제공하고, `explain`는 프롬프트 메시지를 반환합니다. 애플리케이션에 따라 두 팩토리 중 하나를 선택하세요. 동기식 콜백은 네이티브 결과를 직접 반환합니다. 비동기식 콜백은 Reactor `Mono` 값을 반환합니다. 서버가 제공하는 기능을 선언합니다. 이 카탈로그는 구독 및 카탈로그 변경 알림을 비활성화합니다.
+
+공개 정책은 `Origin` 헤더가 없는 비 브라우저 클라이언트를 허용합니다. 헤더가 존재할 경우에만 `https://client.example`가 허용됩니다. Shoostr는 인증 전에 원본을 확인합니다. 예제는 하나의 공유 세션 소유자를 사용하며 카탈로그에는 공개 데이터만 포함되어 있으므로 토큰 만료 시간을 설정하지 않았습니다. 개인 작업에 대해서는 [MCP 신원, 권한 및 세션 보호](../security/)를 참조하세요. 샘플링, 유도 및 구독에 대해서는 [MCP 클라이언트 입력 요청 및 리소스 구독 활성화](../interactions/)를 참조하세요.
+
+서버 소유권, HTTP 실행 및 콜백 작업을 분리하여 유지하세요.
+
+- 각 애플리케이션마다 별도의 `Mcp` 인스턴스를 생성하세요. Shoostr는 네이티브 서버와 전송을 종료합니다. `mcp.server()`를 사용하여 차용된 관리 액세스를 수행하고, 종료는 Shoostr에 맡기세요.
+- SDK가 네이티브 콜백 스케줄링을 제어합니다. 콜백에서 전송 컨텍스트와 디테치드 값을 사용하세요. 라이브 Shoostr 요청과 응답은 HTTP 핸들러와 함께 유지됩니다.
+- `mcp.routes(group, httpExecutor)`는 매칭된 GET, POST 및 DELETE 핸들러에 공급된 실행기를 사용합니다. 유한 풀의 모든 워커를 점유하는 스트림은 핸들러 실행 전에 응답 지연 및 세션 삭제를 유발할 수 있습니다. 호출자는 실행기를 소유하며 애플리케이션이 종료되고 미완료 작업이 완료될 때까지 이를 사용 가능하게 유지합니다. [엔드포인트 실행](../../lifecycle/executors/)을 참조하세요.
+- 각 스트림 메일박스는 최대 64 개의 대기 프레임까지 보유합니다. 큐는 프레임 수만 제한하므로 애플리케이션 결과의 크기를 반환하기 전에 유효성을 검사하세요. 메일박스가 이미 닫히거나 가득 차면 JSON 직렬화 전에 전송이 거부됩니다. 동시 종료나 경쟁 전송은 직렬화 후에도 거부 원인을 유발할 수 있습니다.
+
+<Code code={application} lang="java" title="McpServerExample.java" />
+
+## 테스트
+
+테스트는 `TestServer`를 사용 가능한 루프백 포트에서 `McpServerExample.application()`을 시작합니다. 테스트 픽스처는 애플리케이션 종료를 담당합니다. 네이티브 SDK 클라이언트는 툴을 발견하고 호출하며, MCP URI로 리소스를 읽은 후 프롬프트 메시지를 가져옵니다. 별도의 테스트는 `McpServerExample.asyncApplication()`을 시작하여 비동기 서버를 통해 세 가지 기능을 실행합니다. 테스트는 각 클라이언트 세션을 명시적으로 닫습니다.
+
+<Code code={test} lang="java" title="McpServerExampleTest.java" />
+
+## 다음 단계
+
+다음으로, [MCP 세션 보호](../security/)를 통해 프로토콜 상태를 검증된 신원에 바인딩하세요.

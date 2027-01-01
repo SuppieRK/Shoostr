@@ -1,0 +1,93 @@
+---
+title: "Ursprungsübergreifende Anfragen mit CORS erlauben"
+description: "Konfiguriere CORS für ausgewählte Ursprünge im Browser. Erlaube Antworten auf Anfragen mit Anmeldedaten, verarbeite Preflight-Anfragen und gib ausgewählte Antwort-Header frei."
+next:
+  label: "Proxy-Headern vertrauen und weitergeleitete Metadaten auswerten"
+  link: ../proxies/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/14-security/src/main/java/io/github/suppierk/shoostr/example/authentication/CorsExample.java?raw';
+import test from '../../../../../../examples/14-security/src/test/java/io/github/suppierk/shoostr/example/authentication/CorsExampleTest.java?raw';
+
+## Beschreibung
+
+Mit Cross-Origin Resource Sharing (CORS) teilst du Browsern mit, welche Ursprünge deine Antworten lesen dürfen und was sie nach einer Preflight-Anfrage senden dürfen. Prüfe die Identität des Aufrufers separat per [Authentifizierung](../authentication/).
+
+1. Erstelle eine `CorsPolicy` mit den zulässigen Ursprüngen, Methoden und Anfrage-Headern. Übergib sie an `new Cors(policy)`.
+2. Rufe im Konfigurations-Callback einer Route oder Gruppe über das übergebene `Lifecycle`-Objekt die Methode `lifecycle.withExtension(cors)` auf. Shoostr übernimmt bei der ersten Auswahl die gemeinsame Einrichtung.
+3. Um die Richtlinie zum Anwendungsstandard zu machen, rufe vor der Routenregistrierung `app.withExtension(cors)` auf. Für eine Route oder Gruppe, die du ausschließen möchtest, rufst du `lifecycle.withoutExtension(cors)` auf.
+
+Eine Gruppe vererbt ihre Auswahl an alle darunter registrierten Elemente, einschließlich statischer Ressourcen und SSE-Routen. Für einen separat registrierten Endpunkt gilt dessen eigener Geltungsbereich, auch wenn seine URL mit dem Gruppenpräfix beginnt.
+
+- Ein untergeordnetes Element erbt die vollständige Richtlinie. Mit `lifecycle.withExtension(cors).policy(replacement)` ersetzt du sie.
+- Die Ersatzrichtlinie verwendet für ausgelassene Einstellungen ihre eigenen Standardwerte und für Ursprünge, Methoden und Header ihre eigenen Mengen. Die Richtlinien des übergeordneten Elements und der benachbarten Elemente bleiben in ihren jeweiligen Bereichen wirksam.
+- Wähle zum Ersetzen einer Richtlinie oder zum erneuten Aktivieren nach einem Ausschluss dieselbe `Cors`-Instanz aus. Auch bei wiederholter Auswahl wird sie nur einmal angewendet. Rufst du `policy(...)` mehrmals auf, gilt die zuletzt übergebene Richtlinie als Ganzes.
+
+| Einstellung | Standardwerte und Einschränkungen einer eigenständigen Richtlinie |
+| --- | --- |
+| Ursprünge | Keine. Gib genaue Ursprünge mit Schema und gegebenenfalls abweichendem Port an. Lass den Pfad und den abschließenden Schrägstrich weg. |
+| Methoden | `GET` und `HEAD`. Eine leere Menge erlaubt keine Methode. Mit `allMethods()` ist jedes gültige Methodentoken zulässig. |
+| Zulässige Anfrage-Header | Nur die vom Browser als unbedenklich eingestuften Anfrage-Header. |
+| Für Skripte lesbare Antwort-Header | Nur die vom Browser als unbedenklich eingestuften Antwort-Header. |
+| Anmeldedaten | `false`. Für die Freigabe mit Anmeldedaten musst du die Ursprünge exakt angeben und alle freizugebenden Header namentlich aufführen. |
+| Maximale Speicherdauer | Fünf Sekunden. Mit `0` deaktivierst du den Preflight-Cache des Browsers. |
+
+Ein Platzhalter für Ursprünge oder Header ersetzt alle anderen Werte der jeweiligen Menge. Preflight-Antworten führen die geprüfte angeforderte Methode und die zulässigen angeforderten Header auch dann auf, wenn die Richtlinie Platzhalter für Methoden und Anfrage-Header verwendet. Siehe das [CORS-Protokoll der Fetch-Spezifikation](https://fetch.spec.whatwg.org/#http-cors-protocol).
+
+Für einen Preflight sendet der Browser eine `OPTIONS`-Anfrage mit `Origin` und `Access-Control-Request-Method`. Anmeldedaten lässt er weg. Siehe die [Fetch-Regeln für Anmeldedaten](https://fetch.spec.whatwg.org/#cors-protocol-and-credentials).
+
+- Shoostr sucht das Ziel anhand der angeforderten Methode, bevor Authentifizierung, CSRF-Prüfung und native Sitzungsverarbeitung beginnen.
+- Eine zugelassene Preflight-Anfrage erhält `204` mit der konfigurierten Cache-Dauer und den erforderlichen `Vary`-Feldern. Shoostr verarbeitet sie ohne eigenen `OPTIONS`-Handler.
+- Die anwendungsweiten Hooks zur Zulassungsprüfung anhand der Header werden weiterhin ausgeführt. Eine zugelassene Preflight-Anfrage überspringt Authentifizierung, CSRF-Prüfung, native Sitzungsverarbeitung, Bedingungen der Zielroute, lokale Hooks und den Ziel-Handler.
+
+| Preflight-Ergebnis | Status |
+| --- | --- |
+| Die Richtlinie des registrierten Ziels erlaubt die Freigabe | `204` |
+| Die Richtlinie des registrierten Ziels verweigert die Freigabe oder das Ziel hat keine CORS-Richtlinie | `403` |
+| Fehlerhafte CORS-Felder | `400` |
+| Kein Ziel für den angeforderten Pfad oder die Methode | Wie üblich `404` oder `405` |
+
+Shoostr prüft die tatsächliche ursprungsübergreifende Anfrage auch dann, wenn der Browser ein zwischengespeichertes Preflight-Ergebnis verwendet hat. Bei fehlender Berechtigung gibt Shoostr vor Ausführung des Handlers `403` zurück und erteilt keine Freigabe. Fehlerhafte CORS-Angaben führen zu `400`. Sobald CORS eine tatsächliche Anfrage zugelassen hat, bleiben die zutreffenden Freigabe-Header und `Vary` bei Authentifizierungsfehlern und vom Framework erzeugten Fehlerantworten erhalten, auch nach dem Zurücksetzen der Antwort.
+
+Anfragen ohne `Origin` und Anfragen desselben Ursprungs folgen dem üblichen Routing. Reguläre `OPTIONS`-Anfragen verwenden ihre eigene Route und deren Richtlinie. Wenn du eine Route von CORS ausschließt, bleibt der normale HTTP-Zugriff bestehen. Für tatsächliche Anfragen entfallen dann sowohl die automatische Freigabe als auch die Ablehnung aufgrund des Ursprungs. Schütze Schreibzugriffe mit Cookies vor [CSRF](../csrf/). Prüfe bei WebSockets den Ursprung des Browsers mit einer [Origin-Prüfung beim Handshake](../../websockets/managed/).
+
+Die Builder-Methoden für Mengen erwarten einen ersten Wert und akzeptieren weitere optionale Argumente. Übergib für berechnete oder ausdrücklich leere Mengen ein Set. Jeder Aufruf ersetzt die jeweilige Einstellung. Die Methode `build()` prüft die gesamte Richtlinie. Sowohl `new Cors(policy)` als auch das Ersetzen in einem Geltungsbereich prüfen und kopieren die übergebene Richtlinie. Die Konfiguration des Geltungsbereichs lässt sich nur während der Registrierung ändern.
+
+| Zugriffsmethode | Konfigurierte Header |
+| --- | --- |
+| `policy.allowedHeaders()` | Beim Preflight zulässige Anfrage-Header. |
+| `policy.exposedHeaders()` | Zusätzliche Antwort-Header, die Skripte im Browser lesen dürfen. |
+
+Beide Methoden geben unveränderliche Mengen von `HttpHeaders` zurück. Mit `cors.policy()` erhältst du eine defensive Kopie der Basisrichtlinie der Erweiterung. Speichere eine Ersatzrichtlinie in einer Variablen, wenn ein anderer Teil der Anwendung die Namen ihrer Header benötigt.
+
+## Beispiel
+
+Die Anwendungsrichtlinie gibt für `https://app.example` die Antworten auf `GET` und `POST` frei. Beim Preflight können `Authorization` und `Content-Type` angefordert werden. In den tatsächlichen Antworten dürfen Skripte `X-Request-Id` lesen. Die Richtlinie erlaubt die Freigabe mit Anmeldedaten und legt die Gültigkeitsdauer des Preflight-Cache auf 600 Sekunden fest.
+
+| Geltungsbereich | Richtlinie |
+| --- | --- |
+| Anwendungsstandard einschließlich `/messages` | Verwendet die oben beschriebene Anwendungsrichtlinie. |
+| Gruppe `/reports` | Ersetzt den Standard durch eine Richtlinie mit dem Ursprung `https://reports.example` und dem Anfrage-Header `X-Report-Format`. Freigabe mit Anmeldedaten und Preflight-Cache sind deaktiviert. |
+| `/health` | Ist von CORS ausgeschlossen und bleibt über normales HTTP erreichbar. |
+| Separat registrierte Route `/reports/outside` in der Testumgebung | Verwendet den Anwendungsstandard. |
+
+Der Endpunkt für Berichte antwortet dem Ursprung der Anwendung mit `403`. Der Endpunkt für Nachrichten antwortet dem Ursprung der Berichte mit `403`.
+
+<Code code={application} lang="java" title="CorsExample.java" />
+
+## Test
+
+Die Tests starten die mit `CorsExample.application()` erzeugte Anwendung über `TestServer` auf einem freien Port der Loopback-Schnittstelle. Die Testumgebung beendet die Anwendung.
+
+- Die Preflight-Tests prüfen die Antwortfelder, den vollständigen Austausch der Richtlinie und die Ablehnung unzulässiger Methoden, Ursprünge und Header.
+- Die Routing-Tests prüfen, dass bei fehlenden Zielen keine Freigabe erteilt wird. Außerdem prüfen sie den Ausschluss der Zustandsprüfung und den Anwendungsstandard für eine separat registrierte Route.
+- Im Authentifizierungstest löst die Testumgebung bei der tatsächlichen Anfrage eine `AuthenticationRequiredException` aus. Der Preflight gelingt, anschließend erhält die tatsächliche Anfrage `401` mit den Freigabe-Headern.
+
+Diese HTTP-Tests prüfen den Status und die Header der Serverantwort. Für die Durchsetzung der Richtlinie und den Versand von Cookies durch den Browser brauchst du Browsertests.
+
+<Code code={test} lang="java" title="CorsExampleTest.java" />
+
+## Nächster Schritt
+
+Als Nächstes [konfigurierst du vertrauenswürdige Proxys](../proxies/), um die Browserrichtlinie vom Vertrauen in Weiterleitungsangaben zu trennen.

@@ -1,0 +1,44 @@
+---
+title: 첫 번째 HTTP 요청 처리하기
+description: Java로 HTTP 서버를 시작하고 텍스트 응답을 반환합니다. 테스트에서 실제 HTTP 요청을 보내 응답을 확인합니다.
+next:
+  label: HTTP 메서드 등록하기
+  link: ../../routing/methods/
+prev:
+  label: 개요
+  link: ../../
+---
+
+import { Code } from '@astrojs/starlight/components';
+import application from '../../../../../../examples/01-hello/src/main/java/io/github/suppierk/shoostr/example/hello/HelloExample.java?raw';
+import test from '../../../../../../examples/01-hello/src/test/java/io/github/suppierk/shoostr/example/hello/HelloExampleTest.java?raw';
+
+## 설명
+
+첫 번째 애플리케이션은 `GET /hello` 요청에 `Hello, Shoostr!`라는 일반 텍스트로 응답합니다. 라우트 등록부터 요청이 핸들러에 전달되기까지의 과정을 살펴보고 HTTP로 응답을 확인합니다.
+
+`Shoostr` 인스턴스가 곧 애플리케이션입니다. 이 인스턴스는 서버 설정과 시작 전에 등록한 라우트를 보관합니다. **라우트**는 HTTP 메서드와 경로의 조합을 **핸들러**에 연결합니다. 핸들러는 요청을 처리하는 Java 콜백입니다. Shoostr는 이 콜백에 두 객체를 전달합니다. 핸들러는 `Request`에서 수신한 데이터를 읽고 `Response`에 응답 상태 코드, 헤더, 본문을 설정합니다. 이 엔드포인트는 별도의 연동 없이 Shoostr 코어 모듈만으로 동작합니다.
+
+이 예제에서 `routes(...)`는 라우트를 등록할 수 있는 인터페이스를 제공합니다. `get(...)`은 `HTTP GET` 요청의 경로를 핸들러에 연결하고 `response.text(...)`는 텍스트 응답을 준비합니다.
+
+Java 21 프로젝트에 Shoostr 코어 모듈을 추가하고 기존 SLF4J 로깅 설정을 그대로 사용하세요. 애플리케이션과 테스트에 필요한 의존성은 [Maven 또는 Gradle로 Shoostr 설치하기](../libraries/)에서 확인할 수 있습니다. 공개 API는 안정적이며 새 버전에서도 계속 지원됩니다.
+
+## 예제
+
+아래는 설정과 시작을 분리한 클래스의 전체 코드입니다. `application()`은 아직 시작하지 않은 애플리케이션을 반환하고 `main(...)`은 리스너를 시작합니다.
+
+기본적으로 리스너는 루프백을 포함한 모든 IPv4 인터페이스의 `8080` 포트에서 요청을 받습니다. 애플리케이션을 생성할 때 Shoostr는 JVM에 종료 훅도 등록합니다. JVM이 정상적으로 종료되면 이 훅이 실행 중인 애플리케이션을 닫습니다. 인스턴스를 직접 관리한다면 한 번도 시작하지 않은 인스턴스도 반드시 닫아야 합니다.
+
+<Code code={application} lang="java" title="HelloExample.java" />
+
+## 테스트
+
+시작 코드와 테스트는 모두 `HelloExample.application()`을 호출합니다. 따라서 예제에서 설명한 동작을 그대로 검증할 수 있습니다.
+
+`TestServer`는 Shoostr의 HTTP 테스트 픽스처입니다. 루프백 인터페이스에서 사용 가능한 포트로 애플리케이션을 시작하고, 픽스처를 닫을 때 애플리케이션도 종료합니다. 테스트는 HTTP로 `GET /hello` 요청을 보내고 응답의 상태 코드, 본문, 콘텐츠 유형을 확인합니다.
+
+<Code code={test} lang="java" title="HelloExampleTest.java" />
+
+## 다음 단계
+
+다음으로 [HTTP 메서드를 등록](../../routing/methods/)하여 같은 경로로 들어오는 요청을 메서드에 따라 다르게 처리해 보세요.

@@ -1,0 +1,128 @@
+---
+title: HTTP API 개발을 위한 Java 웹 프레임워크
+description: Jetty 기반의 Java 21 웹 프레임워크인 Shoostr로 HTTP API를 만들어 보세요. 전체 예제와 HTTP 테스트를 통해 메서드 체이닝으로 라우트를 등록하고, 타입을 지정해 본문을 읽고 쓰며, 데이터를 스트리밍하는 방법을 알아봅니다.
+template: splash
+head:
+  - tag: meta
+    attrs:
+      property: og:type
+      content: website
+  - tag: script
+    attrs:
+      type: application/ld+json
+    content: |
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareSourceCode",
+        "name": "Shoostr",
+        "description": "HTTP API 개발을 위한 Jetty 기반 Java 웹 프레임워크입니다.",
+        "url": "https://suppierk.github.io/Shoostr/ko/",
+        "codeRepository": "https://github.com/SuppieRK/Shoostr",
+        "programmingLanguage": "Java",
+        "license": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+hero:
+  title: 순수 Java로 만드는 HTTP API
+  tagline: >-
+    Shoostr는 HTTP API 개발을 위한 <a href="https://jetty.org/">Jetty</a> 기반 Java 웹 프레임워크입니다.
+  actions:
+    - text: 첫 번째 엔드포인트 만들기
+      link: start/first-request/
+      icon: right-arrow
+      variant: primary
+pagefind: false
+---
+
+import { Code } from '@astrojs/starlight/components';
+import { reasonExamples } from '../../../homepage-example.mjs';
+
+<div className="landing-content not-content">
+  <section aria-labelledby="why-shoostr">
+    <h2 id="why-shoostr">왜 Shoostr를 선택할까요?</h2>
+    <div className="landing-reasons">
+      <div>
+        <div><h3>Java로 라우트 정의</h3><p><a href="routing/methods/">메서드 호출 한 번</a>으로 경로와 핸들러를 연결합니다. 애너테이션은 필요 없습니다.</p></div>
+        <Code code={reasonExamples.routes} lang="java" meta="wrap {3-4}" />
+      </div>
+      <div>
+        <div><h3>실행 가능한 예제로 학습</h3><p>각 실습 가이드에는 애플리케이션의 전체 코드와 <a href="start/first-request/">해당 애플리케이션의 HTTP 테스트</a>가 함께 제공됩니다.</p></div>
+        <Code code={reasonExamples.test} lang="java" meta="wrap {5-8}" />
+      </div>
+      <div>
+        <div><h3>익숙한 JSON 라이브러리 사용</h3><p>사용 중인 라이브러리에 맞춰 간단한 <a href="json/codec/">코덱</a>을 작성하세요.</p></div>
+        <Code code={reasonExamples.json} lang="java" meta="wrap {2,4-5}" />
+      </div>
+      <div>
+        <div><h3>그룹별로 규칙을 한 번에 설정</h3><p>라우트 그룹마다 <a href="errors/exceptions/">오류 응답</a>을 따로 설정할 수 있습니다. 이 예제에서는 재빌드가 이미 진행 중이면 <code>Jobs.rebuild</code>가 예외를 던지고 클라이언트는 상태 코드 409를 받습니다.</p></div>
+        <Code code={reasonExamples.group} lang="java" meta="wrap {4-6}" />
+      </div>
+      <div>
+        <div><h3>실시간 데이터 전송</h3><p><a href="streaming/sse/">서버 전송 이벤트(SSE)</a>로 데이터를 스트리밍하거나 <a href="websockets/managed/">WebSocket</a> 연결을 엽니다.</p></div>
+        <Code code={reasonExamples.events} lang="java" meta="wrap {3-7}" />
+      </div>
+      <div>
+        <div><h3>Jetty 직접 설정</h3><p>서버를 시작하기 전에 <a href="application/native-configuration/">서버 설정을 직접 변경</a>할 수 있습니다.</p></div>
+        <Code code={reasonExamples.jetty} lang="java" meta="wrap {2-3}" />
+      </div>
+    </div>
+  </section>
+  <section aria-labelledby="choose-task">
+    <h2 id="choose-task">무엇을 만들고 싶으신가요?</h2>
+    <div className="landing-projects">
+      <div>
+        <div><h3>JSON API</h3><p>객체를 받아 객체를 반환합니다.</p></div>
+        <ol>
+          <li><a href="json/codec/">JSON 읽기 및 쓰기</a></li>
+          <li><a href="request/parameters/">매개변수 읽기</a></li>
+          <li><a href="errors/problem-details/">명확한 오류 메시지 반환하기</a></li>
+          <li><a href="openapi/documents/">API 문서 작성하기</a></li>
+        </ol>
+      </div>
+      <div>
+        <div><h3>실시간 대시보드</h3><p>데이터가 바뀌면 즉시 브라우저에 전달됩니다.</p></div>
+        <ol>
+          <li><a href="streaming/sse/">이벤트 전송하기</a></li>
+          <li><a href="streaming/sse-objects/">객체를 이벤트로 전송하기</a></li>
+          <li><a href="lifecycle/stream-admission/">동시에 열 수 있는 스트림 수 제한하기</a></li>
+        </ol>
+      </div>
+      <div>
+        <div><h3>채팅 앱</h3><p>양방향으로 메시지를 주고받습니다.</p></div>
+        <ol>
+          <li><a href="websockets/managed/">메시지 처리하기</a></li>
+          <li><a href="websockets/objects/">객체 주고받기</a></li>
+          <li><a href="security/login-logout/">로그인 구현하기</a></li>
+        </ol>
+      </div>
+      <div>
+        <div><h3>파일 서비스</h3><p>업로드한 파일을 받아 다운로드할 수 있도록 제공합니다.</p></div>
+        <ol>
+          <li><a href="bodies/multipart/">업로드한 파일 읽기</a></li>
+          <li><a href="bodies/persist-upload/">파일 저장하기</a></li>
+          <li><a href="resources/downloads/">다운로드용 파일 전송하기</a></li>
+        </ol>
+      </div>
+      <div>
+        <div><h3>MCP 서버</h3><p>AI 앱이 호출할 수 있는 도구를 제공합니다.</p></div>
+        <ol>
+          <li><a href="mcp/server/">도구 공개하기</a></li>
+          <li><a href="mcp/security/">접근 제어하기</a></li>
+          <li><a href="mcp/interactions/">클라이언트에 입력 요청하기</a></li>
+        </ol>
+      </div>
+      <div>
+        <div><h3>서비스 운영</h3><p>운영 환경에서 애플리케이션의 동작을 확인합니다.</p></div>
+        <ol>
+          <li><a href="observability/metrics/">요청 메트릭 수집하기</a></li>
+          <li><a href="observability/tracing/">요청 추적하기</a></li>
+          <li><a href="lifecycle/shutdown/">안전하게 종료하기</a></li>
+        </ol>
+      </div>
+    </div>
+  </section>
+  <section aria-labelledby="application-fit">
+    <h2 id="application-fit">시작하기 전에</h2>
+    <p>Java 21 이상이 필요합니다. <a href="start/libraries/">Maven 또는 Gradle로 Shoostr를 설치</a>하세요.</p>
+    <p>Shoostr는 <a href="https://github.com/SuppieRK/Shoostr/blob/main/LICENSE">Apache 2.0</a> 라이선스로 배포됩니다.</p>
+  </section>
+</div>

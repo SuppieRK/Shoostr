@@ -1,0 +1,57 @@
+---
+title: "推送服务器发送事件（SSE）"
+description: "以文本形式发送带名称、ID、重试间隔提示和心跳的服务器发送事件。使用应用管理的事件源，根据 Last-Event-ID 恢复 SSE 传输。"
+next:
+  label: "以服务器发送事件（SSE）的形式发送对象"
+  link: ../sse-objects/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/10-streaming/sse/src/main/java/io/github/suppierk/shoostr/example/sse/SseFeedExample.java?raw';
+import test from '../../../../../../examples/10-streaming/sse/src/test/java/io/github/suppierk/shoostr/example/sse/SseFeedExampleTest.java?raw';
+
+## 说明
+
+服务器发送事件（SSE）允许服务器通过开放的 HTTP 响应发送文本事件。`SseEvent` 携带数据，并可包含名称、ID 和重试提示。本示例发送事件帧，并展示如何从客户端重连时发送的游标恢复馈送。
+
+1. 使用 `routes.sse(...)` 注册 GET 路由。
+2. 验证请求，然后调用 `startEventStream()` 提交响应。
+3. 仅发送数据时调用 `send(String)`，或包含可选字段时调用 `send(SseEvent)`。多行数据的每一行都成为同一事件中的单独 `data:` 字段。
+
+负载为 UTF-8 文本。若要使用编解码器编码 Java 对象，请使用 [对象事件](../sse-objects/)。
+
+处理器自行决定何时调用 `comment(...)` 和 `heartbeat()`。每次调用都会刷新其帧，而客户端在分发事件时会忽略两者。保持处理器活跃以继续写入。当处理器返回时，Shoostr 完成流。请参阅 [流生命周期和背压规则](../output/)。
+
+开放的馈送占用其处理器任务。对于长生命周期馈送，请选择 [执行模式](../../lifecycle/executors/) 并考虑 [并发流限制](../../lifecycle/stream-admission/)。
+
+- 将事件名称和 ID 保持在同一行，并省略 NUL 字符。
+- 设置非负重试持续时间。Shoostr 以毫秒为单位发送它。
+- ID 为文本。本示例将其解释为馈送中的整数位置。
+
+当客户端重新连接时，从 `Request` 中读取其 `Last-Event-ID` 头字段。使用它来查找应用程序历史记录中的下一个条目。应用程序决定接受哪些游标以及重放什么内容。
+
+## 示例
+
+- `/events` 发送数据、注释、心跳以及带有 ID 和重试提示的命名事件。处理器在每个请求中发送相同的演示帧，因此重新连接的浏览器可以再次接收它们。
+- `/replay` 使用 `Last-Event-ID` 作为游标进入固定的三个条目馈送。
+
+| `/replay` 的游标 | 结果 |
+| --- | --- |
+| 缺失或解析为 `0` | 发送所有三个条目。 |
+| 解析为 `1` 或 `2` | 仅发送该 ID 之后的条目。 |
+| 解析为 `3`，即最终条目 | 返回 `204 No Content`，且不打开事件流。 |
+| 无法解析为整数或超出 `0` 到 `3` 的范围 | 返回 `400 Bad Request`。处理器在打开流之前抛出 `BadRequestException`。 |
+
+`204` 指示 `EventSource` 停止重新连接。请参阅 [HTML 标准](https://html.spec.whatwg.org/multipage/server-sent-events.html)。持久化历史和重复处理属于应用程序。提交后，传输故障会中止流。请参阅 [异常恢复](../../errors/exceptions/)。
+
+<Code code={application} lang="java" title="SseFeedExample.java" />
+
+## 测试
+
+`TestServer` 从 `SseFeedExample.application()` 启动应用程序，使用可用的回环端口，并负责将其关闭。测试比较在线路上传输的完整帧，检查缺失的游标从第一个条目开始，并验证游标 `1` 从条目 `2` 恢复。它们还检查无效输入时的 `400` 以及最后一个条目后没有正文或 `Content-Type` 的 `204`。
+
+<Code code={test} lang="java" title="SseFeedExampleTest.java" />
+
+## 下一步
+
+接下来，[发送对象事件](../sse-objects/) 以对事件负载应用编解码器。

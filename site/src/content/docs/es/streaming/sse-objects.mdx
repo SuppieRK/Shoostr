@@ -1,0 +1,54 @@
+---
+title: "Enviar objetos como eventos del servidor (SSE)"
+description: "Envía objetos convertidos mediante un códec como datos de eventos SSE en UTF-8 y conserva la posibilidad de enviar eventos normales, comentarios y señales de actividad."
+next:
+  label: "Procesar mensajes de WebSocket"
+  link: ../../websockets/managed/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/10-streaming/sse/src/main/java/io/github/suppierk/shoostr/example/sse/TypedSseExample.java?raw';
+import test from '../../../../../../examples/10-streaming/sse/src/test/java/io/github/suppierk/shoostr/example/sse/TypedSseExampleTest.java?raw';
+
+## Descripción
+
+Enviar un valor Java como datos SSE. Su `Codec` codifica el valor como bytes, y el escritor de eventos lee esos bytes como UTF-8 antes de enmarcar el texto como un evento SSE. Este ejemplo envía actualizaciones de progreso como JSON.
+
+1. Llamar a `app.codec(codec)` antes del inicio. Devuelve una vista `Shoostr.Typed` para registrar rutas que utilizan el codificador. Consulte [configurar un codificador](../../json/codec/).
+2. En el callback `.routes(...)` de esa vista, registre el endpoint GET con `routes.sse(...)`. El manejador recibe un `Response.Typed`.
+3. Llame a `response.startEventStream()` para obtener un `Response.EventStream.Typed`.
+4. Llame a `sendObject(value)` para codificar el valor, escribir los campos de datos y enviar el evento.
+
+El mismo escritor acepta cadenas, valores `SseEvent`, comentarios y latidos. Esas llamadas omiten el codificador. La aplicación sigue siendo dueña del historial de eventos y la reproducción. Consulte la [guía SSE](../sse/) para nombres, IDs y reproducción.
+
+:::note[Los eventos de objetos requieren texto UTF-8]
+Utilice un codificador que produzca texto, como JSON. Codifique los valores binarios como texto UTF-8 antes de enviarlos como eventos. El cliente parsea esa representación desde los datos del evento.
+:::
+
+- `sendObject(...)` escribe el evento solo después de que el codificador tenga éxito y su salida pase la validación UTF-8.
+- `startEventStream()` ya ha comprometido los encabezados HTTP. Cualquier evento enviado antes de un fallo de codificación permanece enviado.
+
+Utilice el escritor en el hilo del manejador mientras el manejador esté activo. Consulte las [reglas de vida útil y backpressure del streaming](../output/).
+
+## Ejemplo
+
+El endpoint `/progress` envía cuatro marcos en orden.
+
+1. El comentario `ready`.
+2. `Progress(10)` como datos JSON.
+3. Un latido.
+4. `Progress(100)` como datos JSON.
+
+`ProgressCodec` codifica solo valores `Progress` porque este endpoint envía un único tipo de actualización. El registro acepta porcentajes desde `0` hasta `100`.
+
+<Code code={application} lang="java" title="TypedSseExample.java" />
+
+## Prueba
+
+`TestServer` inicia la aplicación desde `TypedSseExample.application()` en un puerto libre de la interfaz de bucle local y gestiona su apagado. La prueba comprueba el estado `200`, el tipo de contenido `text/event-stream; charset=utf-8` y la salida exacta del cable para el comentario, tanto los eventos JSON como el latido.
+
+<Code code={test} lang="java" title="TypedSseExampleTest.java" />
+
+## Siguiente paso
+
+A continuación, [manejar mensajes WebSocket](../../websockets/managed/) para utilizar una conexión que transporta mensajes en ambas direcciones.

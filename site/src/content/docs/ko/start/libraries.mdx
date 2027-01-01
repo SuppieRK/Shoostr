@@ -1,0 +1,106 @@
+---
+title: Maven 또는 Gradle로 Shoostr 설치하기
+description: Maven 또는 Gradle을 사용하는 Java 21 프로젝트에 Shoostr를 추가합니다. 라이브러리 버전과 BOM을 가져오는 예제를 확인하세요.
+---
+
+import { Code } from '@astrojs/starlight/components';
+
+export const { libraries, bom: bomVersion } = SHOOSTR_VERSIONS;
+export const coordinate = (module) => `io.github.suppierk:shoostr-${module}:${libraries[module]}`;
+export const bomCoordinate = `io.github.suppierk:shoostr-bom:${bomVersion}`;
+
+HTTP 서비스를 제공하려면 `shoostr-core`를 설치하고, HTTP로 서비스를 테스트하려면 `shoostr-test`를 설치하세요. Shoostr를 사용하려면 Java 21 이상이 필요합니다.
+Shoostr의 BOM(Bill of Materials)인 [`shoostr-bom`](#bom)이 서로 호환되는 라이브러리 버전을 관리합니다.
+프로젝트의 기존 로깅 설정과 JUnit Jupiter 같은 테스트 프레임워크를 사용하세요.
+
+## 라이브러리
+
+그룹 ID로 `io.github.suppierk`를 사용하세요. 아래 버전은 이 문서를 빌드할 때 사용한 Gradle 파일에서 가져온 값입니다.
+[Java API 레퍼런스](../api/)도 같은 빌드를 기준으로 합니다.
+
+| 라이브러리 | 버전 | 추가하는 경우 | 가이드 |
+| --- | --- | --- | --- |
+| `shoostr-core` | <code>{libraries.core}</code> | HTTP 요청을 라우팅하고 응답을 반환할 때 사용합니다. | [첫 번째 HTTP 요청](../first-request/) |
+| `shoostr-http` | <code>{libraries.http}</code> | HTTP 프로토콜에 정의된 값만 따로 사용할 때 추가합니다. 코어에는 이미 포함되어 있습니다. | [HTTP 메서드](../../routing/methods/) |
+| `shoostr-test` | <code>{libraries.test}</code> | HTTP 테스트 픽스처로 테스트할 때 사용합니다. 테스트 범위에만 추가하세요. | [첫 번째 HTTP 요청 테스트](../first-request/#테스트) |
+| `shoostr-pac4j` | <code>{libraries.pac4j}</code> | 설정된 pac4j 직접 클라이언트로 인증할 때 사용합니다. | [pac4j 인증](../../security/pac4j/), [OpenAPI UI 보호](../../openapi/ui/) |
+| `shoostr-micrometer` | <code>{libraries.micrometer}</code> | 사용 중인 Micrometer 레지스트리에 요청 메트릭을 기록할 때 사용합니다. | [Micrometer 메트릭](../../observability/metrics/) |
+| `shoostr-opentelemetry` | <code>{libraries.opentelemetry}</code> | 사용 중인 OpenTelemetry SDK로 요청을 추적할 때 사용합니다. | [OpenTelemetry 추적](../../observability/tracing/) |
+| `shoostr-openapi` | <code>{libraries.openapi}</code> | 작업을 설명하거나 로컬 Swagger UI 정적 파일을 제공할 때 사용합니다. | [OpenAPI 문서](../../openapi/documents/), [OpenAPI UI](../../openapi/ui/) |
+| `shoostr-mcp` | <code>{libraries.mcp}</code> | Streamable HTTP를 통해 네이티브 MCP 서버를 마운트할 때 사용합니다. | [MCP 서버](../../mcp/server/), [보안](../../mcp/security/), [클라이언트와의 상호 작용](../../mcp/interactions/) |
+
+직접 구성할 연동 모듈만 추가하세요. 서드 파티 의존성이 더 필요한 경우 해당 가이드의 참고 사항에 목록이 나와 있습니다.
+
+## 의존성 설정 예제
+
+### Maven
+
+기존 POM에 다음 의존성을 추가하세요. `shoostr-test`는 테스트 범위로 유지하세요.
+
+<Code lang="xml" code={`<dependencies>
+    <dependency>
+        <groupId>io.github.suppierk</groupId>
+        <artifactId>shoostr-core</artifactId>
+        <version>${libraries.core}</version>
+    </dependency>
+    <dependency>
+        <groupId>io.github.suppierk</groupId>
+        <artifactId>shoostr-test</artifactId>
+        <version>${libraries.test}</version>
+        <scope>test</scope>
+    </dependency>
+</dependencies>`} />
+
+### Gradle (Groovy)
+
+<Code lang="groovy" code={`dependencies {
+    implementation '${coordinate('core')}'
+    testImplementation '${coordinate('test')}'
+}`} />
+
+### Gradle (Kotlin DSL)
+
+<Code lang="kotlin" code={`dependencies {
+    implementation("${coordinate('core')}")
+    testImplementation("${coordinate('test')}")
+}`} />
+
+## BOM
+
+`shoostr-bom`을 한 번 가져온 후에는 사용할 각 라이브러리를 버전 없이 선언하세요. BOM이 서로 호환되는 라이브러리 버전을 선택합니다.
+
+### Maven으로 BOM 가져오기
+
+POM에 다음 설정을 추가하고 BOM이 관리하는 각 Shoostr 의존성에서 version 요소를 제거하세요.
+
+<Code lang="xml" code={`<dependencyManagement>
+    <dependencies>
+        <dependency>
+            <groupId>io.github.suppierk</groupId>
+            <artifactId>shoostr-bom</artifactId>
+            <version>${bomVersion}</version>
+            <type>pom</type>
+            <scope>import</scope>
+        </dependency>
+    </dependencies>
+</dependencyManagement>`} />
+
+### Gradle(Groovy)로 BOM 가져오기
+
+<Code lang="groovy" code={`dependencies {
+    implementation platform('${bomCoordinate}')
+    implementation 'io.github.suppierk:shoostr-core'
+    testImplementation 'io.github.suppierk:shoostr-test'
+}`} />
+
+### Gradle(Kotlin DSL)로 BOM 가져오기
+
+<Code lang="kotlin" code={`dependencies {
+    implementation(platform("${bomCoordinate}"))
+    implementation("io.github.suppierk:shoostr-core")
+    testImplementation("io.github.suppierk:shoostr-test")
+}`} />
+
+## 다음 단계
+
+코어와 HTTP 테스트 픽스처를 사용해 [첫 번째 HTTP 요청을 처리해 보세요](../first-request/).

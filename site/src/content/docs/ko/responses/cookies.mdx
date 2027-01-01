@@ -1,0 +1,49 @@
+---
+title: "응답에서 쿠키 설정 또는 삭제하기"
+description: "응답에서 쿠키의 적용 범위를 명시해 설정하고 삭제할 때는 동일한 이름, 경로, 도메인을 사용합니다."
+next:
+  label: "세션 상태 유지 및 세션 ID 갱신하기"
+  link: ../../security/sessions/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/06-responses/src/main/java/io/github/suppierk/shoostr/example/responses/ResponseCookiesExample.java?raw';
+import test from '../../../../../../examples/06-responses/src/test/java/io/github/suppierk/shoostr/example/responses/ResponseCookiesExampleTest.java?raw';
+
+## 설명
+
+`response.cookie(cookie)`로 쿠키를 설정합니다. Shoostr는 `Cookie` 객체의 값, 범위, 속성을 사용하여 `Set-Cookie` 헤더를 전송합니다. 쿠키 문법에 맞도록 애플리케이션 데이터를 인코딩한 후 값을 설정합니다. Shoostr는 값을 URL 인코딩 없이 전송합니다. 이후 요청에서 [요청 쿠키 접근 메서드](../../request/headers-cookies/)는 URL 디코딩 없이 값을 읽습니다.
+
+쿠키를 삭제하려면 원래 이름, 경로, 도메인을 재사용합니다. 들어오는 `Cookie` 헤더는 원래 경로나 도메인을 포함하지 않은 이름과 값만 포함합니다. 원래 `Cookie` 객체를 `response.removeCookie(cookie)`에 전달하여 범위와 보안 속성을 유지하면서 빈 값, `Max-Age=0`, 과거의 만료 시간을 전송합니다.
+
+범위와 만료에 대한 자세한 내용은 [쿠키 명세](https://www.rfc-editor.org/rfc/rfc6265.html#section-4.1.2)을 참조하세요.
+
+## 예제
+
+`/preferences/theme` 핸들러는 테마 설정을 저장하고 읽고 삭제합니다. 쿠키는 발급 호스트의 `/preferences` 경로 아래에서만 최대 1시간 동안 유효합니다. 값은 클라이언트가 제공한 설정으로 취급하세요. 세션 상태는 [서버 측 세션](../../security/sessions/)에 보관하고 쿠키로 인증하는 쓰기 요청에는 [CSRF 보호](../../security/csrf/)를 적용하세요.
+
+동일한 이름, 도메인, 경로로 동일한 응답에서 다른 쿠키를 설정하면 해당 범위에 대한 스테이지드 필드가 대체됩니다. 다른 범위는 각각의 `Set-Cookie` 필드를 유지합니다.
+
+`/secure-preference` 핸들러는 HTTPS를 사용할 때 `Secure`, `HttpOnly`, `SameSite`를 보여줍니다. Shoostr는 `__Host-` 쿠키를 위해 `Secure`와 경로 `/`를 요구합니다. `Domain`을 설정하지 않습니다.
+
+`Cookie.secure(...)`를 호출한 후 `withSameSite(Cookie.SameSite.NONE)`을 호출해야 합니다. Shoostr는 각 불변 복사본을 즉시 검증하며, `Secure`가 이미 설정되지 않은 경우 `SameSite.NONE`을 거부합니다.
+
+`Max-Age`와 `Expires`가 모두 설정된 경우, `Max-Age`를 지원하는 클라이언트는 만료 시간을 결정하기 위해 이를 사용합니다. 응답 캐시 정책은 별도로 설정해야 합니다.
+
+<Code code={application} lang="java" title="ResponseCookiesExample.java" />
+
+## 테스트
+
+HTTP 테스트는 `ResponseCookiesExample.application()`으로 애플리케이션을 생성합니다. `TestServer`는 사용 가능한 루프백 포트에서 애플리케이션을 시작하고, 테스트가 종료되면 이를 종료합니다.
+
+클라이언트의 쿠키 스토어는 `/preferences` 경로에서 테마 선호도를 반환하며, 삭제 응답이 만료될 때까지 유지됩니다. 테스트는 선호도를 설정할 때 `Cache-Control` 헤더가 설정되지 않았는지 확인합니다. 테스트 전용 라우트는 범용 `theme` 쿠키를 유지하면서 스코프된 `theme` 쿠키를 교체하고 만료시킵니다. secure-cookie 테스트는 삭제 응답이 원래 경로, `Secure`, `HttpOnly`, 및 `SameSite` 속성을 유지하는지 확인합니다.
+
+만료 테스트는 헤더가 명시적인 `Expires` 날짜와 양수 `Max-Age`를 함께 포함하는지 확인합니다. 복사 테스트는 원본이 변경되지 않았는지 및 유효하지 않은 속성 조합이 복사 작업 즉시 `IllegalArgumentException`을 발생시키는지 검증합니다.
+
+헤더 확인은 방출된 속성을 검증합니다. `Secure`, `HttpOnly`, 및 `SameSite`의 브라우저 강제 실행은 브라우저 테스트가 필요합니다.
+
+<Code code={test} lang="java" title="ResponseCookiesExampleTest.java" />
+
+## 다음 단계
+
+다음으로 [세션 상태 유지 및 세션 식별자 갱신](../../security/sessions/)을 통해 서버 측에서 상태를 관리합니다.

@@ -1,0 +1,51 @@
+---
+title: "Transmettre une réponse de taille finie en flux continu"
+description: "Envoyez la réponse par blocs ou diffusez une source via un tampon de taille limitée. Videz le tampon de sortie avant la fin du gestionnaire et libérez la source même en cas d’échec."
+next:
+  label: "Envoyer des événements depuis le serveur (SSE)"
+  link: ../sse/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/10-streaming/finite/src/main/java/io/github/suppierk/shoostr/example/streaming/FiniteStreamingExample.java?raw';
+import test from '../../../../../../examples/10-streaming/finite/src/test/java/io/github/suppierk/shoostr/example/streaming/FiniteStreamingExampleTest.java?raw';
+
+## Description
+
+Commencez à envoyer la réponse pendant l’exécution du gestionnaire. Écrivez les données par blocs avec `response.startStream(...)` ou passez une source de données à `response.input(...)`. Dans les deux cas, la limite de taille des corps de réponse finis ne s’applique pas et le tampon de sortie a une capacité limitée.
+
+La capacité du tampon limite le nombre d’octets qui peuvent être en attente simultanément. Lors d’un transfert volumineux, le tampon peut être vidé et réutilisé tant que le gestionnaire et la couche de transport maintiennent le flux ouvert.
+
+- Le tampon grandit selon les besoins jusqu’à sa capacité maximale, fixée par défaut à 8 Kio (8 192 octets). Il se vide automatiquement lorsqu’il est plein.
+- Appelez `flush()` pour envoyer les octets en attente avant que le tampon ne soit plein. Que le vidage soit automatique ou explicite, le gestionnaire attend que la couche de transport ait fini d’utiliser le tampon. Cette attente régule le débit du gestionnaire. Le client peut recevoir les octets plus tard.
+- Shoostr envoie les octets restants à la fin de l’exécution du gestionnaire.
+- Pour modifier la capacité du tampon de Shoostr, appelez `options.setStreamBufferBytes(16_384)` avant de créer l’instance avec `new Shoostr(options)`. Les paramètres natifs du tampon de sortie de Jetty s’appliquent à la couche de transport. Consultez les [paramètres de l’application](../../application/server-options/).
+
+Dès l’ouverture du flux, le code d’état et les en-têtes choisis sont définitifs. Si une erreur survient ensuite, Shoostr interrompt le transfert. Consultez le guide sur la [gestion des exceptions](../../errors/exceptions/).
+
+- Définissez le code d’état et les en-têtes avant d’ouvrir le flux.
+- Choisissez un seul mode de sortie par réponse. Utilisez un [corps de réponse de taille finie](../../responses/bodies/) pour pouvoir remplacer le contenu, ou un [téléchargement de fichier](../../resources/downloads/) pour préparer un transfert à partir d’un chemin.
+- `Stream.write(String)` encode toujours en UTF-8. Pour utiliser un autre jeu de caractères, déclarez-le dans le type de contenu, encodez le texte vous-même et écrivez les octets résultants.
+
+## Exemple
+
+Le gestionnaire de `/chunks` force l’envoi de l’en-tête CSV avant d’écrire deux enregistrements. Le gestionnaire de `/input` ouvre le rapport et passe la source à `response.input(...)`. Cet appel ferme la source à la fin de son exécution, même en cas d’erreur de lecture ou d’écriture.
+
+- Utilisez la réponse et le flux sur le thread du gestionnaire pendant son exécution. Shoostr se charge de terminer la réponse.
+- Fermez toute autre source d'entrée que vous avez ouverte lorsque vous avez terminé de l'utiliser.
+- Conservez toute autorisation d’admission de l’échange HTTP jusqu’à la fin effective de la requête, y compris pendant la dernière écriture de la couche de transport après le retour du gestionnaire. Consultez le guide [Limiter le nombre de flux simultanés](../../lifecycle/stream-admission/).
+- Si le client se déconnecte, l’échange peut être interrompu alors que des données restent à envoyer.
+
+Pour structurer les données en événements et permettre leur retransmission au client, utilisez les [événements envoyés par le serveur](../sse/).
+
+<Code code={application} lang="java" title="FiniteStreamingExample.java" />
+
+## Test
+
+`TestServer` démarre l’application créée par `FiniteStreamingExample.application(report)` sur un port libre de l’interface de bouclage et se charge de l’arrêter. Les tests comparent chaque octet d’un contenu dont la taille dépasse la limite par défaut des corps de réponse finis. Ils confirment que le client peut lire l’en-tête CSV déjà envoyé pendant que le gestionnaire est encore en pause. Ils vérifient également que la source de données est fermée aussi bien en cas de succès que lorsqu’une erreur de lecture interrompt une réponse déjà entamée.
+
+<Code code={test} lang="java" title="FiniteStreamingExampleTest.java" />
+
+## Étape suivante
+
+Ensuite, [envoyez des événements depuis le serveur](../sse/) pour structurer un flux d’événements textuels sur HTTP.

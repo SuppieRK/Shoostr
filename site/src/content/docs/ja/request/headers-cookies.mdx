@@ -1,0 +1,52 @@
+---
+title: "リクエストの Cookie とヘッダーの値を読み取る"
+description: "リクエストヘッダーや Cookie を単独または同名の複数の値として読み取り、それぞれの名前とデコードの規則に従います。"
+next:
+  label: "レスポンスで Cookie を設定または削除する"
+  link: ../../responses/cookies/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/04-request/src/main/java/io/github/suppierk/shoostr/example/request/HeadersCookiesExample.java?raw';
+import test from '../../../../../../examples/04-request/src/test/java/io/github/suppierk/shoostr/example/request/HeadersCookiesExampleTest.java?raw';
+
+## 説明
+
+ヘッダー名は大文字小文字を区別しない。クッキー名は区別され、Shoostr はクッキー値を URL デコードせずに読み取る。クライアントは `Cookie` ヘッダーにクッキーを送信する。リクエストのアイデンティティを信頼する前に、ヘッダーまたはクッキーから認証情報を検証する [認証](../../security/authentication/) を使用してください。
+
+プレファレンス例は、ハンドラーの `Request` からヘッダーとクッキーを読み取り、各アクセッサが返す値を表示します。
+
+| ソース | 名前で最初の値 | 1 つの名前のすべての値、到着順 | すべてのエントリ |
+|--------|---------------------|-------------------------------------------|---------------|
+| ヘッダー | `header(...)` | `headers(...)` | `headerMap()` |
+| クッキー | `cookie(...)` | `cookies(...)` | `cookieMap()` |
+
+大文字小文字を区別しないヘッダーの検索は `headerMap()` にも適用されます。重複するヘッダーフィールド行は順序を保ち、フィールド内のコンマは値の一部として保持されます。例えば、`first,second` は単一の値として保持されます。
+
+クッキーアクセッサは `theme` と `Theme` を別々の名前に扱います。値 `a+b%2F` はそのスペルを保持します。重複する値を見るには `cookies(...)` または `cookieMap()` を使用してください。HTTP/2 クライアントはクッキーを複数の `Cookie` フィールドに分割できます。Shoostr はそれらを 1 つのフィールドに結合するため、`header("Cookie")` はすべてのクッキーを返します。
+
+セキュリティ判断に影響するクッキー値が重複する場合、曖昧な重複を拒否します。
+
+## 実装例
+
+`/preferences` エンドポイントでは、`X-Label` と非セキュリティの `theme` プレファレンスの 3 つのアクセッサ形式がすべて表示されます。ヘッダーマップで `X-Label` を検索するには `x-LaBeL` を使用します。クッキーを設定または削除するには [レスポンスクッキー API](../../responses/cookies/) を使用してください。
+
+ヘッダーコレクションはネイティブのカスタマイズ後の構築時のフィールドをキャプチャし、クッキーの解析は設定されたトランスポートポリシーに従います。
+
+デフォルトのクッキーポリシーは、不正なフラグメントや値のアンクォートを破棄するため、すべての不正なクッキーが拒否されることを前提としないでください。リクエスト処理が終了した後の値が必要な場合は、[スナップショット](../state/) を保持してください。
+
+<Code code={application} lang="java" title="HeadersCookiesExample.java" />
+
+## テスト
+
+HTTP テストでは、`HeadersCookiesExample.application()` を使用してアプリケーションを作成します。`TestServer` は利用可能なループバックポートで起動し、フィクスチャが閉じられたときにシャットダウンします。
+
+テストは、空のヘッダーとクッキー値と、欠落したものを区別します。大文字小文字を区別しないヘッダーの検索を検証し、マップへのアクセスを含む、反復するフィールド行が順序を保ち、カンマ区切りのテキストが一つの値として保持されることを確認します。クッキーのチェックは、正確な名前一致、重複した名前、およびパーセント符号エンコードされたテキストをカバーします。
+
+両方のマップとその値リストは不変です。テストでは、`headers(...)` および `cookies(...)` によって返されるリストも確認します。
+
+<Code code={test} lang="java" title="HeadersCookiesExampleTest.java" />
+
+## 次のステップ
+
+次に、クライアントが後で返す状態を管理するために、[レスポンスクッキーを設定または削除する](../../responses/cookies/) 方法を学びます。

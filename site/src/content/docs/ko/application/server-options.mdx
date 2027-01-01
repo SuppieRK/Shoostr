@@ -1,0 +1,85 @@
+---
+title: "애플리케이션 옵션과 요청 제한 설정하기"
+description: "Options로 리스너, 시간 제한, 요청 한도, 실행 모드, HTTP/2, 응답의 gzip 압축을 설정합니다."
+next:
+  label: "요청 본문을 나누어 처리하기"
+  link: ../../bodies/streaming-input/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/02-application/src/main/java/io/github/suppierk/shoostr/example/application/ServerOptionsExample.java?raw';
+import test from '../../../../../../examples/02-application/src/test/java/io/github/suppierk/shoostr/example/application/ServerOptionsExampleTest.java?raw';
+
+## 설명
+
+`Options`를 사용하여 리스너, 시간 초과, 요청 및 응답 제한, 실행 모드, HTTP/2 및 응답 압축을 구성합니다. 멀티파트 필드와 파일에 대한 별도의 제한을 위해 `MultipartOptions`를 사용하세요.
+
+1. 공유된 생성자만 있는 `new Options()`를 사용하여 설정을 생성합니다.
+2. 변경하려는 속성에 대한 세터 (setter)를 호출합니다. 각 새로운 인스턴스는 아래 기본값으로 시작합니다.
+3. `new Shoostr(options)`에 설정을 전달한 후 라우트를 등록합니다.
+
+세터는 할당 전에 입력을 검증합니다. 검증이 실패하면 이전 값이 유지됩니다. `null`을 전달하면 해당 속성을 기본값으로 재설정합니다.
+
+Shoostr은 생성 시 사본을 가져옵니다. 이후의 수정은 이후에 생성하는 애플리케이션에만 영향을 줍니다. 다른 스레드가 설정을 사용하여 애플리케이션을 생성하기 전에 옵션 업데이트를 완료하세요.
+
+| 설정 | 기본값 | 세터 |
+|-------------------------|---------------------------------------------------|----------------------------|
+| `host` | `0.0.0.0` (모든 IPv4 인터페이스) | `setHost` |
+| `port` | `8080` | `setPort` |
+| `maxRequestBytes` | 1,048,576 바이트의 버퍼링된 요청 | `setMaxRequestBytes` |
+| `maxResponseBytes` | 1,048,576 바이트의 단계적 유한 응답 | `setMaxResponseBytes` |
+| `maxRequestHeaderBytes` | 8,192 바이트 | `setMaxRequestHeaderBytes` |
+| `idleTimeout` | 30 초 | `setIdleTimeout` |
+| `shutdownTimeout` | 5 초 | `setShutdownTimeout` |
+| `earlyReplyTimeout` | 30 초 | `setEarlyReplyTimeout` |
+| `http2` | `false` | `setHttp2` |
+| `allowSchemeMismatch` | `false` | `setAllowSchemeMismatch` |
+| `compression` | `false` | `setCompression` |
+| `maxParameters` | 쿼리 또는 URL 인코딩 폼당 1,000 개의 디코딩된 쌍 | `setMaxParameters` |
+| `multipart` | `new MultipartOptions()` | `setMultipart` |
+| `streamBufferBytes` | 스트림 응답 버퍼당 8,192 바이트 | `setStreamBufferBytes` |
+| `virtualThreads` | `false` | `setVirtualThreads` |
+
+이 제한 내에서 값을 설정하세요.
+
+- **호스트 및 포트**. 공백이 없는 호스트를 사용하세요. 리스너는 시작 시 호스트 이름을 해결합니다. 포트는 `0`에서 `65535` 사이입니다. 운영 체제가 사용할 수 있는 포트를 선택하도록 `0`을 사용하며, 시작 후 `app.port()`로 해당 포트를 읽습니다.
+- **타임아웃**. Java `long`에 들어갈 수 있는 양의 정수 밀리초를 사용하세요. `idleTimeout`은 연결 비활성 시간을 측정합니다. `shutdownTimeout`은 Jetty 서버의 드레인(drain)을 제어합니다. 요청 마감 시간은 애플리케이션에 속하며, 전체 종료 시간은 리소스 정리까지 포함됩니다. Jetty는 플랫폼 워커 풀을 중지할 때 별도의 타임아웃을 적용합니다.
+- **초기 응답**. `earlyReplyTimeout`은 `413`과 같은 응답이 클라이언트가 전체 바디를 전송하기 전에 완료되는 경우 HTTP/1 연결이 입력을 버리는 시간을 제한합니다. 이는 바이트가 아닌 시간을 제한합니다. 클라이언트가 응답을 읽기 전에 연결이 닫힐 수 있으므로 매우 짧은 타임아웃은 클라이언트가 응답을 읽기 전에 연결을 닫을 수 있습니다.
+- **바이트 제한**. 양의 값을 사용하세요. `maxRequestBytes`도 `Integer.MAX_VALUE`보다 작아야 합니다.
+- **파라미터 개수**. `maxParameters`를 양의 값으로 설정하세요. 각 쿼리 또는 URL 인코딩 폼은 자체 제한을 가집니다. 반복된 이름은 별도의 쌍으로 계산됩니다. [요청 파라미터](../../request/parameters/)를 참조하세요.
+- **멀티파트 제한**. [`MultipartOptions`](../../bodies/multipart/)를 통해 집계, 파트 및 저장소 제한을 설정하세요.
+
+부울 설정을 사용하여 실행 및 전송 동작을 선택하세요.
+
+- **실행**. 플랫폼 스레드가 기본값입니다. 일반 핸들러 및 관리된 WebSocket 콜백에 가상 스레드를 사용하려면 `options.setVirtualThreads(true)`를 호출하세요. 명시적 엔드포인트 실행기와 네이티브 풀 구성이 우선합니다. [실행기 선택](../../lifecycle/executors/)을 참조하세요.
+- **HTTP/2**. `options.setHttp2(true)` 호출하여 HTTP/1.1 백업과 함께 HTTP/2를 활성화합니다. 리스너는 TLS와 ALPN을 사용하며, 평문 연결에는 h2c를 사용합니다. Shoostr는 HTTP/1.1 연결 필드나 유효하지 않은 경로를 포함하는 HTTP/2 요청에 대해 `400`을 반환합니다.
+- **스키마 불일치**. Shoostr는 평문 연결을 통해 `https` 또는 `wss` URL을 지칭하는 요청에 대해 `421`을 반환합니다. 일부 프록시는 TLS를 종료한 후 이러한 요청을 보냅니다. 애플리케이션이 클라이언트 주소가 필요하거나 `isEffectivelySecure()`가 클라이언트의 HTTPS 연결을 보고해야 한다면, [`trustedProxies(...)`](../../security/proxies/)을 통해 프록시의 주소를 수락하고 프록시가 포워딩 헤더를 보내도록 하십시오. [pac4j 어댑터](../../security/pac4j/)도 이 기능이 필요합니다. 그렇지 않으면 `options.setAllowSchemeMismatch(true)`를 호출하여 모든 피어에서 이러한 요청을 수락하십시오. - 이 설정은 클라이언트가 오직 프록시를 통해 리스너에 도달할 때만 활성화하십시오. 직접 연결하는 사람은 누구나 `scheme()`, `url()` 및 `effectiveUrl()`에서 스키마를 선택할 수 있습니다. CORS와 CSRF는 해당 스키마와 원본을 비교합니다. - 이 설정은 포워딩 헤더를 신뢰하지 않습니다. `trustedProxies(...)` 없이 `isSecure()`와 `isEffectivelySecure()`는 이러한 요청에 대해 `false`를 반환하며, 클라이언트가 HTTPS를 사용했더라도 마찬가지입니다. URL 스키마를 HTTPS의 증거로 사용하지 마십시오. - 세션 쿠키는 [`setSecureCookies(true)`](../../security/sessions/)를 사용하여 `Secure`로 표시하고 스키마에 의존하지 마십시오.
+- **압축**. `options.setCompression(true)` 호출하여 자격이 있는 응답에 대해 gzip을 활성화합니다. 하나의 응답을 위해 `response.disableCompression()`을 사용하여 제외하십시오. 파일에 대한 `HEAD` 응답은 일치하는 `GET`과 동일한 `Content-Encoding`과 `ETag`를 가집니다. 들어오는 요청 바디는 자동 압축 해제 대상이 아닙니다.
+
+외부 설정에서 `Options`를 로드하여 Jetty 시작 전에 커스터마이징할 수 있습니다.
+
+- [Jetty 콜백](../native-configuration/)은 초기 전송 설정을 오버라이드할 수 있습니다. Shoostr는 여전히 버퍼화된 요청 바디와 단계별 응답 제한을 적용합니다.
+- 외부 설정 파서를 직접 선택하세요. `Options`를 생성하고 제공된 속성만 세터 호출로 설정하는 경우, 생략된 설정은 기본값을 유지합니다. 지속 시간 변환과 중첩된 multipart 설정은 파서와 설정 방식에 따라 달라집니다.
+
+## 예제
+
+`ServerOptionsExample.application(String host, int port)`는 리스너를 구성하고 `POST /echo`를 등록하여 텍스트 바디를 반사합니다. 이는 시작되지 않은 애플리케이션을 반환하며, 호출자는 시작 전에 구성을 완료하고 클로저를 소유합니다.
+
+- `setMaxRequestHeaderBytes(1024)`는 요청 헤더 제한을 설정합니다. 엔드포인트 핸들러가 실행되기 전에 HTTP 파서가 과도한 헤더에 대해 `431`을 거부합니다.
+- `setMaxRequestBytes(1024)`는 버퍼화된 요청 바디 제한을 설정합니다. 과도한 바디는 `413`을 받습니다.
+- 팩토리는 또한 2,048 바이트의 단계별 응답 제한과 4,096 바이트의 스트리밍 버퍼를 설정합니다. Multipart 설정은 기본값을 사용합니다.
+
+<Code code={application} lang="java" title="ServerOptionsExample.java" />
+
+## 테스트
+
+모든 테스트는 `ServerOptionsExample.application("127.0.0.1", 0)`에서 애플리케이션을 시작하고 HTTP 요청을 보냅니다.
+
+- 직접 시작 테스트는 `app.start()`를 호출하고 할당된 포트를 읽은 후 반사 요청을 보냅니다. 또한 구성된 HTTP 파서가 과도한 헤더에 대해 `431`을 반환하는지 확인합니다.
+- 다른 테스트는 `TestServer`를 사용하여 사용 가능한 루프백 포트와 리스너 바인딩을 오버라이드하고 애플리케이션 종료를 담당합니다. 일반 반사, 성공하는 1,024 바이트 바디, `413`을 받는 1,025 바이트 바디를 확인합니다.
+
+<Code code={test} lang="java" title="ServerOptionsExampleTest.java" />
+
+## 다음 단계
+
+다음으로 [스트림된 입력 처리](../../bodies/streaming-input/)하여 하나의 값으로 버퍼링하지 않고 바디를 소비합니다.

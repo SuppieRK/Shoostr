@@ -1,0 +1,51 @@
+---
+title: "요청 본문을 나누어 처리하기"
+description: "요청 본문 전체를 버퍼에 저장하지 않고 업로드 데이터의 체크섬을 계산합니다."
+next:
+  label: "끝이 있는 응답을 스트리밍하기"
+  link: ../../streaming/output/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/05-bodies/src/main/java/io/github/suppierk/shoostr/example/bodies/StreamingInputExample.java?raw';
+import test from '../../../../../../examples/05-bodies/src/test/java/io/github/suppierk/shoostr/example/bodies/StreamingInputExampleTest.java?raw';
+
+## 설명
+
+전체 바디를 메모리에 저장하지 않고 요청 바디가 도착하는 대로 처리합니다. 이 예제는 각 청크를 읽으면서 체크섬을 업데이트합니다.
+
+핸들러가 데이터를 청크 단위로 처리할 수 있는 경우 스트림 입력을 사용하세요. 전체 텍스트나 바이트 배열이 필요한 경우 [버퍼화된 바디](../buffered/)를 사용하세요.
+
+`input()`을 호출하여 스트림을 열고 읽는 대로 바이트를 처리하세요. `input()`을 다시 호출하면 현재 위치에서 동일한 스트림을 반환합니다.
+
+스트림 입력을 선택한 후 버퍼화된 읽기나 멀티파트 파싱으로 전환하면 `IllegalStateException`이 발생합니다.
+
+핸들러 스레드에서 요청 처리 수명 동안 스트림을 읽습니다. Shoostr는 요청 최종화 시 스트림을 닫습니다.
+
+읽거나 건너뛰는 바이트 수는 구성된 요청 바이트 제한에 포함됩니다. 스트림을 여거나 조기에 중단하면 길이 미지의 바디의 읽지 않은 부분은 해당 제한에서 확인되지 않습니다.
+
+고정 크기 접두사를 읽으려면 `input().readNBytes(n)`을 호출하세요. `n` 바이트를 읽거나 바디 끝을 도달하는 즉시 반환합니다. 유효한 영 길이의 `read(...)`는 스트림 끝에서도 즉시 `0`을 반환합니다.
+
+## 예제
+
+엔드포인트는 요청당 해시값과 제한된 전송 버퍼를 사용하여 SHA-256을 계산합니다. 전체 바디를 성공적으로 읽은 후 체크섬을 반환합니다.
+
+예제는 기본 1 MiB 입력 제한을 사용합니다. 선언된 길이가 해당 제한을 초과하면 핸들러 실행 전에 Shoostr가 `413`을 반환합니다. 길이 미지의 바디에서 제한을 초과하여 읽는 경우 실패하고 `413`을 생성합니다.
+
+[버퍼화된 바디](../buffered/)를 참조하여 바디 모드 비교를 확인하고, [서버 옵션](../../application/server-options/)을 참조하여 일반적인 제한 설정을 확인하세요.
+
+<Code code={application} lang="java" title="StreamingInputExample.java" />
+
+## 테스트
+
+HTTP 테스트는 `StreamingInputExample.application()`으로 애플리케이션을 생성합니다. `TestServer`는 사용 가능한 루프백 포트에서 애플리케이션을 시작하고, 테스트가 종료될 때 이를 종료합니다.
+
+테스트는 빈 입력, `abc`, 그리고 전송 버퍼보다 큰 바디에 대해 알려진 체크섬을 확인합니다. 고정 길이와 청크화된 요청 모두 정확히 1 MiB에서 성공하며, 한 바이트 더 추가된 경우 `413`을 반환합니다.
+
+테스트 전용 핸들러는 `input()`을 다시 호출할 때 동일한 스트림이 반환되고, 다음 읽기가 이전 읽기가 중단된 곳에서 계속되는지 확인합니다. 또한 스트리밍 액세스가 시작된 후 버퍼화된 텍스트, 바이트, URL 인코딩된 폼 읽기 및 멀티파트 파싱이 `IllegalStateException`을 발생시키는지 확인합니다.
+
+<Code code={test} lang="java" title="StreamingInputExampleTest.java" />
+
+## 다음 단계
+
+다음으로 [유한한 응답을 스트리밍](../../streaming/output/) 하여 출력도 점진적으로 작성합니다.

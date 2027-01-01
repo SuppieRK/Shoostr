@@ -1,0 +1,50 @@
+---
+title: "HTTP 메서드 등록하기"
+description: "HTTP 메서드별로 핸들러를 등록하고 HEAD와 OPTIONS 요청을 처리하며 404와 405를 구분합니다."
+next:
+  label: "경로 매칭 및 매개변수 추출하기"
+  link: ../patterns/
+prev:
+  label: "첫 번째 HTTP 요청 처리하기"
+  link: ../../start/first-request/
+---
+
+import { Code } from '@astrojs/starlight/components';
+import application from '../../../../../../examples/03-routing/src/main/java/io/github/suppierk/shoostr/example/routing/MethodsExample.java?raw';
+import test from '../../../../../../examples/03-routing/src/test/java/io/github/suppierk/shoostr/example/routing/MethodsExampleTest.java?raw';
+
+## 설명
+
+한 경로는 여러 HTTP 메서드를 제공할 수 있습니다. 각 메서드를 핸들러로 등록하며, 이는 응답을 준비하는 Java 콜백입니다. 이 예시에서는 `GET /notes`가 텍스트를 반환하고 `POST /notes`는 `201`을 반환합니다.
+
+Shoostr가 인식하지 못하는 메서드, 예를 들어 `FOO` 또는 소문자 `get`은 모든 경로에서 `501`을 반환합니다. 인식된 메서드의 경우 Shoostr는 경로와 일치하는 라우트가 없으면 `404`를 반환합니다. 경로는 일치하지만 해당 경로의 라우트 중 요청된 메서드를 처리하는 것이 없으면 Shoostr는 `Allow` 헤더를 포함하여 `405`를 반환합니다.
+
+일반적인 라우트의 경우 `Allow`는 모든 완전한 [경로 일치](../patterns/)에서 등록한 메서드를 나열하며, 덜 구체적인 일치도 포함됩니다.
+
+[상태 렌더러](../../errors/statuses/)를 사용하여 생성된 응답을 커스터마이징합니다.
+
+일반적인 `GET` 등록은 `GET`만 처리합니다. 예시에서 `/read-only`는 `HEAD`와 `OPTIONS` 모두에 대해 `405`를 반환합니다. 필요한 경우 해당 메서드를 명시적으로 등록합니다.
+
+[정적 리소스 마운트](../../resources/static/)는 기존 파일에 대해 `HEAD`를 처리합니다. [CORS 정책](../../security/cors/)은 허용된 프리플라이트에 대해 `204`로 직접 응답할 수 있습니다.
+
+[WebSocket API](../../websockets/managed/)를 사용하여 WebSocket 핸드셰이크를 등록합니다. Shoostr는 일반적인 `CONNECT` 라우팅과 별도로 [HTTP/2 확장 `CONNECT` for WebSockets](../../websockets/native/)를 처리합니다.
+
+## 예제
+
+예제에서는 시작 전에 `/notes`에 일곱 가지 메서드를 등록합니다. `HEAD` 핸들러는 `X-Notes-Mode` 헤더를 설정하고 빈 본문을 반환합니다. `OPTIONS` 핸들러는 `204`를 반환하고 `Allow`에 `/notes`에 등록된 메서드 목록을 설정합니다.
+
+편의 헬퍼가 없는 메서드에는 `route(...)`를 사용하세요. 예시에서는 `/properties`를 등록하기 위해 메서드 토큰 `HttpMethods.PROPFIND`를 전달합니다. 문자열 오버로드는 인식된 대문자 감별 방법 이름을 받습니다. `"PROPFIND"`는 허용되지만, `"get"`과 `"FETCH"`는 등록 시 `IllegalArgumentException`을 발생시켜 거부합니다.
+
+<Code code={application} lang="java" title="MethodsExample.java" />
+
+## 테스트
+
+HTTP 테스트는 `MethodsExample.application()`으로 애플리케이션을 생성합니다. `TestServer`는 사용 가능한 루프백 포트에서 애플리케이션을 시작하고, 테스트가 종료될 때 이를 종료합니다.
+
+테스트는 각 등록된 메서드를 실행하며 명시적인 `HEAD`와 `OPTIONS` 응답을 확인하고, 알려지지 않은 경로 (`404`)와 지원되지 않는 메서드 (`405`)를 구별합니다. `Allow` 헤더가 여러 메서드를 나열할 경우, 테스트는 헤더 순서가 결과에 영향을 주지 않도록 집합으로 비교합니다. 별도의 등록 테스트는 `"PROPFIND"`를 허용하고 `"get"`과 `"FETCH"`를 거부합니다.
+
+<Code code={test} lang="java" title="MethodsExampleTest.java" />
+
+## 다음 단계
+
+다음으로 [경로 매칭 및 매개변수 캡처](../patterns/)를 통해 URL의 값을 수용합니다.

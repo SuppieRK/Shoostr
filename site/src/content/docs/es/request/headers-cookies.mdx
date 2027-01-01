@@ -1,0 +1,52 @@
+---
+title: "Leer los valores de cookies y cabeceras de la solicitud"
+description: "Lee cabeceras y cookies de solicitud individuales o repetidas respetando las reglas de nombres y decodificación propias de cada tipo."
+next:
+  label: "Establecer o eliminar una cookie en la respuesta"
+  link: ../../responses/cookies/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/04-request/src/main/java/io/github/suppierk/shoostr/example/request/HeadersCookiesExample.java?raw';
+import test from '../../../../../../examples/04-request/src/test/java/io/github/suppierk/shoostr/example/request/HeadersCookiesExampleTest.java?raw';
+
+## Descripción
+
+Los nombres de cabecera son insensibles a mayúsculas y minúsculas. Los nombres de cookie son sensibles a mayúsculas y minúsculas, y Shoostr lee los valores de las cookies sin decodificarlas en URL. Los clientes envían las cookies en la cabecera `Cookie`. Antes de confiar en la identidad de una solicitud, utilice [autenticación](../../security/authentication/) para verificar las credenciales desde una cabecera o cookie.
+
+El ejemplo de preferencias lee cabeceras y cookies desde la `Request` del manejador y muestra lo que devuelve cada accesor.
+
+| Fuente | Primer valor por nombre | Todos los valores para un nombre, en orden de llegada | Todas las entradas |
+|--------|---------------------|-------------------------------------------|---------------|
+| Cabecera | `header(...)` | `headers(...)` | `headerMap()` |
+| Cookie | `cookie(...)` | `cookies(...)` | `cookieMap()` |
+
+La búsqueda de cabeceras insensible a mayúsculas y minúsculas también se aplica a `headerMap()`. Las líneas de campo de cabecera repetidas mantienen su orden, y una coma dentro de un campo permanece parte del valor. Por ejemplo, `first,second` permanece como un único valor.
+
+Los métodos de acceso a cookies distinguen entre `theme` y `Theme`. Un valor como `a+b%2F` se conserva tal cual. Usa `cookies(...)` o `cookieMap()` para consultar los valores repetidos de un mismo nombre. Un cliente HTTP/2 puede repartir sus cookies entre varios campos `Cookie`. Shoostr los combina en un solo campo, por lo que `header("Cookie")` devuelve todas las cookies.
+
+Rechazar duplicados ambiguos cuando un valor de cookie afecta una decisión de seguridad.
+
+## Ejemplo
+
+El punto de conexión `/preferences` muestra las tres formas de accesor para `X-Label` y la preferencia no de seguridad `theme`. Utiliza `x-LaBeL` para buscar `X-Label` en el mapa de cabeceras. Utilice la [API de cookie de respuesta](../../responses/cookies/) para establecer o eliminar cookies.
+
+Las colecciones de cabeceras reflejan los campos presentes al construir la solicitud tras la personalización nativa. El análisis de cookies sigue la política de transporte configurada.
+
+La política de cookies predeterminada puede descartar fragmentos mal formados o quitar las comillas de los valores. No presupongas que se rechazará toda cookie mal formada. Conserva una [instantánea](../state/) si necesitas los valores tras procesar la solicitud.
+
+<Code code={application} lang="java" title="HeadersCookiesExample.java" />
+
+## Prueba
+
+Las pruebas HTTP crean la aplicación con `HeadersCookiesExample.application()`. `TestServer` la inicia en un puerto libre de la interfaz de bucle local y la detiene al cerrar el entorno de prueba.
+
+Las pruebas distinguen entre valores de encabezado y cookie vacíos y los que faltan. Verifican la búsqueda de encabezados insensible a mayúsculas y minúsculas, incluido el acceso al mapa, y comprueban que las líneas de campo repetidas mantengan su orden y que el texto separado por comas permanezca en un solo valor. Las comprobaciones de cookie cubren la coincidencia exacta de nombres, nombres duplicados y texto codificado en porcentaje.
+
+Tanto los mapas como sus listas de valores son inmutables. Las pruebas también verifican las listas devueltas por `headers(...)` y `cookies(...)`.
+
+<Code code={test} lang="java" title="HeadersCookiesExampleTest.java" />
+
+## Siguiente paso
+
+A continuación, aprenda a [establecer o eliminar una cookie de respuesta](../../responses/cookies/) para gestionar el estado que un cliente puede devolver posteriormente.

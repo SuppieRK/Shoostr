@@ -1,0 +1,61 @@
+---
+title: "クライアントのアドレスとリクエストのメタデータを確認する"
+description: "生の URL と論理的なホスト名・ポートを、直接の接続情報、有効なクライアントアドレス、割り当てられた ID と区別します。"
+next:
+  label: "プロキシヘッダーを信頼し、転送されたメタデータを解析する"
+  link: ../../security/proxies/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/04-request/src/main/java/io/github/suppierk/shoostr/example/request/MetadataExample.java?raw';
+import test from '../../../../../../examples/04-request/src/test/java/io/github/suppierk/shoostr/example/request/MetadataExampleTest.java?raw';
+
+## 説明
+
+リクエストが命名するスキーム、ホスト、ポートは、それを運ぶ接続のものとは異なる可能性がある。Shoostr は、リクエスト URI、直接接続、およびアプリケーションが割り当てるアイデンティティを別々の値として公開する
+
+この例では、ハンドラー内でリクエストメタデータを読み取る。知りたい内容に応じてアクセサを選択する
+
+| 質問 | アクセッサ | 得られるもの |
+| --- | --- | --- |
+| どのメソッドと HTTP バージョンが到着したか？ | `method()`, `protocol()` | `GET` や `HTTP/1.1` などの値。 |
+| どのルートが一致したか？ | `routePattern()` | プレースホルダーをそのまま保った登録されたルートテンプレート。 |
+| ルーターがどのパスを使用したか？ | `path()` | Jetty の正規化されたルーティングパス。その書式はエンコードされた URL パスとは異なる可能性がある。 |
+| トランスポートがどの URL を公開したか？ | `url()`, `fullUrl()`, `queryString()` | `url()` はクエリとフラグメントを省略する。`fullUrl()` は生のクエリを保持する。`queryString()` は `?` を含まない生のクエリのみを返す。 |
+| リクエストが指定する論理的な宛先は？ | `scheme()`, `authority()`, `serverName()`, `serverPort()` | URI スキーム、正規化された authority、論理的なホストとポート。必要に応じてトランスポートの既定値や代替値を使用します。 |
+| 直接接続が何を報告しているか？ | `localAddress()`, `remoteAddress()`, `isSecure()` | ローカルとピアのソケットアドレス、および直接接続が TLS を使用しているかどうか。 |
+| 有効なクライアントアドレスは何であるか？ | `clientAddress()` | 利用可能な場合の有効な IP ソケットアドレス。 |
+| Shoostr が信頼された転送を適用したか？ | `effectiveUrl()`, `isForwarded()` | 有効な完全な URL と、Shoostr が信頼された転送メタデータを適用したかどうか。 |
+| アプリケーションがどのアイデンティティを割り当てたか？ | `principal()` | アプリケーションの認証ロジックによって割り当てられたプリンシパル（存在する場合）。 |
+
+`/inspect/caf%C3%A9` へのアクセスでは、`routePattern()` は `/inspect/{name}`、`path()` は `/inspect/café`、`pathParam("name")` は `café` を返します。URL アクセッサはエンコードされたパスの表記を保持します。
+
+直接接続で TLS を使用しているかどうかは `isSecure()` で確認してください。リクエストの authority からも、実効 URL からも、アプリケーションのオリジンが信頼できるかどうかは判断できません。
+
+Shoostr は、プレーンな接続上で `https` または `wss` URL を指定するリクエストに対して、ハンドラが実行される前に `421` を返します。[RFC 9110](https://www.rfc-editor.org/rfc/rfc9110.html#section-7.4) はこの拒否を要求しています。Shoostr はデフォルトで無効な 2 つの例外を定義しています。これらは、アプリケーションが [信頼されたプロキシ](../../security/proxies/) として構成した直接ピアからのリクエストを受け入れます。また、[`allowSchemeMismatch`](../../application/server-options/) を有効にすると、すべてのピアからのリクエストを受け入れます。
+
+## 実装例
+
+この検査エンドポイントは、ボディを消費したりクエリをデコードしたりせずにメタデータを報告します。出力に機密アプリケーションデータを追加する場合は、診断エンドポイントを制限してください。
+
+信頼された転送はデフォルトで無効です。この例では、`effectiveUrl()` は `fullUrl()` と等しく、`isForwarded()` は `false` を返し、`clientAddress()` は直接の IP ピアを報告します。アプリケーションがプロキシの転送ヘッダーを使用する必要がある場合は、[信頼されたプロキシメタデータ](../../security/proxies/) を設定してください。
+
+[認証ロジック](../../security/authentication/) を使用して資格情報を検証し、アイデンティティを割り当てます。このエンドポイントは、プリンシパルが割り当てられていない場合、`anonymous` を報告します。
+
+<Code code={application} lang="java" title="MetadataExample.java" />
+
+## テスト
+
+HTTP テストでは、`MetadataExample.application()` を使用してアプリケーションを作成します。`TestServer` は利用可能なループバックポートでアプリケーションを起動し、フィクスチャが閉じられたときにシャットダウンします。
+
+ソケットを直接使うテストでは、`http://docs.example:8443` で始まる絶対形式のリクエストターゲットを送信します。Shoostr が返す authority は `docs.example:8443` です。ローカルアドレスとリモートアドレスは実際のソケット接続を示し、`isSecure()` は `false` を返します。別のテストでは同じ種類の接続で `https` URL を指定し、`421` を受け取ります。
+
+別のテストでは、`Forwarded`、`X-Forwarded-For`、`X-Forwarded-Proto`、および `X-User` を送信します。有効な URL とクライアントアドレスは依然として直接リクエストを反映し、エンドポイントは匿名の呼び出し元を報告します。残りのテストでは、生の URL の綴りとデコードされたキャプチャを比較し、欠落しているクエリが欠落したままであることを確認し、不正なクエリを生のテキストとして読み取ります。URL テストでは、プロトコル名を断言する前に明示的に HTTP/1.1 を選択します。
+
+リクエスト処理のライフサイクルが終了する前に、必要な値または [スナップショット](../state/) をコピーしてください。
+
+<Code code={test} lang="java" title="MetadataExampleTest.java" />
+
+## 次のステップ
+
+次に、選択されたプロキシからのリクエストに対して [プロキシヘッダーを信頼し、転送されたメタデータを解決](../../security/proxies/) します。

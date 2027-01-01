@@ -1,0 +1,73 @@
+---
+title: "使用 OpenTelemetry 追踪 HTTP 请求"
+description: "使用 OpenTelemetry 追踪 HTTP 请求。在端点执行器之间传递上下文，并使用应用管理的 SDK 创建子 Span。"
+next:
+  label: "使用 OpenAPI 描述 HTTP 操作"
+  link: ../../openapi/documents/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/15-observability/opentelemetry/src/main/java/io/github/suppierk/shoostr/example/tracing/RequestTracingExample.java?raw';
+import test from '../../../../../../examples/15-observability/opentelemetry/src/test/java/io/github/suppierk/shoostr/example/tracing/RequestTracingExampleTest.java?raw';
+
+## 说明
+
+追踪选定的 HTTP 端点并将其上下文传递到工作线程。追踪连接了跨服务的操作。服务器跨度代表此应用程序请求的部分，子跨度代表其执行的工作。示例使用 `OpenTelemetryTracing` 配合您应用程序拥有的 SDK。
+
+配置追踪并选择其运行位置。
+
+1. 在应用程序代码中配置您的 OpenTelemetry SDK 的传播器、采样器和导出器。
+2. 将 SDK 传递给 `shoostr-opentelemetry` 中的 `new OpenTelemetryTracing(telemetry)`。
+3. 在路由或组配置回调中，通过 supplied `Lifecycle` 上的 `lifecycle.withExtension(tracing)` 选择提供者。Shoostr 会自动设置共享扩展。
+4. 对于应用程序范围的默认设置，在注册路由之前调用 `app.withExtension(tracing)`。使用 `lifecycle.withoutExtension(tracing)` 进行局部排除。
+
+扩展选择只为选定的端点创建 `SERVER` 跨度。未匹配的请求不会产生来自扩展的跨度。
+
+该提供者在请求处理过程中携带追踪上下文。
+
+- 它使用 SDK 配置的传播器提取传入的上下文。要读取 `traceparent` 和 `tracestate`，请配置 W3C 传播器。[W3C 追踪上下文](https://www.w3.org/TR/trace-context/)
+- 它在调用期间使服务器跨度成为当前跨度，将其附加到选定的工作线程，并在调用结束时恢复工作线程的先前上下文。请参阅 [端点执行](../../lifecycle/executors/)。
+- 对于异步任务，您自行启动任务，通过 SDK 传播上下文，并将解绑的值传递给任务。实时请求和响应保留在活跃请求所有者处。[OpenTelemetry 上下文传播](https://opentelemetry.io/docs/concepts/context-propagation/)
+
+使用跟踪头字段关联操作。单独验证调用者身份。
+
+使用 [Maven 和 Gradle 安装指南](../../start/libraries/) 获取发布的集成坐标。
+
+## 示例
+
+两条路由均在提供的执行器上运行。
+
+| 路由 | 行为 |
+| --- | --- |
+| `GET /api/items/{id}` | 选择跟踪并在当前服务器跟踪下创建 `load-item` 子跟踪。 |
+| `GET /health` | 报告当前是否存在有效跟踪。若 admission 上下文为空，则返回 `traced=false`。 |
+
+共享设置将请求 admission 期间捕获的 SDK 上下文传递到 `/health` 的 worker。该路由可使用该上下文为其自身跟踪。仅 item 路由从提供者选择服务器跟踪。
+
+当请求终止时，提供者完成服务器跟踪。
+
+- 跟踪名称结合 HTTP 方法和组合的路由模板，例如 `GET /api/items/{id}`。当可用时，提供者记录已提交的 HTTP 状态。它省略原始请求路径、凭据和异常事件。
+- 传输失败、5xx 响应或无已提交响应的应用程序失败会将跟踪状态设置为 `ERROR`。`error.type` 属性按顺序使用 `transport`、5xx 状态码或 `application`。已处理的异常若产生 4xx 响应，则跟踪状态保持未设置，除非传输也失败。
+
+采样和导出遵循您传入的 SDK。单独配置任何全局 SDK。保持借用的 SDK 和 worker 池在应用程序关闭期间可用，直到使用它们的任何未完成工作完成。自行关闭它们。
+
+<Code code={application} lang="java" title="RequestTracingExample.java" />
+
+## 测试
+
+测试通过 `TestServer` 在可用的回环端口上启动 `RequestTracingExample.application(telemetry, workers, options)`。该夹具拥有应用程序的关闭权。测试通过 `afterRequest(...)` 收集分离的 `RequestOutcome` 摘要，并在检查完成的 Span 之前等待这些摘要。
+
+测试使用 `opentelemetry-sdk` 以及测试作用域 `opentelemetry-sdk-testing` 库中的内存导出器。它们覆盖了平台和虚拟应用程序执行模式。
+
+- 服务器 Span 延续传入的 W3C 父 Span。`load-item` 是该服务器 Span 的子 Span。请求完成后，Worker 不再拥有有效的当前 Span。
+- `/health` 不导出任何 Span。Shoostr 关闭后，Worker 仍接受任务，且 SDK 导出一个新的应用程序 Span。
+- 使用测试 SDK 的默认采样器时，未采样的远程父 Span 不会产生导出的 Span。端点仍返回其项目。
+- 失败的请求导出一个状态为 `500` 的 `ERROR` 服务器 Span，且不包含任何秘密属性或异常事件。
+
+后端摄入不受这些检查约束。
+
+<Code code={test} lang="java" title="RequestTracingExampleTest.java" />
+
+## 下一步
+
+接下来，[描述 HTTP API](../../openapi/documents/) 以发布明确的运营合同。

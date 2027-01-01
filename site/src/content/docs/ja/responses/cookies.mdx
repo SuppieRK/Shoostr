@@ -1,0 +1,49 @@
+---
+title: "レスポンスで Cookie を設定または削除する"
+description: "レスポンスで Cookie の適用範囲を明示して設定し、削除時には同じ名前、パス、ドメインを指定します。"
+next:
+  label: "セッションの状態を保持し、セッション ID を更新する"
+  link: ../../security/sessions/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/06-responses/src/main/java/io/github/suppierk/shoostr/example/responses/ResponseCookiesExample.java?raw';
+import test from '../../../../../../examples/06-responses/src/test/java/io/github/suppierk/shoostr/example/responses/ResponseCookiesExampleTest.java?raw';
+
+## 説明
+
+`response.cookie(cookie)` でクッキーを設定する。Shoostr は `Cookie` オブジェクトの値、スコープ、および属性を使用して `Set-Cookie` ヘッダーを送信する。設定する前に、クッキー構文に適合するようにアプリケーションデータをエンコードする。Shoostr は値を URL エンコードせずに送信する。後のリクエストでは、[リクエストクッキーアクセッサ](../../request/headers-cookies/) が URL デコードなしで値を読み取る。
+
+クッキーを削除するには、元の名前、パス、ドメインを再利用する。入ってくる `Cookie` ヘッダーには、元のパスやドメインなしで名前と値が含まれている。元の `Cookie` オブジェクトを `response.removeCookie(cookie)` に渡して、スコープとセキュリティ属性を維持しつつ、空の値、`Max-Age=0`、および過去の日付の有効期限を送信する。
+
+スコープと有効期限の詳細については、[クッキー仕様](https://www.rfc-editor.org/rfc/rfc6265.html#section-4.1.2) を参照する。
+
+## 実装例
+
+`/preferences/theme` のハンドラーはテーマ設定の保存、読み取り、削除を行います。Cookie は発行元ホストの `/preferences` 以下だけで有効で、最長 1 時間保持されます。値はクライアントが指定した設定として扱います。セッション状態には[サーバー側セッション](../../security/sessions/)を、Cookie 認証を使う書き込みには[CSRF 対策](../../security/csrf/)を使ってください。
+
+同じレスポンス内で、同じ名前、ドメイン、パスを持つ別のクッキーを設定すると、そのスコープのステージングされたフィールドが置換される。他のスコープは独自の `Set-Cookie` フィールドを維持する。
+
+`/secure-preference` ハンドラは、HTTPS 使用時に `Secure`、`HttpOnly`、`SameSite` を示す。Shoostr は `__Host-` クッキーには `Secure` とパス `/` を必要とする。`Domain` は設定しない。
+
+`Cookie.secure(...)` を呼び出して Cookie を作成し、`withSameSite(Cookie.SameSite.NONE)` を呼び出す前に実行してください。Shoostr は各不変コピーを即座に検証し、`Secure` が既に設定されていない限り `SameSite.NONE` を拒否します。
+
+`Max-Age` と `Expires` の両方が設定されている場合、`Max-Age` をサポートするクライアントは有効期限の判定にこれを適用します。レスポンスのキャッシュポリシーは別途設定してください。
+
+<Code code={application} lang="java" title="ResponseCookiesExample.java" />
+
+## テスト
+
+HTTP テストでは、`ResponseCookiesExample.application()` を使用してアプリを作成します。`TestServer` は利用可能なループバックポートでアプリを起動し、フィクスチャが閉じられたときにシャットダウンします。
+
+クライアントは削除レスポンスで Cookie が無効になるまで、`/preferences` 以下のリクエストでテーマ設定を送信します。テストでは、設定を保存しても `Cache-Control` が設定されないことも確認します。テスト専用のルートは、対象パスの `theme` Cookie を置き換えて無効にします。ルートパスの `theme` Cookie はそのまま残ります。セキュア Cookie のテストでは、削除レスポンスでも元のパス、`Secure`、`HttpOnly`、`SameSite` が維持されることを確認します。
+
+有効期限テストでは、ヘッダーが明示的な `Expires` 日付と正の `Max-Age` を含んでいることを確認します。コピーテストでは、元のものが変更されないことを検証し、属性の組み合わせが無効な場合、コピーを作成した時点で `IllegalArgumentException` がスローされることを確認します。
+
+ヘッダーチェックでは、発行された属性を検証します。`Secure`、`HttpOnly`、および `SameSite` のブラウザ強制は、ブラウザテストが必要です。
+
+<Code code={test} lang="java" title="ResponseCookiesExampleTest.java" />
+
+## 次のステップ
+
+次に、[セッション状態を保持しセッション識別子を更新する](../../security/sessions/)ことで、サーバー上の状態を管理します。

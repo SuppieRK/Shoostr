@@ -1,0 +1,60 @@
+---
+title: "Servir archivos estáticos y recursos del classpath"
+description: "Sirve archivos estáticos y recursos del classpath con tipos de contenido según el nombre de archivo, respuestas HEAD automáticas, archivos de inicio y una página alternativa opcional para SPA."
+next:
+  label: "Exigir autenticación en rutas y grupos"
+  link: ../../security/authentication/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/09-resources/src/main/java/io/github/suppierk/shoostr/example/resources/StaticResourcesExample.java?raw';
+import test from '../../../../../../examples/09-resources/src/test/java/io/github/suppierk/shoostr/example/resources/StaticResourcesExampleTest.java?raw';
+
+## Descripción
+
+Servir archivos públicos bajo un único prefijo de URL. Un montaje estático mapea ese prefijo a un directorio en el disco o a activos empaquetados en el classpath de la aplicación.
+
+Montar un directorio público con `staticFiles(...)` o activos empaquetados con `classpathResources(...)`. Ambos montajes admiten `GET` y `HEAD`. Un recurso faltante produce `404` si el montaje no tiene un archivo de caída para servir. Shoostr elige el tipo de medio desde el nombre de archivo, incluidos los módulos JavaScript (`.mjs`) y fuentes web. Utiliza `application/octet-stream` para extensiones desconocidas. Las rutas explícitas ganan sobre los montajes incluso cuando las registras después.
+
+El listado de directorios permanece desactivado. Los archivos de bienvenida y la página alternativa para aplicaciones de una sola página (SPA) están desactivados de forma predeterminada. Puedes activar cualquiera de estas funciones con `StaticOptions`.
+
+- Un archivo de bienvenida proviene del directorio solicitado.
+- La página alternativa de la SPA se encuentra en la raíz del montaje. Shoostr la busca cuando no hay ningún archivo solicitado ni archivo de bienvenida que servir.
+
+Shoostr rechaza los intentos de acceder a rutas no permitidas incluso si la página alternativa está habilitada. Si un montaje rechaza un alias que apunta a un directorio externo, aún puede servir la página alternativa de la SPA desde la raíz del montaje.
+
+- Montar solo activos públicos. Mantener las raíces del proyecto y el almacenamiento fuera del montaje.
+- Los montajes del sistema de archivos usan recursos de Jetty y rechazan las rutas con alias, incluidos los enlaces simbólicos dentro del montaje. Los montajes del classpath también rechazan recursos con alias.
+- Mantenga el directorio montado y sus ancestros bajo el control del propietario de la aplicación o del despliegue. Utilice permisos del sistema operativo para excluir a escritores no confiables. De lo contrario, un escritor podría modificar el sistema de archivos entre que Shoostr comprueba la ruta y abre el archivo.
+- Las solicitudes posteriores siguen utilizando el nombre de ruta montado después de un renombrado. Reemplazar o mover el directorio puede cambiar las respuestas posteriores o producir `404`.
+- Sirva HTML y JavaScript ejecutables no confiables desde un origen separado en un host separado. Mantenga las cookies de la aplicación restringidas al host. Consulte la [guía de confianza del navegador](../../security/csrf/#descripción).
+
+Un montaje de sistema de archivos puede cachear hasta 16 MiB de contenido de archivo en memoria. Los archivos mayores a 1 MiB omiten la caché. Shoostr vuelve a comprobar la ruta después de la admisión de la ruta, incluso para archivos en caché.
+
+Al reemplazar un archivo, utilice un nuevo nombre de archivo o actualice su tiempo de modificación. Si reutiliza la misma ruta, tamaño y tiempo de modificación, Shoostr puede servir el contenido anterior hasta que la caché lo elimine o la aplicación se detenga. Esto también aplica cuando reemplaza el directorio montado.
+
+## Ejemplo
+
+| Prefijo | Fuente | Comportamiento |
+| ---------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `/files` | Directorio del sistema de archivos | Sirve archivos ordinarios. |
+| `/app` | Mismo directorio del sistema de archivos | Utiliza `index.html` para archivos de bienvenida y recuperación de SPA. La ruta explícita `/app/version` tiene prioridad sobre un archivo con ese nombre. |
+| `/bundled` | Directorio del classpath `/recipe-public` | Sirve activos empaquetados. |
+
+Los montajes utilizan validadores HTTP y `Cache-Control: no-cache`. Las cachés HTTP pueden almacenar la respuesta y deben volver a validarla antes de reutilizarla. Consulte [rangos de archivos y solicitudes condicionales](../caching/) para el manejo de validadores o [descargas](../downloads/) para seleccionar un archivo directamente.
+
+Mantenga los archivos fuente disponibles hasta que se complete la transferencia.
+
+<Code code={application} lang="java" title="StaticResourcesExample.java" />
+
+## Prueba
+
+`TestServer` inicia la aplicación desde `StaticResourcesExample.application(...)` en un puerto libre de la interfaz de bucle local y la detiene al cerrar el entorno de prueba.
+
+Las pruebas crean ambos directorios de recursos y hacen visibles los archivos empaquetados a través de un cargador de clases temporal. Verifican tipos de medios, metadatos `HEAD`, archivos de bienvenida, orden de precedencia de la ruta de respaldo y explícita. Las comprobaciones de ruta cubren un archivo faltante, una travesía rechazada y un alias de directorio externo que selecciona el shell de SPA bajo `/app`. La prueba de alias utiliza una unión de directorios en Windows y un enlace simbólico en otros sistemas.
+
+<Code code={test} lang="java" title="StaticResourcesExampleTest.java" />
+
+## Siguiente paso
+
+A continuación, [requiere un llamante autenticado](../../security/authentication/) para proteger recursos cuyo contenido es privado.

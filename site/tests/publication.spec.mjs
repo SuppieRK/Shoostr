@@ -5,10 +5,15 @@ import process from 'node:process';
 import {fileURLToPath} from 'node:url';
 import {parseFrontmatter} from '@astrojs/markdown-remark';
 import sidebar from '../sidebar.mjs';
+import {translationReport} from '../src/translation-report.mjs';
 
 const output = fileURLToPath(new URL('../dist/', import.meta.url));
 const basePath = process.env.BASE_PATH || '/';
 const published = new URL(basePath, process.env.SITE_URL || 'https://suppierk.github.io');
+const languages = {
+    'zh-CN': '简体中文', ja: '日本語', ko: '한국어', ru: 'Русский',
+    es: 'Español', de: 'Deutsch', fr: 'Français',
+};
 
 test.beforeEach(async ({page}) => {
     await page.route('https://static.cloudflareinsights.com/beacon.min.js', route =>
@@ -16,6 +21,7 @@ test.beforeEach(async ({page}) => {
 });
 
 test('published pages keep their links and assets inside the hosting path', async ({page}) => {
+    test.setTimeout(120_000);
     const files = await readdir(output, {recursive: true});
     const pages = files.filter(file => file.endsWith('.html') && !file.startsWith(`javadoc${sep}`));
 
@@ -24,19 +30,27 @@ test('published pages keep their links and assets inside the hosting path', asyn
     expect(files).toContain(join('pagefind', 'pagefind.js'));
     expect(files).toContain('sitemap-index.xml');
 
+    const destinations = new Set();
+    const anchors = new Map();
+    const fragments = [];
     for (const file of pages) {
         const html = await readFile(join(output, file), 'utf8');
-        const references = await page.evaluate(source => {
+        const {references, ids} = await page.evaluate(source => {
             const document = new DOMParser().parseFromString(source, 'text/html');
             // Canonical metadata can name the logical 404 route; Pages serves 404.html instead.
-            return [...document.querySelectorAll('[href]:not([rel="canonical"]), [src]')].flatMap(element =>
+            const references = [...document.querySelectorAll('[href]:not([rel="canonical"]), [src]')].flatMap(element =>
                 ['href', 'src'].map(attribute => element.getAttribute(attribute)).filter(Boolean));
+            return {references, ids: [...document.querySelectorAll('[id]')].map(element => element.id)};
         }, html);
         const pageURL = new URL(file.replaceAll('\\', '/'), published);
+        anchors.set(pageURL.pathname.replace(/index\.html$/, ''), new Set(ids));
         for (const reference of references) {
             const url = new URL(reference, pageURL);
             if (url.origin !== published.origin) continue;
 
+            if (url.hash && url.pathname.endsWith('/')) fragments.push({file, url});
+            if (destinations.has(url.pathname)) continue;
+            destinations.add(url.pathname);
             expect(url.pathname.startsWith(basePath), `${file}: ${reference}`).toBe(true);
 
             const path = join(output, decodeURIComponent(url.pathname.slice(basePath.length)));
@@ -45,6 +59,69 @@ test('published pages keep their links and assets inside the hosting path', asyn
             expect((await stat(destination)).isFile(), `${file}: ${reference}`).toBe(true);
         }
     }
+    for (const {file, url} of fragments) {
+        expect(anchors.get(url.pathname), `${file}: ${url}`).toContain(decodeURIComponent(url.hash.slice(1)));
+    }
+});
+
+test('every language has the same guides and uses the same Java examples and tests', async () => {
+    const source = new URL('../src/content/docs/', import.meta.url);
+    const guides = await guideSlugs();
+    const imports = text => [...text.matchAll(/from ['"](?:\.\.\/)+(examples\/[^'"]+\?raw)['"]/g)]
+        .map(match => match[1]).sort();
+    for (const tag of Object.keys(languages)) {
+        const directory = new URL(`${tag.toLowerCase()}/`, source);
+        const translated = await readdir(directory, {recursive: true});
+        expect(translated.filter(file => file.endsWith('.mdx')).map(file => file.replaceAll(sep, '/')).sort())
+            .toEqual(guides.map(slug => `${slug}.mdx`).sort());
+        for (const slug of guides) {
+            const name = `${slug}.mdx`;
+            const original = await readFile(new URL(name, source), 'utf8');
+            const localized = await readFile(new URL(name, directory), 'utf8');
+            expect(imports(localized), `${tag}/${name}`).toEqual(imports(original));
+            const code = /`[^`]+`/g;
+            expect(localized.match(code)?.sort(), `${tag}/${name}`).toEqual(original.match(code)?.sort());
+        }
+    }
+});
+
+test('switching languages keeps the guide and opens a translation report for that page', async ({page}) => {
+    const guide = 'start/first-request/';
+    const issue = 'https://github.com/SuppieRK/Shoostr/issues/new';
+    const report = page.locator(`footer a[href^="${issue}"]`);
+    await page.goto(guide);
+    await expect(report).toHaveCount(0);
+    for (const [tag, label] of Object.entries(languages)) {
+        const path = `${tag.toLowerCase()}/${guide}`;
+        await page.locator('starlight-lang-select select:visible').selectOption({label});
+        await expect(page).toHaveURL(url => url.pathname === basePath + path);
+        await expect(page.locator('html')).toHaveAttribute('lang', tag);
+        await expect(page.locator('main')).toHaveAttribute('lang', tag);
+        await expect(page.locator('link[type="text/markdown"]')).toHaveCount(0);
+        await expect(report).toBeVisible();
+        const strings = JSON.parse(await readFile(new URL(`../src/content/i18n/${tag}.json`, import.meta.url), 'utf8'));
+        await expect(report).toHaveAccessibleName(strings['shoostr.reportTranslation']);
+        const url = new URL(await report.getAttribute('href'));
+        expect(url.origin + url.pathname).toBe(issue);
+        expect(Object.fromEntries(url.searchParams)).toEqual({
+            template: 'translation.yml',
+            title: `[Translation: ${tag}] ${await page.locator('h1').innerText()}`,
+            page: new URL(path, published).href,
+            language: tag,
+        });
+    }
+    await page.locator('starlight-lang-select select:visible').selectOption({label: 'English'});
+    await expect(page).toHaveURL(url => url.pathname === basePath + guide);
+    await expect(report).toHaveCount(0);
+});
+
+test('translation reports omit English fallback pages and missing pages', () => {
+    const route = {entry: {id: 'index'}, entryMeta: {lang: 'fr'}, isFallback: true};
+    const locals = {starlightRoute: route};
+    expect(translationReport({locals}, 'en')).toBeUndefined();
+    route.isFallback = false;
+    route.entry.id = '404';
+    expect(translationReport({locals}, 'en')).toBeUndefined();
 });
 
 test('readers can find dependencies and Javadocs from the documentation build', async ({page, request}) => {
@@ -174,7 +251,9 @@ test('pages lead agents to their Markdown copy and the agent index', async ({pag
 
 async function guideSlugs() {
     const files = await readdir(new URL('../src/content/docs/', import.meta.url), {recursive: true});
-    return files.filter(file => file.endsWith('.mdx')).map(file => file.slice(0, -4).replaceAll(sep, '/'));
+    const locales = Object.keys(languages).map(tag => tag.toLowerCase());
+    return files.filter(file => file.endsWith('.mdx') && !locales.includes(file.split(sep)[0]))
+        .map(file => file.slice(0, -4).replaceAll(sep, '/'));
 }
 
 async function guideMetadata(slug) {
@@ -505,20 +584,23 @@ test('missing pages return a usable 404 page with the correct hosting path', asy
 
     await expect(page.getByRole('heading', {level: 1})).toContainText('404');
     await expect(page.locator('header a').first()).toHaveAttribute('href', basePath);
+    await expect(page.locator('link[hreflang], starlight-lang-select, a[href*="issues/new"]')).toHaveCount(0);
 });
 
 /** @param {import('@playwright/test').Page} page */
 async function checkEnglishSelectorAndLayout(page) {
     const selector = page.getByRole('combobox', {name: 'Select language', exact: true});
     await expect(selector).toBeVisible();
-    await expect(selector.locator('option')).toHaveText(['English']);
+    await expect(selector.locator('option')).toHaveText(['English', ...Object.values(languages)]);
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');
 
     await selector.focus();
     await expect(selector).toBeFocused();
 
     const currentURL = page.url();
-    await selector.selectOption({label: 'English'});
+    // selectOption dispatches a change event even for an unchanged option, unlike a keyboard selection.
+    await selector.press('Home');
+    await expect(selector.locator('option:checked')).toHaveText('English');
     await expect(page).toHaveURL(currentURL);
 
     const layout = await page.evaluate(measurePageLayout);

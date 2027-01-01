@@ -1,0 +1,56 @@
+---
+title: "MCP のツール、リソース、プロンプトを公開する"
+description: "ネイティブ Java SDK と同期または非同期のコールバックを使い、Streamable HTTP 経由で MCP のツール、リソース、プロンプトを提供します。"
+next:
+  label: "MCP の認証、権限管理、セッション保護を設定する"
+  link: ../security/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/17-mcp/src/main/java/io/github/suppierk/shoostr/example/mcp/McpServerExample.java?raw';
+import test from '../../../../../../examples/17-mcp/src/test/java/io/github/suppierk/shoostr/example/mcp/McpServerExampleTest.java?raw';
+
+## 説明
+
+モデルコンテキストプロトコル (MCP) クライアントが発見して使用できるカタログを公開する。Shoostr のオプション `shoostr-mcp` インテグレーションは、ネイティブ MCP Java SDK サーバーを Streamable HTTP エンドポイントに接続する。この例は意図的に公開されたカタログを提供する。`shoostr-mcp` の座標については [Maven と Gradle のインストール](../../start/libraries/) を参照してください。
+
+| 機能 | クライアントが得られるもの |
+| --- | --- |
+| [ツール](https://modelcontextprotocol.io/specification/2025-11-25/server/tools) | 呼び出せる命名された操作。 |
+| [リソース](https://modelcontextprotocol.io/specification/2025-11-25/server/resources) | MCP を通じて URI 経由で読み取るコンテキスト。 |
+| [プロンプト](https://modelcontextprotocol.io/specification/2025-11-25/server/prompts) | 再利用可能なメッセージ。クライアントがそれらをモデルに送信するかどうかを決定する。 |
+
+サーバーと HTTP マウントを明示的に設定する。
+
+1. `McpHttpSecurity` を使用してトランスポートのアドミッションとアイデンティティポリシーを設定する。アイデンティティコールバックは、承認された呼び出し元に対して分離された `McpIdentity` を提供する。必要に応じて囲むルートグループで認証を設定する。
+2. ポリシーとネイティブサーバーファクトリを `Mcp.sync(security, factory)` または `Mcp.async(security, factory)` に渡す。ファクトリ内で機能とコールバックを宣言する。
+3. ヘルパーがプロトコルハンドラを登録し、そのルートでプロバイダーをアクティブにするために、`routes.path("/mcp", mcp::routes)` で一度リテラルグループパスにプロバイダーをマウントする。ルートアクティベーションは共有トランスポートを設定する。
+
+`McpSessionLimits` を使用して、デフォルトの全セッション容量 1,024 または所有者ごとの 32、または 30 分間のアイドルタイムアウトを変更します。`Mcp.sync(security, limits, factory)` または `Mcp.async(security, limits, factory)` に渡します。プロバイダーはファクトリを呼び出す前に、これらの制限をコピーします。セッション制限は、初期化とクリーンアップを含む割り当てをカウントします。アプリケーションは、コールバックによって実行される作業に対して独自の制限を設定します。
+
+アダプターはステートフルな Streamable HTTP をサポートします。これらの例は `2025-11-25` プロトコル改訂をターゲットとしています。SSE ストリームはライブイベントを配信します。SSE の再プレイおよび `Last-Event-ID` による回復は利用できません。
+
+## 実装例
+
+両方のファクトリは同じ固定カタログを公開します。`greet` ツールは `Hello from Shoostr` を返し、`guide://start` はコンテキストを供給し、`explain` はプロンプトメッセージを返します。アプリケーションにはどちらのファクトリも選択できます。同期コールバックはネイティブの結果を直接返します。非同期コールバックは Reactor `Mono` 値を返します。サーバーが提供する機能を宣言します。このカタログは、サブスクリプションとカタログ変更通知を無効にします。
+
+公開ポリシーは `Origin` ヘッダーのない非ブラウザクライアントを受け入れます。ヘッダーが存在する場合、`https://client.example` のみが許可されます。Shoostr は認証前にオリジンをチェックします。この例では、共有セッション所有者を使用し、カタログには公開データのみが含まれているため、トークンの有効期限は設定されていません。プライベートな操作については、[MCP アイデンティティ、権限、およびセッションの保護](../security/) を参照してください。サンプリング、入力要求、およびサブスクリプションについては、[MCP クライアント入力の要求とリソースサブスクリプションの有効化](../interactions/) を参照してください。
+
+サーバーの所有権、HTTP 実行、およびコールバックの作業を分離してください。
+
+- 各アプリケーションごとに独立した `Mcp` インスタンスを作成してください。Shoostr はネイティブサーバーとトランスポートを閉じます。借用された管理アクセスには `mcp.server()` を使用し、クローズ処理は Shoostr に委譲してください。
+- SDK がネイティブコールバックのスケジューリングを制御します。コールバックではそのトランスポートコンテキストとデタッチされた値を使用してください。Shoostr のリクエストとレスポンスは HTTP ハンドラーに保持されます。
+- `mcp.routes(group, httpExecutor)` は、指定されたエグゼキュータを使用して一致した GET、POST、DELETE ハンドラーを実行します。有限プールのすべてのワーカーを占有するストリームは、レスポンスの返却やセッションの削除を遅らせ、ハンドラーの実行前に影響を与える可能性があります。呼び出し側がエグゼキュータの所有権を持ち、アプリケーションの終了および未完了のタスクの完了までそれを利用可能に保つ必要があります。[エンドポイントの実行](../../lifecycle/executors/) を参照してください。
+- 各ストリームメールボックスは最大 64 フレームのキューを保持します。アプリケーション結果を返す前にそのサイズを検証してください。キューはフレーム数を制限するのみであり、メールボックスが既に閉じている場合または満杯の場合、JSON シリアライゼーション前に送信が拒否されます。並行してクローズまたは競合する送信が発生した場合でも、シリアライゼーション後に拒否が発生する可能性があります。
+
+<Code code={application} lang="java" title="McpServerExample.java" />
+
+## テスト
+
+テストでは `TestServer` を使って、ループバックインターフェースの空きポートで `McpServerExample.application()` を起動します。アプリケーションの停止はフィクスチャが担当します。ネイティブ SDK クライアントはツールを検出して呼び出し、MCP URI でリソースを読み取り、プロンプトメッセージを取得します。別のテストでは `McpServerExample.asyncApplication()` を起動し、非同期サーバーでこれら三つの機能をすべて試します。テストでは各クライアントセッションを明示的に閉じます。
+
+<Code code={test} lang="java" title="McpServerExampleTest.java" />
+
+## 次のステップ
+
+次に、[MCP セッションを保護](../security/) してプロトコル状態を認証されたアイデンティティにバインドしてください。

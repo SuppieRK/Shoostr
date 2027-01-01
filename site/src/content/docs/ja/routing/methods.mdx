@@ -1,0 +1,50 @@
+---
+title: "HTTP メソッドを登録する"
+description: "HTTP メソッドごとにハンドラーを登録し、HEAD と OPTIONS を処理します。404 と 405 の違いも確認します。"
+next:
+  label: "パスを照合してパラメーターを取り出す"
+  link: ../patterns/
+prev:
+  label: "最初の HTTP リクエストを処理する"
+  link: ../../start/first-request/
+---
+
+import { Code } from '@astrojs/starlight/components';
+import application from '../../../../../../examples/03-routing/src/main/java/io/github/suppierk/shoostr/example/routing/MethodsExample.java?raw';
+import test from '../../../../../../examples/03-routing/src/test/java/io/github/suppierk/shoostr/example/routing/MethodsExampleTest.java?raw';
+
+## 説明
+
+1 つのパスは複数の HTTP メソッドを処理できる。各メソッドをハンドラ（レスポンスを準備する Java のコールバック）に登録する。この例では、`GET /notes` はテキストを返し、`POST /notes` は `201` を返す。
+
+Shoostr が認識しないメソッド、例えば `FOO` または小文字の `get` は、すべてのパスで `501` を返す。認識されたメソッドの場合、Shoostr はパスに一致するルートが存在しない場合は `404` を返し、パスは一致するがそのパスのルートが要求されたメソッドを処理しない場合は `Allow` ヘッダー付きの `405` を返す。
+
+通常のルートでは、`Allow` はすべての完全な [パス一致](../patterns/) から登録されたメソッドをリストし、より非特異的な一致も含まれる。
+
+[ステータスレンダラー](../../errors/statuses/) で生成されたレスポンスをカスタマイズする。
+
+通常の `GET` 登録は `GET` のみ処理する。この例では、`/read-only` は `HEAD` と `OPTIONS` の両方で `405` を返す。必要な場所でそれらのメソッドを明示的に登録する。
+
+[静的リソースマウント](../../resources/static/) は存在するファイルに対して `HEAD` を処理する。[CORS ポリシー](../../security/cors/) は許可されたプレフライトに対して `204` で直接応答できる。
+
+[WebSocket API](../../websockets/managed/) で WebSocket ハンドシェイクを登録する。Shoostr は通常の `CONNECT` ルーティングとは別に、[HTTP/2 拡張 `CONNECT` for WebSockets](../../websockets/native/) を処理する。
+
+## 実装例
+
+この例では、起動前に `/notes` で 7 つのメソッドを登録する。`HEAD` ハンドラは `X-Notes-Mode` を設定し、空のボディを返す。`OPTIONS` ハンドラは `204` を返し、`Allow` を `/notes` で登録されたメソッドに設定する。
+
+`route(...)` メソッドには、便利なヘルパーがない場合を使用します。例では、メソッドトークン `HttpMethods.PROPFIND` を渡して `/properties` を登録しています。文字列オーバーロードは、認識された大文字小文字区別付きのメソッド名を受け入れます。`"PROPFIND"` は受け入れられ、登録時に `IllegalArgumentException` を発生させる `"get"` および `"FETCH"` は拒否されます。
+
+<Code code={application} lang="java" title="MethodsExample.java" />
+
+## テスト
+
+HTTP テストでは、`MethodsExample.application()` を使用してアプリケーションを作成します。`TestServer` は利用可能なループバックポートで起動し、フィクスチャが閉じられたときにシャットダウンします。
+
+テストでは、登録された各メソッドを実行し、明示的な `HEAD` および `OPTIONS` レスポンスを確認し、不明なパス (`404`) とサポートされていないメソッド (`405`) を区別します。`Allow` ヘッダーが複数のメソッドをリストする場合、テストはセットとして比較するため、ヘッダーの順序が結果に影響しません。別々の登録テストでは `"PROPFIND"` を受け入れ、`"get"` および `"FETCH"` を拒否します。
+
+<Code code={test} lang="java" title="MethodsExampleTest.java" />
+
+## 次のステップ
+
+次に、[パスの一致とパラメータのキャプチャ](../patterns/) を使用して、URL 内の値を受け入れます。

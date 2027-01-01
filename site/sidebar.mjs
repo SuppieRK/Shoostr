@@ -1,7 +1,28 @@
 export default [
-    {label: 'Overview', slug: ''},
+    {
+        label: 'Overview',
+        translations: {
+            'zh-CN': '概览',
+            ja: '概要',
+            ko: '개요',
+            ru: 'Обзор',
+            es: 'Introducción',
+            de: 'Überblick',
+            fr: 'Vue d’ensemble',
+        },
+        slug: '',
+    },
     {
         label: 'Start here',
+        translations: {
+            'zh-CN': '快速入门',
+            ja: 'はじめに',
+            ko: '시작하기',
+            ru: 'Начало работы',
+            es: 'Primeros pasos',
+            de: 'Einstieg',
+            fr: 'Premiers pas',
+        },
         collapsed: false,
         items: [
             {slug: 'start/libraries'},
@@ -11,6 +32,15 @@ export default [
     },
     {
         label: 'Routes',
+        translations: {
+            'zh-CN': '路由',
+            ja: 'ルート',
+            ko: '라우트',
+            ru: 'Маршруты',
+            es: 'Rutas',
+            de: 'Routen',
+            fr: 'Routes',
+        },
         collapsed: false,
         items: [
             {slug: 'routing/methods'},
@@ -21,6 +51,15 @@ export default [
     },
     {
         label: 'Request data',
+        translations: {
+            'zh-CN': '请求数据',
+            ja: 'リクエストデータ',
+            ko: '요청 데이터',
+            ru: 'Данные запроса',
+            es: 'Datos de la solicitud',
+            de: 'Anfragedaten',
+            fr: 'Données de la requête',
+        },
         collapsed: false,
         items: [
             {slug: 'request/parameters'},
@@ -31,6 +70,15 @@ export default [
     },
     {
         label: 'Responses',
+        translations: {
+            'zh-CN': '响应',
+            ja: 'レスポンス',
+            ko: '응답',
+            ru: 'Ответы',
+            es: 'Respuestas',
+            de: 'Antworten',
+            fr: 'Réponses',
+        },
         collapsed: true,
         items: [
             {slug: 'responses/bodies'},
@@ -41,6 +89,15 @@ export default [
     },
     {
         label: 'Bodies and uploads',
+        translations: {
+            'zh-CN': '请求体与文件上传',
+            ja: 'リクエストボディとアップロード',
+            ko: '요청 본문 및 파일 업로드',
+            ru: 'Тело запроса и загрузка файлов',
+            es: 'Cuerpos de solicitud y subida de archivos',
+            de: 'Anfrageinhalte und Uploads',
+            fr: 'Corps des requêtes et envoi de fichiers',
+        },
         collapsed: true,
         items: [
             {slug: 'bodies/buffered'},
@@ -51,6 +108,15 @@ export default [
     },
     {
         label: 'JSON and representations',
+        translations: {
+            'zh-CN': 'JSON 与表示形式',
+            ja: 'JSON と表現形式',
+            ko: 'JSON 및 표현 형식',
+            ru: 'JSON и представления',
+            es: 'JSON y representaciones',
+            de: 'JSON und Darstellungen',
+            fr: 'JSON et représentations',
+        },
         collapsed: false,
         items: [
             {slug: 'json/codec'},
@@ -59,6 +125,15 @@ export default [
     },
     {
         label: 'Error handling',
+        translations: {
+            'zh-CN': '错误处理',
+            ja: 'エラー処理',
+            ko: '오류 처리',
+            ru: 'Обработка ошибок',
+            es: 'Gestión de errores',
+            de: 'Fehlerbehandlung',
+            fr: 'Gestion des erreurs',
+        },
         collapsed: false,
         items: [
             {slug: 'errors/exceptions'},
@@ -68,6 +143,15 @@ export default [
     },
     {
         label: 'Files and resources',
+        translations: {
+            'zh-CN': '文件与资源',
+            ja: 'ファイルとリソース',
+            ko: '파일 및 리소스',
+            ru: 'Файлы и ресурсы',
+            es: 'Archivos y recursos',
+            de: 'Dateien und Ressourcen',
+            fr: 'Fichiers et ressources',
+        },
         collapsed: true,
         items: [
             {slug: 'resources/static'},
@@ -77,6 +161,15 @@ export default [
     },
     {
         label: 'Request lifecycle',
+        translations: {
+            'zh-CN': '请求生命周期',
+            ja: 'リクエストのライフサイクル',
+            ko: '요청 수명 주기',
+            ru: 'Жизненный цикл запроса',
+            es: 'Ciclo de vida de la solicitud',
+            de: 'Lebenszyklus einer Anfrage',
+            fr: 'Cycle de vie de la requête',
+        },
         collapsed: true,
         items: [
             {slug: 'lifecycle/hooks'},
@@ -87,6 +180,15 @@ export default [
     },
     {
         label: 'Streaming',
+        translations: {
+            'zh-CN': '流式传输',
+            ja: 'ストリーミング',
+            ko: '스트리밍',
+            ru: 'Потоковая передача',
+            es: 'Transmisión de datos',
+            de: 'Streaming',
+            fr: 'Diffusion en continu',
+        },
         collapsed: true,
         items: [
             {slug: 'streaming/output'},
@@ -105,6 +207,15 @@ export default [
     },
     {
         label: 'Security',
+        translations: {
+            'zh-CN': '安全',
+            ja: 'セキュリティ',
+            ko: '보안',
+            ru: 'Безопасность',
+            es: 'Seguridad',
+            de: 'Sicherheit',
+            fr: 'Sécurité',
+        },
         collapsed: true,
         items: [
             {slug: 'security/authentication'},
@@ -118,6 +229,15 @@ export default [
     },
     {
         label: 'Observability',
+        translations: {
+            'zh-CN': '可观测性',
+            ja: 'オブザーバビリティ',
+            ko: '관측 가능성',
+            ru: 'Наблюдаемость',
+            es: 'Observabilidad',
+            de: 'Observability',
+            fr: 'Observabilité',
+        },
         collapsed: true,
         items: [
             {slug: 'observability/metrics'},
@@ -143,6 +263,15 @@ export default [
     },
     {
         label: 'Application configuration',
+        translations: {
+            'zh-CN': '应用配置',
+            ja: 'アプリケーション設定',
+            ko: '애플리케이션 설정',
+            ru: 'Настройка приложения',
+            es: 'Configuración de la aplicación',
+            de: 'Anwendungskonfiguration',
+            fr: 'Configuration de l’application',
+        },
         collapsed: true,
         items: [
             {slug: 'application/server-options'},
@@ -151,6 +280,15 @@ export default [
     },
     {
         label: 'Create an extension',
+        translations: {
+            'zh-CN': '创建扩展',
+            ja: '拡張機能の作成',
+            ko: '확장 기능 만들기',
+            ru: 'Создание расширения',
+            es: 'Crear una extensión',
+            de: 'Eine Erweiterung erstellen',
+            fr: 'Créer une extension',
+        },
         collapsed: true,
         items: [
             {slug: 'extensions/route-metadata'},

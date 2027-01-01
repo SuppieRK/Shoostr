@@ -1,0 +1,51 @@
+---
+title: "Antwort mit endlicher Länge streamen"
+description: "Sende die Antwort in Teilen oder streame eine Eingabequelle über einen begrenzten Puffer. Leere den Ausgabepuffer vor Ende des Handlers und gib die Quelle auch bei Fehlern frei."
+next:
+  label: "Server-Sent Events senden"
+  link: ../sse/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/10-streaming/finite/src/main/java/io/github/suppierk/shoostr/example/streaming/FiniteStreamingExample.java?raw';
+import test from '../../../../../../examples/10-streaming/finite/src/test/java/io/github/suppierk/shoostr/example/streaming/FiniteStreamingExampleTest.java?raw';
+
+## Beschreibung
+
+Sende Daten, während der Handler noch läuft. Schreibe einzelne Blöcke über `response.startStream(...)` oder übergib eine Eingabequelle an `response.input(...)`. Beide Varianten verwenden einen begrenzten Ausgabepuffer. Für sie gilt die Größenbeschränkung für endliche Antwortbodys nicht.
+
+Die Pufferkapazität begrenzt die Zahl der gleichzeitig ausstehenden Bytes. Bei großen Übertragungen lässt sich der Puffer wiederholt leeren und erneut verwenden, solange Handler und Transportschicht den Stream offen halten.
+
+- Der Puffer wächst bei Bedarf bis zu seiner Standardkapazität von 8 KiB (8.192 Byte). Ist er voll, wird er automatisch geleert.
+- Rufe `flush()` auf, um ausstehende Bytes zu senden, bevor der Puffer voll ist. Jeder Aufruf wartet, bis die Transportschicht den Puffer vollständig verarbeitet hat. Diese Wartezeit bremst den Handler bei langsamer Übertragung. Die Bytes können den Client erst später erreichen.
+- Shoostr sendet die verbleibenden Bytes, wenn der Handler zurückkehrt.
+- Ändere die Pufferkapazität von Shoostr mit `options.setStreamBufferBytes(16_384)` vor dem Aufruf von `new Shoostr(options)`. Die nativen Einstellungen für Jettys Ausgabepuffer gelten auf der Transportebene. Siehe [Anwendungseinstellungen](../../application/server-options/).
+
+Beim Start des Streams werden der gewählte Status und die Header festgeschrieben. Tritt danach ein Fehler auf, bricht Shoostr die Übertragung ab. Siehe [Ausnahmebehandlung](../../errors/exceptions/).
+
+- Setze Status und Header vor dem Start des Streams.
+- Wähle pro Antwort genau einen Ausgabemodus. Verwende [endliche Antwortbodys](../../responses/bodies/) für noch austauschbare Ausgaben oder [Dateidownloads](../../resources/downloads/), um eine Übertragung anhand eines Dateipfads vorzubereiten.
+- `Stream.write(String)` kodiert Text immer als UTF-8. Für einen anderen Zeichensatz gib diesen im Content-Type an, kodiere den Text selbst und schreibe die resultierenden Bytes.
+
+## Beispiel
+
+Der Handler für `/chunks` sendet zuerst die CSV-Kopfzeile und schreibt dann zwei Datensätze. Der Handler für `/input` öffnet den Bericht und übergibt die Quelle an `response.input(...)`. Dieser Aufruf schließt die Quelle beim Verlassen der Methode, auch bei Lese- oder Schreibfehlern.
+
+- Verwende die Antwort und den Stream nur im Thread des Handlers, solange dieser aktiv ist. Shoostr übernimmt den Abschluss der Antwort.
+- Schließe alle anderen von dir geöffneten Eingabequellen, sobald du sie nicht mehr brauchst.
+- Behalte jede für den HTTP-Austausch vergebene Freigabe bis zum endgültigen Abschluss der Anfrage. Dazu gehört auch der letzte Schreibvorgang der Transportschicht nach der Rückkehr des Handlers. Siehe [Gleichzeitige Streams begrenzen](../../lifecycle/stream-admission/).
+- Ein Client-Abbruch kann den Austausch abbrechen, während noch Ausgabe ausstehend ist.
+
+Für Ereignisframes und die erneute Übertragung an den Client verwende [Server-Sent Events](../sse/).
+
+<Code code={application} lang="java" title="FiniteStreamingExample.java" />
+
+## Test
+
+`TestServer` startet die Anwendung aus `FiniteStreamingExample.application(report)` auf einem freien Loopback-Port und übernimmt das Herunterfahren. Die Tests vergleichen alle Bytes einer Eingabe, die größer ist als die Standardgrenze für endliche Antwortbodys. Sie bestätigen, dass der Client die gesendete CSV-Kopfzeile bereits liest, während der Handler noch wartet. Die Eingabequelle muss sich sowohl bei Erfolg als auch dann schließen, wenn ein Lesefehler eine bereits festgeschriebene Antwort abbricht.
+
+<Code code={test} lang="java" title="FiniteStreamingExampleTest.java" />
+
+## Nächster Schritt
+
+[Sende als Nächstes Server-Sent Events](../sse/), um einen Strom von Textereignissen im SSE-Format über HTTP zu übertragen.

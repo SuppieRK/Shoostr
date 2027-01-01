@@ -1,0 +1,59 @@
+---
+title: "匹配路径并提取参数"
+description: "按明确的优先级匹配固定路径、带约束的参数和捕获剩余路径的通配符。"
+next:
+  label: "读取请求参数"
+  link: ../../request/parameters/
+prev:
+  label: "注册 HTTP 方法"
+  link: ../methods/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/03-routing/src/main/java/io/github/suppierk/shoostr/example/routing/PathPatternsExample.java?raw';
+import test from '../../../../../../examples/03-routing/src/test/java/io/github/suppierk/shoostr/example/routing/PathPatternsExampleTest.java?raw';
+
+## 说明
+
+在每个路径段中，字面路径优先于受限参数、无约束参数或通配尾段。路由器按以下顺序查找匹配请求方法和完整路径的路由：
+
+| 模式 | 匹配 |
+|----------------------|--------------------------------|
+| `/items/latest` | 字面路径 |
+| `/items/{id:[0-9]+}` | 包含数字的单个段 |
+| `/items/{name}` | 任意单个非空段 |
+| `/items/{*tail}` | 一个或多个剩余段 |
+
+注册顺序用于解决同一段中重叠约束之间的冲突。两条路由都必须匹配请求方法和完整路径。`/codes/7` 同时匹配两个约束，因此较早注册的个位数路由胜出。`/codes/12` 仅匹配一到三位数的约束。
+
+命名参数捕获段供处理器使用。请求暴露所选路由捕获的内容。
+
+如果更具体的模式未能匹配方法或路径末尾，路由器可以尝试更不具体的路由。如果所选路由失败 [可用性条件](../conditions/)，选择将以 `404` 结束。
+
+使用完整段进行捕获，并将通配尾段放在最后。它需要一个非空尾部。约束支持一个 ASCII 字符类及其有限的重复。
+
+当注册时，Shoostr 会拒绝无效模式以及同一方法下的等效形状。例如，将 `{name}` 重命名为 `{other}` 并不会使 `/items/{name}` 成为不同的形状。
+
+## 示例
+
+示例在字面路径 `/items/latest` 之前注册了宽泛的 `/items` 模式。`GET /items/latest` 仍然会选择字面路由。大小写和尾随斜杠很重要。`/status`、`/Status` 和 `/status/` 是不同的路径。
+
+路由器匹配 Jetty 的正则路径。`pathParam(...)` 返回解码后的捕获值并保留字面量 `+`。传输层可以在路由前拒绝编码的斜杠。有关访问器形式以及路径、查询和表单之间的解码差异，请参阅 [请求参数](../../request/parameters/)。
+
+通配捕获是请求数据。在使用其作为文件系统路径之前，请对其进行验证。
+
+<Code code={application} lang="java" title="PathPatternsExample.java" />
+
+## 测试
+
+HTTP 测试使用 `PathPatternsExample.application()` 创建应用程序。`TestServer` 在可用的回环端口上启动它，并在夹具关闭时将其关闭。
+
+测试涵盖优先级、重叠约束的注册顺序，以及方法或后缀不匹配后的回退。`DELETE /items/latest` 返回 `405`，且 `Allow` 头中同时包含 `GET` 和 `POST`。
+
+测试还检查解码后的捕获、大小写和尾随斜杠，以及编码斜杠的拒绝。单独的注册测试检查无效模式和等效形状会被拒绝。
+
+<Code code={test} lang="java" title="PathPatternsExampleTest.java" />
+
+## 下一步
+
+接下来，[读取请求参数](../../request/parameters/) 以使用匹配请求提供的值。

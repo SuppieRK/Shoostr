@@ -1,0 +1,50 @@
+---
+title: "Regrouper et réutiliser des routes"
+description: "Réutilisez des définitions de routes sous différents préfixes et appliquez la configuration héritée à un groupe."
+next:
+  label: "Lire et écrire du JSON"
+  link: ../../json/codec/
+prev:
+  label: "Lire le corps de la requête sous forme de texte ou d’octets"
+  link: ../../bodies/buffered/
+---
+
+import { Code } from '@astrojs/starlight/components';
+import application from '../../../../../../examples/03-routing/src/main/java/io/github/suppierk/shoostr/example/routing/RouteGroupsExample.java?raw';
+import test from '../../../../../../examples/03-routing/src/test/java/io/github/suppierk/shoostr/example/routing/RouteGroupsExampleTest.java?raw';
+
+## Description
+
+Groupez les points de terminaison connexes sous un préfixe commun et configurez-les une seule fois. Les routes enfants héritent de la configuration du groupe.
+
+Utilisez `path(...)` pour créer un groupe. Son callback d'enregistrement reçoit une valeur `Routes` pour ce groupe. Passez la même méthode d'enregistrement à plusieurs groupes pour réutiliser les définitions de points de terminaison. Chaque préfixe est relatif à son parent, même s'il commence par `/`. Un groupe avec le préfixe `/v1` à l'intérieur de `/api` enregistre les routes sous `/api/v1`.
+
+Utilisez un préfixe vide pour partager la configuration sans ajouter un segment de chemin. Pour enregistrer un point de terminaison au préfixe du groupe, utilisez `get(handler)`. Utilisez `get("/", handler)` pour le point de terminaison séparé avec une barre oblique finale.
+
+La fonction de configuration reçoit un objet `Lifecycle`. Appelez sa méthode `beforeRouteHandler(...)` pour ajouter un hook de requête dont héritent les routes enfants. Le hook s’exécute après la sélection de la route et l’éventuelle authentification, avant le gestionnaire du point de terminaison. Vous pouvez aussi [enregistrer une fonction de rendu des exceptions](../../errors/exceptions/) pour le groupe.
+
+## Exemple
+
+L'exemple utilise `notes(...)` pour enregistrer les mêmes points de terminaison sous `/api/v1/notes` et `/api/v2/notes`. Les deux groupes héritent du hook qui définit `X-API`. Le groupe `/api/v2/notes` ajoute un hook qui définit `X-Version`. Le groupe sans chemin définit `X-Group` sur `/status`. La route `/public` appartient au périmètre racine. La route compte imbriquée lit `accountId` de son chemin parent et `id` de son propre chemin.
+
+Shoostr exécute le callback de configuration de chaque groupe avant son callback d'enregistrement. Les deux s'exécutent lors de l'initialisation, avant le démarrage de l'application. Les hooks qu'ils enregistrent s'exécutent lors du traitement des requêtes.
+
+<Code code={application} lang="java" title="RouteGroupsExample.java" />
+
+Les fonctions de rappel d’enregistrement et de configuration s’exécutent de façon synchrone sur le thread appelant, sous le verrou d’enregistrement partagé de l’application. Les autres threads qui tentent d’enregistrer des routes attendent la fin de la fonction de rappel, y compris le traitement des groupes imbriqués. Terminez l’enregistrement sur le thread appelant. La fonction de rappel ne doit pas attendre qu’un autre thread enregistre des routes ou ferme la même application.
+
+Shoostr refuse de démarrer l’application depuis une fonction de rappel d’enregistrement. Si un autre thread demande la fermeture de l’application, il attend la fin de cette fonction avant de mettre fin à l’enregistrement et de lancer le nettoyage.
+
+Les différents niveaux de routage partagent l’état d’enregistrement géré par l’application. Ils n’ont pas d’opération de nettoyage propre.
+
+## Test
+
+Les tests HTTP créent l’application avec `RouteGroupsExample.application()`. L’utilitaire `TestServer` la démarre sur un port libre de l’interface de bouclage et l’arrête à sa fermeture.
+
+Les tests envoient des requêtes aux deux versions de `/notes` et vérifient que `/api/v1/notes/` atteint un gestionnaire séparé. Ils vérifient que les en-têtes de groupe restent dans leurs portées et que la route de compte lit les deux captures. Des requêtes telles que `/v1/notes` retournent `404`, confirmant que Shoostr résout `/v1` par rapport à `/api`.
+
+<Code code={test} lang="java" title="RouteGroupsExampleTest.java" />
+
+## Étape suivante
+
+Ensuite, [lisez et écrivez du JSON](../../json/codec/) pour utiliser des valeurs Java dans le corps des requêtes et des réponses.

@@ -1,0 +1,50 @@
+---
+title: "HTTP-Methoden registrieren"
+description: "Registriere Handler für einzelne HTTP-Methoden, verarbeite HEAD und OPTIONS und unterscheide zwischen 404 und 405."
+next:
+  label: "Pfade abgleichen und Parameter erfassen"
+  link: ../patterns/
+prev:
+  label: "Deine erste HTTP-Anfrage verarbeiten"
+  link: ../../start/first-request/
+---
+
+import { Code } from '@astrojs/starlight/components';
+import application from '../../../../../../examples/03-routing/src/main/java/io/github/suppierk/shoostr/example/routing/MethodsExample.java?raw';
+import test from '../../../../../../examples/03-routing/src/test/java/io/github/suppierk/shoostr/example/routing/MethodsExampleTest.java?raw';
+
+## Beschreibung
+
+Ein Pfad kann mehrere HTTP-Methoden unterstützen. Registriere für jede Methode einen Handler. Dieser Java-Callback bereitet die Antwort vor. Im Beispiel gibt `GET /notes` Text zurück und `POST /notes` liefert den Status `201`.
+
+Eine von Shoostr nicht erkannte Methode, wie `FOO` oder kleingeschriebenes `get`, gibt auf jedem Pfad `501` zurück. Für erkannte Methoden gibt Shoostr `404` zurück, wenn keine Route dem Pfad entspricht. Wenn der Pfad übereinstimmt, aber keine seiner Routen die angeforderte Methode verarbeitet, gibt Shoostr `405` mit einem `Allow`-Header zurück.
+
+Bei gewöhnlichen Routen listet `Allow` die registrierten Methoden von jedem vollständigen [Pfadabgleich](../patterns/) auf, einschließlich weniger spezifischer Übereinstimmungen.
+
+Passe die automatisch erzeugte Antwort mit einem [Status-Renderer](../../errors/statuses/) an.
+
+Eine reguläre `GET`-Registrierung verarbeitet nur `GET`. Im Beispiel liefert `/read-only` sowohl für `HEAD` als auch für `OPTIONS` den Status `405`. Registriere diese Methoden explizit, wo du sie brauchst.
+
+[Eingebundene statische Ressourcen](../../resources/static/) unterstützen `HEAD` für vorhandene Dateien. Eine [CORS-Richtlinie](../../security/cors/) kann eine zulässige Preflight-Anfrage direkt mit `204` beantworten.
+
+Registriere WebSocket-Handshakes über die [WebSocket-APIs](../../websockets/managed/). Shoostr verarbeitet [erweitertes `CONNECT` für WebSockets über HTTP/2](../../websockets/native/) getrennt vom regulären Routing für `CONNECT`.
+
+## Beispiel
+
+Das Beispiel registriert sieben Methoden bei `/notes` vor dem Start. Der `HEAD`-Handler setzt `X-Notes-Mode` und gibt eine leere Antwort zurück. Der `OPTIONS`-Handler gibt `204` zurück und setzt `Allow` auf die bei `/notes` registrierten Methoden.
+
+Verwende `route(...)` für Methoden ohne eigene Hilfsmethode. Das Beispiel übergibt zur Registrierung von `/properties` die Konstante `HttpMethods.PROPFIND`. Die String-Überladung akzeptiert bekannte Methodennamen in exakter Groß- und Kleinschreibung. Sie akzeptiert `"PROPFIND"` und lehnt `"get"` und `"FETCH"` bei der Registrierung mit einer `IllegalArgumentException` ab.
+
+<Code code={application} lang="java" title="MethodsExample.java" />
+
+## Test
+
+Die HTTP-Tests erstellen die Anwendung mit `MethodsExample.application()`. `TestServer` startet sie auf einem freien Loopback-Port und beendet sie beim Schließen der Testumgebung.
+
+Die Tests rufen jede registrierte Methode auf, prüfen die expliziten Antworten auf `HEAD` und `OPTIONS` und unterscheiden zwischen einem unbekannten Pfad (`404`) und einer nicht unterstützten Methode (`405`). Mehrere Methoden im Header `Allow` vergleichen sie als Menge, damit die Reihenfolge das Ergebnis nicht beeinflusst. Separate Registrierungstests akzeptieren `"PROPFIND"` und lehnen `"get"` und `"FETCH"` ab.
+
+<Code code={test} lang="java" title="MethodsExampleTest.java" />
+
+## Nächster Schritt
+
+[Gleiche als Nächstes Pfade ab und erfasse Parameter](../patterns/), um Werte aus der URL zu übernehmen.

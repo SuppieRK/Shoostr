@@ -1,0 +1,51 @@
+---
+title: "Transmitir en streaming una respuesta de longitud finita"
+description: "Envía la respuesta por partes o transmite datos desde una fuente con un búfer limitado. Vacía el búfer de salida antes de terminar el manejador y libera la fuente incluso si falla el envío."
+next:
+  label: "Enviar eventos desde el servidor (SSE)"
+  link: ../sse/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/10-streaming/finite/src/main/java/io/github/suppierk/shoostr/example/streaming/FiniteStreamingExample.java?raw';
+import test from '../../../../../../examples/10-streaming/finite/src/test/java/io/github/suppierk/shoostr/example/streaming/FiniteStreamingExampleTest.java?raw';
+
+## Descripción
+
+Enviar salida mientras el manejador sigue ejecutándose. Escriba fragmentos a través de `response.startStream(...)` o pase una fuente de entrada a `response.input(...)`. Ambos métodos eluden el límite de tamaño de cuerpo finito y utilizan un búfer de salida acotado.
+
+La capacidad del búfer limita cuántos bytes pueden estar pendientes a la vez. Una transferencia grande puede vaciar y reutilizar ese búfer mientras el manejador y el transporte mantengan el flujo abierto.
+
+- El búfer crece según sea necesario hasta su capacidad predeterminada de 8 KiB (8.192 bytes) y vacía automáticamente cuando se llena.
+- Llame a `flush()` para enviar los bytes pendientes antes de que el búfer se llene. Cualquier tipo de vaciado espera hasta que el transporte haya terminado de utilizar el búfer. Esa espera aplica presión inversa al manejador. Los bytes pueden llegar al cliente más tarde.
+- Shoostr envía cualquier byte restante cuando el manejador retorna.
+- Para cambiar la capacidad del búfer de Shoostr, llame a `options.setStreamBufferBytes(16_384)` antes de construir `new Shoostr(options)`. Las configuraciones nativas del búfer de salida de Jetty se aplican en la capa de transporte. Consulte [configuración de la aplicación](../../application/server-options/).
+
+Iniciar un flujo compromete el estado y los encabezados seleccionados. Si ocurre un fallo después del compromiso, Shoostr aborta la transferencia. Consulte [recuperación de excepciones](../../errors/exceptions/).
+
+- Establezca el estado y los encabezados antes de iniciar el flujo.
+- Seleccione un modo de salida por respuesta. Utilice [cuerpos de respuesta finitos](../../responses/bodies/) para salida reemplazable o [descargas de archivos](../../resources/downloads/) para preparar una transferencia desde una ruta.
+- `Stream.write(String)` siempre codifica como UTF-8. Para usar otro conjunto de caracteres, declárelo en el tipo de contenido, codifique el texto usted mismo y escriba los bytes resultantes.
+
+## Ejemplo
+
+El manejador `/chunks` vacía el encabezado CSV antes de escribir dos registros. El manejador `/input` abre el informe y pasa la fuente a `response.input(...)`. Esa llamada cierra la fuente al salir, incluso si la lectura o la escritura fallan.
+
+- Utilice la respuesta y el flujo en el hilo del manejador mientras el manejador esté activo. Shoostr posee la finalización de la respuesta.
+- Cierre cualquier otra fuente de entrada que abra cuando termine de usarlas.
+- Mantenga cualquier permiso de admisión para el intercambio HTTP hasta la finalización de la solicitud terminal, incluyendo la escritura final de transporte después de que el manejador regrese. Consulte [limitar flujos concurrentes](../../lifecycle/stream-admission/).
+- Una desconexión del cliente puede abortar el intercambio mientras la salida aún está pendiente.
+
+Para el enmarcado de eventos y la reproducción del cliente, utilice [eventos enviados por el servidor](../sse/).
+
+<Code code={application} lang="java" title="FiniteStreamingExample.java" />
+
+## Prueba
+
+`TestServer` inicia la aplicación desde `FiniteStreamingExample.application(report)` en un puerto libre de la interfaz de bucle local y se encarga de detenerla. Las pruebas comparan cada byte de una entrada mayor que el límite de cuerpo finito predeterminado y confirman que un cliente lee el encabezado CSV vaciado mientras el manejador sigue en pausa. También verifican que la fuente de entrada se cierra en caso de éxito y cuando un fallo de lectura aborta una respuesta ya comprometida.
+
+<Code code={test} lang="java" title="FiniteStreamingExampleTest.java" />
+
+## Siguiente paso
+
+En seguida, [envíe eventos enviados por el servidor](../sse/) para enmarcar un flujo de eventos de texto sobre HTTP.

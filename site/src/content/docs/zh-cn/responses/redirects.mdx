@@ -1,0 +1,49 @@
+---
+title: "重定向请求"
+description: "返回重定向响应，决定后续请求是否保留 POST 方法，并控制处理器接下来执行的操作。"
+next:
+  label: "查看客户端地址和请求元数据"
+  link: ../../request/metadata/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/06-responses/src/main/java/io/github/suppierk/shoostr/example/responses/RedirectExample.java?raw';
+import test from '../../../../../../examples/06-responses/src/test/java/io/github/suppierk/shoostr/example/responses/RedirectExampleTest.java?raw';
+
+## 说明
+
+根据目标应接收的内容选择重定向状态。Shoostr 将目标放入 `Location` 响应头中。如果客户端遵循重定向，状态将指导其下一个请求。
+
+| 状态 | 调用 | 如果客户端遵循 |
+| --- | --- | --- |
+| `302 Found` | `redirect(location)` | 客户端可能会将 `POST` 更改为 `GET`。 |
+| `303 See Other` | `redirect(location, HttpStatusCodes.SEE_OTHER)` | 客户端可以使用 `GET` 或 `HEAD` 获取目标。使用它可以在 `POST` 后将客户端引导至回执。 |
+| `307 Temporary Redirect` | `redirect(location, HttpStatusCodes.TEMPORARY_REDIRECT)` | 客户端使用原始方法和正文重复请求。 |
+
+查看 [HTTP 重定向语义](https://www.rfc-editor.org/rfc/rfc9110.html#section-15.4) 以获取完整的状态规则。
+
+在应用程序代码中选择允许的目标。`redirect(...)` 接受相对引用和非 HTTP 方案。如果查询参数可以暗示目标，请在调用 `redirect(...)` 之前将其映射为应用程序已批准的目标。
+
+## 示例
+
+`/old` 端点重定向到 `/current`。在 `POST /submit` 之后，客户端使用 `GET` 获取 `/receipt`。在 `POST /forward` 之后，它将原始 `POST` 正文发送到 `/receiver`。示例为每个目标使用常量相对路径。测试确认，向查询中添加目标后，`/old` 仍指向 `/current`。
+
+`redirect(...)` 之后的代码仍然运行。重定向会清除暂存的正文和头（如 `Content-Type`），并保留不相关的头。响应保持未提交状态，因此后续代码仍可更改它。从处理器返回以停止该处的处理工作。若要拒绝请求以阻止其处理器运行，请参阅 [请求生命周期钩子](../../lifecycle/hooks/)。
+
+如果处理器在读取请求体之前响应，HTTP/1 连接可能会关闭。随后进行重定向则需要不同的连接。遵循 `307` 响应的客户端仍会发送原始方法和请求体。
+
+<Code code={application} lang="java" title="RedirectExample.java" />
+
+## 测试
+
+HTTP 测试使用 `RedirectExample.application()` 创建应用。`TestServer` 在可用的回环端口上启动它，并在 fixture 关闭时将其关闭。
+
+禁用自动重定向后，测试会检查每个状态码和 `Location` 头。当测试客户端遵循 `303` 时，接收方看到的是 `GET`。当它遵循 `307` 时，接收方看到的是 `POST` 以及原始请求体，包括跨越多个输入缓冲区的负载。
+
+目标测试检查查询参数是否将 `Location` 保留在 `/current`。一个仅用于测试的处理器在调用 `redirect(...)` 后添加一个头。最终响应包含该头以及之前设置的无关头，具有空体且没有来自先前分阶段文本的 `Content-Type`。
+
+<Code code={test} lang="java" title="RedirectExampleTest.java" />
+
+## 下一步
+
+接下来，[检查客户端地址和请求元数据](../../request/metadata/) 以了解处理器在进行重定向决策时可用的 URL 和 authority 信息。

@@ -1,0 +1,54 @@
+---
+title: "オブジェクトをサーバー送信イベント（SSE）として送信する"
+description: "コーデックで変換したオブジェクトを UTF-8 の SSE イベントデータとして送信します。通常のイベント、コメント、ハートビートも引き続き送信できます。"
+next:
+  label: "WebSocket メッセージを処理する"
+  link: ../../websockets/managed/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/10-streaming/sse/src/main/java/io/github/suppierk/shoostr/example/sse/TypedSseExample.java?raw';
+import test from '../../../../../../examples/10-streaming/sse/src/test/java/io/github/suppierk/shoostr/example/sse/TypedSseExampleTest.java?raw';
+
+## 説明
+
+Java 値を SSE データとして送信します。`Codec` はその値をバイト列としてエンコードし、イベントライターはそれらのバイトを UTF-8 として読み取り、テキストを SSE イベントとしてフレーム化します。この例では、進捗更新を JSON として送信します。
+
+1. 起動前に `app.codec(codec)` を呼び出します。これは、Codec を使用するルートを登録するための `Shoostr.Typed` ビューを返します。Codec の設定については [Codec の設定](../../json/codec/) を参照してください。
+2. そのビューの `.routes(...)` コールバック内で、`routes.sse(...)` を使用して GET エンドポイントを登録します。ハンドラは `Response.Typed` を受け取ります。
+3. `response.startEventStream()` を呼び出して `Response.EventStream.Typed` を取得します。
+4. `sendObject(value)` を呼び出して値をエンコードし、データフィールドを書き込み、イベントをフラッシュします。
+
+同じライターは文字列、`SseEvent` 値、コメント、およびハートビートを受け入れます。これらの呼び出しは Codec をバイパスします。アプリケーションは引き続きイベント履歴と再生を担当します。名前、ID、および再生については [SSE ガイド](../sse/) を参照してください。
+
+:::note[オブジェクトイベントは UTF-8 テキストを必要とします]
+テキストを生成する Codec、例えば JSON を使用します。イベントとして送信する前にバイナリ値を UTF-8 テキストとしてエンコードします。クライアントはイベントデータからその表現を解析します。
+:::
+
+- `sendObject(...)` は、Codec が成功し、その出力が UTF-8 検証を通過した後にのみイベントを書き込みます。
+- `startEventStream()` はすでに HTTP ヘッダーをコミットしています。エンコード失敗前に送信されたイベントは、送信されたままです。
+
+ハンドラがアクティブな間、ハンドラスレッド上でライターを使用します。ストリーミングのライフサイクルとバックプレッシャーのルールについては [ストリーミングのライフサイクルとバックプレッシャーのルール](../output/) を参照してください。
+
+## 実装例
+
+`/progress` エンドポイントは順序立てて 4 つのフレームを送信します。
+
+1. コメント `ready`。
+2. `Progress(10)` を JSON データとして送信する。
+3. ハートビートを送信する。
+4. `Progress(100)` を JSON データとして送信する。
+
+`ProgressCodec` はこのエンドポイントが単一の種類の更新を送信するため、`Progress` 値のみをエンコードする。レコードは `0` から `100` までのパーセンテージを受け付ける。
+
+<Code code={application} lang="java" title="TypedSseExample.java" />
+
+## テスト
+
+`TestServer` は `TypedSseExample.application()` からアプリケーションを利用可能なループバックポートで起動し、シャットダウンを管理する。テストでは `200` ステータス、`text/event-stream; charset=utf-8` コンテンツタイプ、およびコメント、両方の JSON イベント、ハートビートを含む正確なワイヤ出力を確認する。
+
+<Code code={test} lang="java" title="TypedSseExampleTest.java" />
+
+## 次のステップ
+
+次に、[WebSocket メッセージを処理する](../../websockets/managed/)ことで、双方向にメッセージを運ぶ接続を利用する。

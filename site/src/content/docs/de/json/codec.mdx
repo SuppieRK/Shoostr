@@ -1,0 +1,62 @@
+---
+title: "JSON lesen und schreiben"
+description: "Lies JSON-Anfragen und schreibe JSON-Antworten mit typisierten Konvertierungsmethoden, die den Codec deiner Anwendung nutzen."
+next:
+  label: "Ausnahmen in Anwendung und Routengruppen behandeln"
+  link: ../../errors/exceptions/
+prev:
+  label: "Routen gruppieren und wiederverwenden"
+  link: ../../routing/groups/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/07-json/src/main/java/io/github/suppierk/shoostr/example/json/JsonCodecExample.java?raw';
+import test from '../../../../../../examples/07-json/src/test/java/io/github/suppierk/shoostr/example/json/JsonCodecExampleTest.java?raw';
+
+## Beschreibung
+
+Verwende die Serialisierungsbibliothek deiner Wahl. Implementiere `Codec.read(...)`, um Bytes in Java-Werte umzuwandeln, und `Codec.write(...)`, um Werte für HTTP-Bodys, WebSocket-Nachrichten oder SSE-Ereignisse zu kodieren. Deine Anwendung legt Datenformat und Validierungsregeln fest. Dieses Beispiel verwendet JSON.
+
+Rufe `app.codec(codec)` auf und registriere die Routen mit `.routes(...)` auf der zurückgegebenen typisierten Ansicht. Java leitet `Request.Typed` und `Response.Typed` für die Lambdas der HTTP-Endpunkte und die lokalen `exception(...)`-Lambdas ab. Die Ansicht bietet auch typisierte WebSocket-Callbacks und einen Writer für SSE-Ereignisse. Normale Registrierungen über `app.routes(...)` verwenden `Request` und `Response`.
+
+| Helfer | Codec-Operation | Ergebnis |
+|--------------------------------------|---------------------|------------------------------------------------------------------------------|
+| `request.body(Class<T>)` | `read(bytes, type)` | Dekodiert den gepufferten Anfragebody als Instanz der angegebenen Klasse. |
+| `response.body(MediaType, Object)` | `write(value)` | Kodiert ein Objekt und bereitet dessen Bytes mit expliziten Medienmetadaten für die Ausgabe vor. |
+| `response.body(String, Object)` | `write(value)` | Kodiert ein Objekt und bereitet dessen Bytes mit einem als String angegebenen Medientyp für die Ausgabe vor. |
+| `socket.onObject(Class<T>, handler)` | `read(bytes, type)` | Dekodiert eine vollständige [binäre WebSocket-Nachricht](../../websockets/objects/). |
+| `connection.sendObject(Object)` | `write(value)` | Kodiert und sendet eine [binäre WebSocket-Nachricht](../../websockets/objects/). |
+| `events.sendObject(Object)` | `write(value)` | Kodiert UTF-8-Text als [SSE-Ereignisdaten](../../streaming/sse-objects/). |
+
+`response.body(MediaType.APPLICATION_JSON, user)` setzt den Medientyp der Antwort auf `application/json` und ruft den Codec auf, um `user` zu kodieren. Typisierte Handler können weiterhin `text(...)` und `body(..., byte[])` verwenden, ohne den Codec aufzurufen.
+
+Die Lesemethode akzeptiert eine `Class<T>` und kann daher keinen parametrisierten Typ wie `List<User>` darstellen. Unterstützt dein Codec `User[]`, kannst du mit `request.body(User[].class)` ein JSON-Array lesen.
+
+- Konfiguriere den Codec vor der Registrierung. Stelle sicher, dass HTTP-Handler und WebSocket-Callbacks ihn gleichzeitig verwenden können. Deine Anwendung ist für die Freigabe der Codec-Ressourcen verantwortlich.
+- Bei jedem typisierten Lesezugriff auf einen HTTP-Body werden die Bytes erneut dekodiert. Die [Grenzen für gepufferte Anfragebodys](../../bodies/buffered/) gelten weiterhin.
+- Nach der Kodierung prüft Shoostr die Bytegrenze für endliche HTTP-Antworten. Sie gilt nicht für Objekte, die per WebSocket oder SSE gesendet werden.
+- Transport-Pufferung kann Allokationen oder Ausführungszeiten innerhalb des Codecs nicht begrenzen.
+
+## Beispiel
+
+`POST /users` gibt den validierten Benutzer als JSON mit dem Status `201` zurück. `/help` verwendet normale Textausgabe.
+
+Der Codec verwendet `jackson-databind` aus Jackson 2. Er ruft `readValue(...)` für die gewünschte Klasse und `writeValueAsBytes(...)` für das ausgehende Objekt auf. Jackson bildet den Record `User` ohne Annotationen ab. Der Record-Konstruktor verlangt einen nicht leeren Namen.
+
+Der Codec meldet fehlerhaftes JSON und ungültige Eingaben mit einer `BadRequestException`. Der lokale Ausnahme-Handler verwendet denselben Codec, um eine Map mit Fehlerdaten als JSON mit Status `400` zurückzugeben. Nutze [Ausnahme-Renderer](../../errors/exceptions/) für eine gemeinsame Fehlerbehandlung oder gib [Problem Details](../../errors/problem-details/) zurück, wenn Clients ein einheitliches Fehlerformat benötigen.
+
+Der Handler wählt JSON ausdrücklich als Ausgabeformat. Das Beispiel akzeptiert gültiges Benutzer-JSON unabhängig vom Header `Content-Type` und sendet unabhängig von `Accept` JSON. Lege selbst fest, welche Medientypen du als Eingabe zulässt. Nutze die [Inhaltsaushandlung](../negotiation/), wenn die Antwort die Präferenzen des Clients berücksichtigen soll.
+
+<Code code={application} lang="java" title="JsonCodecExample.java" />
+
+## Test
+
+Die HTTP-Tests erstellen die Anwendung mit `JsonCodecExample.application()`. `TestServer` startet sie auf einem freien Loopback-Port und beendet sie beim Schließen der Testumgebung.
+
+Die Tests prüfen Unicode und Escaping in der zurückgegebenen JSON-Antwort, eine JSON-Antwort mit Status `400` für fehlerhafte oder ungültige Eingaben sowie die Textantwort von `/help`. Zudem werden gültiges JSON mit `Content-Type: text/plain` und `Accept: application/xml` gesendet, und es wird überprüft, dass das Beispiel weiterhin JSON mit Status `201` zurückgibt.
+
+<Code code={test} lang="java" title="JsonCodecExampleTest.java" />
+
+## Nächster Schritt
+
+[Lege als Nächstes eine anwendungsweite Ausnahmebehandlung fest](../../errors/exceptions/), damit Fehler einheitlich beantwortet werden.

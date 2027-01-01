@@ -1,0 +1,50 @@
+---
+title: "Registrar métodos HTTP"
+description: "Registra manejadores por método HTTP, procesa HEAD y OPTIONS y distingue entre 404 y 405."
+next:
+  label: "Comparar rutas de URL y extraer parámetros"
+  link: ../patterns/
+prev:
+  label: "Procesa tu primera solicitud HTTP"
+  link: ../../start/first-request/
+---
+
+import { Code } from '@astrojs/starlight/components';
+import application from '../../../../../../examples/03-routing/src/main/java/io/github/suppierk/shoostr/example/routing/MethodsExample.java?raw';
+import test from '../../../../../../examples/03-routing/src/test/java/io/github/suppierk/shoostr/example/routing/MethodsExampleTest.java?raw';
+
+## Descripción
+
+Una ruta de URL puede admitir varios métodos HTTP. Registra cada método con un manejador, la función de Java que prepara la respuesta. En este ejemplo, `GET /notes` devuelve texto y `POST /notes` devuelve `201`.
+
+Si Shoostr no reconoce un método, como `FOO` o `get` en minúsculas, devuelve `501` en cualquier ruta. Para los métodos reconocidos, devuelve `404` si ninguna ruta coincide con la ruta de la URL. Si hay coincidencias pero ninguna admite el método solicitado, devuelve `405` con la cabecera `Allow`.
+
+Para las rutas ordinarias, `Allow` enumera los métodos registrados en todas las rutas que [coinciden con la ruta completa de la URL](../patterns/), incluidas las menos específicas.
+
+Personaliza la respuesta generada con un [renderizador de estado](../../errors/statuses/).
+
+Un registro ordinario de `GET` maneja solo `GET`. En el ejemplo, `/read-only` devuelve `405` tanto para `HEAD` como para `OPTIONS`. Registra esos métodos explícitamente donde los necesites.
+
+[Montajes de recursos estáticos](../../resources/static/) manejan `HEAD` para archivos existentes. Una [política CORS](../../security/cors/) puede responder directamente con `204` a una preflight permitida.
+
+Registra la negociación inicial de WebSocket mediante las [API de WebSocket](../../websockets/managed/). Shoostr gestiona el [método `CONNECT` extendido de HTTP/2 para WebSockets](../../websockets/native/) por separado del enrutamiento habitual de `CONNECT`.
+
+## Ejemplo
+
+El ejemplo registra siete métodos en `/notes` antes del inicio. El manejador de `HEAD` establece `X-Notes-Mode` y devuelve un cuerpo vacío. El manejador de `OPTIONS` devuelve `204` y establece `Allow` a los métodos registrados en `/notes`.
+
+Usa `route(...)` para los métodos sin función auxiliar específica. El ejemplo pasa el identificador de método `HttpMethods.PROPFIND` para registrar `/properties`. La sobrecarga que recibe una cadena acepta nombres de métodos reconocidos y distingue mayúsculas de minúsculas. Acepta `"PROPFIND"` y rechaza `"get"` y `"FETCH"` con una `IllegalArgumentException` durante el registro.
+
+<Code code={application} lang="java" title="MethodsExample.java" />
+
+## Prueba
+
+Las pruebas HTTP crean la aplicación con `MethodsExample.application()`. `TestServer` la inicia en un puerto libre de la interfaz de bucle local y la detiene al cerrar el entorno de prueba.
+
+Las pruebas ejercitan cada método registrado, verifican las respuestas explícitas `HEAD` y `OPTIONS`, y distinguen una ruta desconocida (`404`) de un método no soportado (`405`). Cuando `Allow` lista varios métodos, las pruebas los comparan como un conjunto para que el orden del encabezado no afecte el resultado. Las pruebas de registro separadas aceptan `"PROPFIND"` y rechazan `"get"` y `"FETCH"`.
+
+<Code code={test} lang="java" title="MethodsExampleTest.java" />
+
+## Siguiente paso
+
+A continuación, [emparejar rutas y capturar parámetros](../patterns/) para aceptar valores en la URL.

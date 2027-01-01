@@ -1,0 +1,64 @@
+---
+title: "保存会话状态并更新会话 ID"
+description: "使用 Jetty 保存 HTTP 会话状态。配置会话 Cookie 和文件存储，更新会话 ID 并使会话失效。"
+next:
+  label: "为基于 Cookie 的写操作启用 CSRF 防护"
+  link: ../csrf/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/14-security/src/main/java/io/github/suppierk/shoostr/example/authentication/SessionExample.java?raw';
+import test from '../../../../../../examples/14-security/src/test/java/io/github/suppierk/shoostr/example/authentication/SessionExampleTest.java?raw';
+
+## 说明
+
+通过 HTTP 会话，可以用会话标识符关联多个请求，保留应用状态。请求属性只在一次请求与响应的交互中有效。主体（principal）标识调用方。如果会话中保存了账户状态，请通过[身份验证](../authentication/)核实调用方的身份。
+
+本例用 Jetty 会话保存主题偏好设置，演示如何按需创建会话、更新会话标识符，以及使会话失效并清除存储的状态。
+
+- 调用 `app.sessions()` 启用会话，或调用 `app.sessions(handler -> ...)` 配置 Jetty 的会话处理器。
+- 对于普通请求，Shoostr 在应用级别使用一个会话处理器。只有应用代码要求创建会话时，Shoostr 才会创建会话。使用标准请求 API 即可访问会话。
+
+| 方法 | 结果 |
+| --- | --- |
+| `getSession()` | 只读取已有会话。没有会话或未启用会话功能时，返回空的 `Optional`。 |
+| `getOrCreateSession()` | 即使响应已提交，也能返回当前的原生 `Session`。只有在响应仍可修改且会话处理功能可用时，才能创建缺失的会话。否则，创建操作会抛出 `IllegalStateException`。 |
+| `renewSessionId()` | 在响应提交前更改已有会话的标识符、保留其属性并更新 Cookie。 |
+| `session.invalidate()` | 使会话失效并清除已保存的状态。 |
+
+配置回调会收到原生 `SessionHandler`，调用时机在所有 `modifyServer(...)` 回调执行完毕之后、服务器启动之前。在这里配置 Cookie 属性、空闲时限、缓存和数据存储。Shoostr 负责管理这些组件，请保留处理器与服务器及其子组件之间的连接关系。参见 [Jetty 会话文档](https://jetty.org/docs/jetty/12.1/programming-guide/server/session.html)。
+
+如需仅限当前主机的 Cookie，请勿设置 Cookie 的域。如果代理终止 TLS 后通过明文 HTTP 将请求转发给 Jetty，请调用 `handler.setSecureCookies(true)`，让每个下发该 Cookie 的响应都为其添加 `Secure` 标记。仅配置信任转发信息不会改变 Jetty 原有的 Cookie 策略。
+
+向 `SessionExample.application(directory)` 传入一个已存在的私有目录。该目录必须位于所有公开资源挂载点之外。会话属性应可序列化。重启时请保持存储目录和原生上下文配置不变。彼此独立的文件存储应使用不同目录。关闭应用时，会话组件会停止运行，调用方管理的存储文件则会保留。
+
+## 示例
+
+本例下发仅限当前主机的 `PREFERENCES` Cookie，并为其设置 `Secure`、`HttpOnly` 和 `SameSite=Strict`。`Max-Age` 设为 900 秒，控制浏览器保留 Cookie 的时长。另一个独立的空闲时限也设为 900 秒，控制 Jetty 在会话闲置后多久将其作废。
+
+| 路由 | 行为 |
+| --- | --- |
+| `GET /preferences/session` | 按需创建会话。如果尚未设置主题，则设为 `dark`。 |
+| `GET /preferences/state` | 通过 `getSession()` 读取当前主题，没有主题时返回 `absent`。 |
+| `POST /preferences/renew` | 更改标识符并保留属性。如果没有会话，`NotFoundException` 会产生 `404` 响应。 |
+| `POST /preferences/reset` | 如果存在会话，则使其失效，然后返回 `cleared`。 |
+
+会话失效后，在同一请求的响应提交前，仍可调用 `getOrCreateSession()`。新会话使用全新的标识符，不含已保存的属性。请在处理请求期间访问会话状态，并确保多个请求并发执行时，对属性的复合更新仍然安全。
+
+即使启用了 `SameSite`，也要用 [CSRF 检查](../csrf/)保护依赖 Cookie 进行身份验证的写操作。有关凭据验证、会话更新、下发新 CSRF 令牌和退出登录的说明，请参阅[使用会话 Cookie 登录和退出](../login-logout/)。对于彼此不信任的浏览器应用，请使用不同的主机，并将 Cookie 限定在各自的主机上。参见[浏览器信任边界指南](../csrf/#说明)。
+
+<Code code={application} lang="java" title="SessionExample.java" />
+
+## 测试
+
+测试通过 `SessionExample.application(directory)` 创建应用，用 `TestServer` 在回环地址的可用端口上启动应用。测试夹具负责关闭应用。
+
+测试检查 Cookie 属性，并确认未携带 Cookie 的请求读不到已保存的偏好设置。标识符更新后，新标识符下保留原有状态。更新标识符或使会话失效后，旧 Cookie 无法再访问该状态。没有会话时尝试更新会返回 `404`，而存储路径无效会导致应用在启动前失败。第二个应用使用同一临时目录时可以恢复偏好设置。
+
+为验证服务器行为，测试通过回环地址上的 HTTP 显式发送 Cookie。在部署的应用中，浏览器需要通过 HTTPS 才能发送带有 `Secure` 标记的 Cookie。
+
+<Code code={test} lang="java" title="SessionExampleTest.java" />
+
+## 下一步
+
+接下来，[保护基于 Cookie 的写操作](../csrf/)，要求请求提供与浏览器会话关联的凭证。

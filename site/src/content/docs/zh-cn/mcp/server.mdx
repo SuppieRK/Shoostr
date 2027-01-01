@@ -1,0 +1,56 @@
+---
+title: "提供 MCP 工具、资源和提示词"
+description: "使用原生 Java SDK 和同步或异步回调，通过 Streamable HTTP 提供 MCP 工具、资源和提示词。"
+next:
+  label: "验证 MCP 身份、控制权限并保护会话"
+  link: ../security/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/17-mcp/src/main/java/io/github/suppierk/shoostr/example/mcp/McpServerExample.java?raw';
+import test from '../../../../../../examples/17-mcp/src/test/java/io/github/suppierk/shoostr/example/mcp/McpServerExampleTest.java?raw';
+
+## 说明
+
+提供一个目录，供模型上下文协议 (MCP) 客户端发现并使用。Shoostr 的可选 `shoostr-mcp` 集成将原生 MCP Java SDK 服务器连接到流式 HTTP 端点。此示例提供故意公开的目录。有关 `shoostr-mcp` 坐标，请参阅 [Maven 和 Gradle 安装](../../start/libraries/)。
+
+| 功能 | 客户端获得的内容 |
+| --- | --- |
+| [工具](https://modelcontextprotocol.io/specification/2025-11-25/server/tools) | 它们可以调用的命名操作。 |
+| [资源](https://modelcontextprotocol.io/specification/2025-11-25/server/resources) | 通过 MCP 按 URI 读取的上下文。 |
+| [提示](https://modelcontextprotocol.io/specification/2025-11-25/server/prompts) | 可重用的消息。客户端决定是否将它们发送给模型。 |
+
+显式配置服务器及其 HTTP 挂载点。
+
+1. 使用 `McpHttpSecurity` 设置传输准入和身份验证策略。身份验证回调为被允许的调用者提供独立的 `McpIdentity`。在需要时，在包围的路由组上配置身份验证。
+2. 将策略和原生服务器工厂传递给 `Mcp.sync(security, factory)` 或 `Mcp.async(security, factory)`。在工厂内部声明功能和回调。
+3. 使用 `routes.path("/mcp", mcp::routes)` 在字面量组路径上一次挂载提供者。该助手注册协议处理器并在这些路由上激活提供者。路由激活设置共享传输。
+
+使用 `McpSessionLimits` 修改默认的 1,024 个总会话容量和每个所有者 32 个会话的限制，或修改 30 分钟的空闲超时时间。将其传递给 `Mcp.sync(security, limits, factory)` 或 `Mcp.async(security, limits, factory)`。提供者会在调用工厂之前复制这些限制。会话限制统计分配次数，包括初始化和清理。您的应用程序为回调执行的工作设置自己的限制。
+
+适配器支持有状态的流式 HTTP。这些示例针对 `2025-11-25` 协议修订版。SSE 流交付实时事件。SSE 重放和 `Last-Event-ID` 恢复不可用。
+
+## 示例
+
+两个工厂都暴露相同的固定目录。`greet` 工具返回 `Hello from Shoostr`，`guide://start` 提供上下文，`explain` 返回提示消息。为您的应用程序选择任一工厂。同步回调直接返回原生结果。异步回调返回 Reactor `Mono` 值。声明服务器提供的功能。此目录禁用了订阅和目录变更通知。
+
+公开策略接受不带 `Origin` 头的非浏览器客户端。当该头存在时，仅允许 `https://client.example`。Shoostr 在身份验证之前检查源。示例使用一个共享会话所有者，并将令牌过期时间留空，因为目录仅包含公开数据。有关私有操作，请参阅 [保护 MCP 身份、权限和会话](../security/)。有关采样、诱导和订阅，请参阅 [请求 MCP 客户端输入并启用资源订阅](../interactions/)。
+
+保持服务器所有权、HTTP 执行和回调工作的分离。
+
+- 为每个应用程序创建独立的 `Mcp` 实例。Shoostr 会关闭其原生服务器和传输层。使用 `mcp.server()` 获取借用管理访问权限，并将关闭操作留给 Shoostr。
+- SDK 控制原生回调的调度。在回调中使用其传输上下文和分离值。Shoostr 的实时请求和响应保留在 HTTP 处理器中。
+- `mcp.routes(group, httpExecutor)` 使用提供的执行器来处理匹配的 GET、POST 和 DELETE 处理器。如果流占用了有限池中所有的工作线程，可能会延迟回复以及在处理器运行之前删除会话。调用者拥有执行器，并需保持其可用状态，直到应用程序关闭且所有未完成的作业完成。参见 [端点执行](../../lifecycle/executors/)。
+- 每个流邮箱最多容纳 64 个排队帧。在返回应用程序结果之前，必须验证其大小，因为队列仅限制帧数量。如果邮箱已关闭或已满，则在 JSON 序列化之前会拒绝发送。并发关闭或竞争发送仍可能导致序列化后发生拒绝。
+
+<Code code={application} lang="java" title="McpServerExample.java" />
+
+## 测试
+
+测试通过 `TestServer` 在可用的回环端口上启动 `McpServerExample.application()`。该夹具拥有应用程序的关闭权。原生 SDK 客户端发现并调用工具，通过其 MCP URI 读取资源，并检索提示消息。单独的测试启动 `McpServerExample.asyncApplication()`，并通过异步服务器测试所有三种功能。测试显式关闭每个客户端会话。
+
+<Code code={test} lang="java" title="McpServerExampleTest.java" />
+
+## 下一步
+
+接下来，[保护 MCP 会话](../security/) 以将协议状态绑定到已验证的身份。

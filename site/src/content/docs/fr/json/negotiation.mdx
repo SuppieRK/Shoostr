@@ -1,0 +1,45 @@
+---
+title: "Choisir la représentation de la réponse"
+description: "Utilisez la négociation de contenu pour choisir entre JSON et texte selon l’en-tête Accept. Conservez Vary et renvoyez 406 si aucun format ne convient."
+next:
+  label: "Renvoyer Problem Details au format JSON"
+  link: ../../errors/problem-details/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/07-json/src/main/java/io/github/suppierk/shoostr/example/json/NegotiationExample.java?raw';
+import test from '../../../../../../examples/07-json/src/test/java/io/github/suppierk/shoostr/example/json/NegotiationExampleTest.java?raw';
+
+## Description
+
+Utiliser l'en-tête `Accept` de la requête pour choisir comment envoyer le même résultat. Dans cet exemple, le client peut demander une salutation au format JSON ou en texte brut. Chaque représentation combine les octets du corps avec les métadonnées du média.
+
+Passer les valeurs de `MediaType` proposées à `response.negotiate(...)` dans l'ordre de préférence du serveur. Shoostr correspond chaque offre aux types de média et aux caractères génériques dans `Accept`. La correspondance la plus spécifique définit la valeur de qualité (`q`) de l'offre. Votre gestionnaire produit le corps dans le format sélectionné.
+
+| Demande | Résultat |
+| --------------------------------------- | -------------------------------------------------------------------- |
+| `Accept` permet une ou plusieurs offres | L'offre de plus haute qualité l'emporte. Les égalités suivent l'ordre de préférence du serveur. |
+| Absence d'en-tête `Accept` | Shoostr sélectionne la première offre. |
+| `Accept` est présent avec une valeur vide | `406 Not Acceptable` |
+| `Accept` ne permet aucune des offres | `406 Not Acceptable` |
+| `Accept` possède une syntaxe malformée | `400 Bad Request` |
+
+Shoostr ajoute `Accept` à `Vary` lorsqu'il est nécessaire afin que les caches puissent tenir compte des préférences du client. Il préserve les entrées `Vary` existantes, y compris sur une réponse `406`. Une en-tête `Accept` malformée produit `400` avant que Shoostr n'ajoute `Accept` à `Vary`. Pour les règles HTTP sous-jacentes, voir [Accept](https://www.rfc-editor.org/rfc/rfc9110.html#section-12.5.1) et [Vary](https://www.rfc-editor.org/rfc/rfc9110.html#section-12.5.5).
+
+## Exemple
+
+Le point de terminaison `/greeting` propose d'abord le JSON, donc une requête sans `Accept` reçoit du JSON. Les deux branches encodent leur corps en UTF-8 et passent les octets et le type de média sélectionné à `response.body(...)`. Pour la conversion d'objets, utiliser un [codeur JSON explicite](../codec/). Les [règles de réponse finie](../../responses/bodies/) s'appliquent aux deux formats.
+
+<Code code={application} lang="java" title="NegotiationExample.java" />
+
+## Test
+
+`TestServer` lance l'application depuis `NegotiationExample.application()` sur un port bouclant disponible et l'arrête lorsque le fixture se ferme.
+
+Les tests vérifient les octets exacts et le type de média pour l'offre par défaut, les préférences pondérées, les jokers et les égalités. Ils confirment qu'une exclusion explicite prime sur un joker. Des préférences inacceptables ou vides produisent `406`, tandis qu'une syntaxe malformée produit `400`. Les tests vérifient également que `Vary` conserve une entrée existante en cas de succès et sur `406`, et qu'un en-tête malformé échoue avant que la négociation n'ajoute `Accept`.
+
+<Code code={test} lang="java" title="NegotiationExampleTest.java" />
+
+## Étape suivante
+
+Ensuite, [renvoyer des Détails de Problème](../../errors/problem-details/) pour décrire un échec d'API en utilisant son type de média standard.

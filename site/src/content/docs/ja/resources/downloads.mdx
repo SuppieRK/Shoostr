@@ -1,0 +1,43 @@
+---
+title: "ファイルをダウンロード用に送信する"
+description: "ファイル全体をメモリに読み込まずに、UTF-8 のファイル名で添付ファイルとして送信するか、インラインで配信します。対応する HEAD ハンドラーも登録します。"
+next:
+  label: "ファイルの範囲指定と条件付きリクエストを処理する"
+  link: ../caching/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/09-resources/src/main/java/io/github/suppierk/shoostr/example/resources/DownloadExample.java?raw';
+import test from '../../../../../../examples/09-resources/src/test/java/io/github/suppierk/shoostr/example/resources/DownloadExampleTest.java?raw';
+
+## 説明
+
+アプリケーションで選択されたファイルをメモリ全体をロードせずに送信する。インライン出力には `response.file(...)` を、`Content-Disposition` にダウンロード用のファイル名を提案するには `response.attachment(...)` を使用します。どちらもファイルの既存のバイトを送信します。
+
+- ファイルのメディアタイプを供給し、必要に応じてその文字セットを含める。
+- Shoostr は提案されたアタッチメント名を 2 つの形式で送信します。ASCII `filename` と UTF-8 `filename*` です。
+- 空でないアタッチメント名を使用する。Shoostr は ASCII 制御文字とパス区切り文字を拒否します。
+
+パスをアプリケーションコードで選択する。パスに影響を与えるリクエスト入力については、ファイルシステムに渡す前に検証する。ファイル出力はデフォルトのファイルシステム上の読み取り可能な正規ファイルと互換性があります。ファイル転送、有限のボディ、ストリーミングは別々のモードであるため、レスポンスに対して 1 つの出力モードを選択してください。ディレクトリをマウントするには [静的リソース](../static/) を使用します。
+
+## 実装例
+
+`/file` エンドポイントは CSV レポートをインラインで送信します。`/download` エンドポイントは同じバイトを `résumé.csv` として提示します。両方のエンドポイントは明示的に `HEAD` を登録しているため、クライアントは表現ヘッダーのみを検査できます。
+
+ファイルは転送が完了するまで読み取可能で、その表現は安定している必要があります。Shoostr はハンドラ中に転送をステージングし、ハンドラが返された後にファイルを送信します。ハンドラの `finally` ブロックは、その転送の前に実行されるため、一時的なファイルを削除するには転送完了まで待ってください。
+
+ステージング転送は失敗する可能性があります。[エラー置換](../../errors/exceptions/) は、レスポンスがコミットされる前に行う必要があります。
+
+<Code code={application} lang="java" title="DownloadExample.java" />
+
+## テスト
+
+`TestServer` は利用可能なループバックポート上で `DownloadExample.application(report)` からアプリを起動し、フィクスチャが閉じられたときにシャットダウンします。
+
+ダウンロードテストは、Java の `BodyHandlers.ofFile(...)` を使用して HTTP レスポンスを別のファイルに保存し、両方のファイル名形式を確認します。保存されたコピーはサーバーが閉じられた後に検証されます。他のチェックはインライン出力と添付ファイルの区別を行い、明示的な `HEAD` ルートを両方実行します。また、シャットダウン後に元のレポートを読み取り、そのストレージが呼び出し元に属することを確認します。
+
+<Code code={test} lang="java" title="DownloadExampleTest.java" />
+
+## 次のステップ
+
+次に、[条件付きファイルリクエストの処理](../caching/) をサポートするために、バリデーターと選択されたバイト範囲に対応します。

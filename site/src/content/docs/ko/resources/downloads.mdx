@@ -1,0 +1,43 @@
+---
+title: "파일 다운로드 제공하기"
+description: "파일 전체를 메모리에 올리지 않고 UTF-8 파일 이름의 첨부 파일 또는 인라인 파일로 전송합니다. 각 요청에 대응하는 HEAD 핸들러도 등록합니다."
+next:
+  label: "파일 범위 요청과 조건부 요청 처리하기"
+  link: ../caching/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/09-resources/src/main/java/io/github/suppierk/shoostr/example/resources/DownloadExample.java?raw';
+import test from '../../../../../../examples/09-resources/src/test/java/io/github/suppierk/shoostr/example/resources/DownloadExampleTest.java?raw';
+
+## 설명
+
+전체 파일을 메모리에 로드하지 않고 애플리케이션에서 선택된 파일을 전송합니다. 인라인 출력을 위해 `response.file(...)`를 사용하거나 `Content-Disposition`에서 다운로드 파일명을 제안하기 위해 `response.attachment(...)`를 사용합니다. 둘 다 파일의 기존 바이트를 전송합니다.
+
+- 문자셋을 포함하여 파일을 설명하는 미디어 타입을 제공합니다.
+- Shoostr는 제안된 첨부 파일 이름을 두 가지 형태로 전송합니다, ASCII `filename`과 UTF-8 `filename*`.
+- 비어있지 않은 첨부 파일 이름을 사용하세요. Shoostr는 ASCII 제어 문자와 경로 구분자를 거부합니다.
+
+애플리케이션 코드에서 경로를 선택하세요. 파일시스템에 전달하기 전에 경로를 영향을 미치는 모든 요청 입력을 유효성 검사하세요. 파일 출력은 기본 파일시스템에서 읽을 수 있는 일반 파일과 함께 작동합니다. 파일 전송, 유한 바디 및 스트리밍은 별도의 모드이므로 응답에 하나의 출력 모드를 선택하세요. 디렉토리를 마운트하려면 [정적 리소스](../static/)를 사용하세요.
+
+## 예제
+
+`/file` 엔드포인트는 CSV 보고서를 인라인으로 전송합니다. `/download` 엔드포인트는 `résumé.csv`로 동일한 바이트를 제시합니다. 두 엔드포인트 모두 클라이언트가 표현 헤더만 검사할 수 있도록 명시적으로 `HEAD`를 등록합니다.
+
+전송이 완료될 때까지 파일이 읽을 수 있고 표현이 안정적이어야 합니다. Shoostr는 핸들러 중 전송을 준비하고 핸들러가 반환된 후 파일을 전송합니다. 핸들러의 `finally` 블록은 해당 전송 전에 실행되므로 임시 파일을 삭제하려면 전송 완료 후 기다리세요.
+
+단계별 전송도 여전히 실패할 수 있습니다. [오류 대체](../../errors/exceptions/)는 응답이 커밋되기 전에만 가능합니다.
+
+<Code code={application} lang="java" title="DownloadExample.java" />
+
+## 테스트
+
+`TestServer`는 `DownloadExample.application(report)`에서 사용 가능한 루프백 포트에서 애플리케이션을 시작하고, 테스트가 종료되면 이를 종료합니다.
+
+다운로드 테스트는 Java의 `BodyHandlers.ofFile(...)`를 사용하여 HTTP 응답을 별도의 파일로 저장하고 두 가지 파일명 형식을 확인합니다. 저장된 사본은 서버가 종료된 후 확인됩니다. 다른 확인 항목들은 인라인 출력과 첨부 파일을 구별하며 명시적인 `HEAD` 라우트를 실행합니다. 또한 서버 종료 후 원래 보고서를 읽어서 저장소가 호출자에게 속함을 확인합니다.
+
+<Code code={test} lang="java" title="DownloadExampleTest.java" />
+
+## 다음 단계
+
+다음으로 [조건부 파일 요청 처리](../caching/)를 지원하기 위해 유효성 검사기와 선택된 바이트 범위를 처리합니다.

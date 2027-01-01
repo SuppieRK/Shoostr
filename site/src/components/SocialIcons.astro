@@ -6,7 +6,7 @@ import config from 'virtual:starlight/user-config';
 {
   config.social?.map(({ label, href, icon }) => (
     <a href={href} rel="me noopener" target="_blank" class="sl-flex">
-      <span class="sr-only">{label} (opens in a new tab)</span>
+      <span class="sr-only">{label} ({Astro.locals.t('shoostr.newTab')})</span>
       <Icon name={icon} />
     </a>
   ))

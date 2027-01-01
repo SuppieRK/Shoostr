@@ -1,0 +1,106 @@
+---
+title: Installer Shoostr avec Maven ou Gradle
+description: Ajoutez Shoostr à un projet Java 21 avec Maven ou Gradle. Consultez les versions des bibliothèques et les exemples d’importation de la BOM.
+---
+
+import { Code } from '@astrojs/starlight/components';
+
+export const { libraries, bom: bomVersion } = SHOOSTR_VERSIONS;
+export const coordinate = (module) => `io.github.suppierk:shoostr-${module}:${libraries[module]}`;
+export const bomCoordinate = `io.github.suppierk:shoostr-bom:${bomVersion}`;
+
+Installez `shoostr-core` pour traiter les requêtes HTTP et `shoostr-test` pour tester l’application via HTTP. Shoostr nécessite Java 21 ou une version ultérieure.
+La nomenclature de Shoostr (BOM), [`shoostr-bom`](#bom), gère les versions compatibles des bibliothèques.
+Conservez la configuration de journalisation de votre projet et utilisez un framework de test tel que JUnit Jupiter.
+
+## Bibliothèques
+
+Utilisez `io.github.suppierk` comme identifiant de groupe. Les versions ci-dessous proviennent des fichiers Gradle utilisés pour générer cette documentation.
+[La référence de l’API Java](../api/) correspond à la même compilation.
+
+| Bibliothèque | Version | Quand l’ajouter | Guide |
+| --- | --- | --- | --- |
+| `shoostr-core` | <code>{libraries.core}</code> | Pour assurer le routage des requêtes HTTP et envoyer les réponses. | [Première requête HTTP](../first-request/) |
+| `shoostr-http` | <code>{libraries.http}</code> | Pour utiliser les valeurs du protocole HTTP indépendamment du module de base. Le module de base intègre déjà cette bibliothèque. | [Méthodes HTTP](../../routing/methods/) |
+| `shoostr-test` | <code>{libraries.test}</code> | Pour exécuter des tests avec l’utilitaire de test HTTP. Limitez cette dépendance aux tests. | [Test de la première requête HTTP](../first-request/#test) |
+| `shoostr-pac4j` | <code>{libraries.pac4j}</code> | Pour assurer l’authentification avec un client direct pac4j déjà configuré. | [Authentification avec pac4j](../../security/pac4j/), [Protection de l’interface OpenAPI](../../openapi/ui/) |
+| `shoostr-micrometer` | <code>{libraries.micrometer}</code> | Pour enregistrer les métriques des requêtes dans votre registre Micrometer. | [Métriques Micrometer](../../observability/metrics/) |
+| `shoostr-opentelemetry` | <code>{libraries.opentelemetry}</code> | Pour tracer les requêtes avec votre SDK OpenTelemetry. | [Traçage avec OpenTelemetry](../../observability/tracing/) |
+| `shoostr-openapi` | <code>{libraries.openapi}</code> | Pour décrire des opérations ou servir les ressources locales de Swagger UI. | [Documents OpenAPI](../../openapi/documents/), [Interface OpenAPI](../../openapi/ui/) |
+| `shoostr-mcp` | <code>{libraries.mcp}</code> | Pour monter un serveur MCP natif via Streamable HTTP. | [Serveur MCP](../../mcp/server/), [Sécurité](../../mcp/security/), [Interactions avec le client](../../mcp/interactions/) |
+
+Ajoutez uniquement les intégrations que vous comptez configurer. Si des dépendances tierces supplémentaires sont nécessaires, elles figurent dans les notes du guide concerné.
+
+## Exemples de déclaration des dépendances
+
+### Maven
+
+Ajoutez ces dépendances à votre POM existant. Réservez `shoostr-test` aux tests.
+
+<Code lang="xml" code={`<dependencies>
+    <dependency>
+        <groupId>io.github.suppierk</groupId>
+        <artifactId>shoostr-core</artifactId>
+        <version>${libraries.core}</version>
+    </dependency>
+    <dependency>
+        <groupId>io.github.suppierk</groupId>
+        <artifactId>shoostr-test</artifactId>
+        <version>${libraries.test}</version>
+        <scope>test</scope>
+    </dependency>
+</dependencies>`} />
+
+### Gradle (Groovy)
+
+<Code lang="groovy" code={`dependencies {
+    implementation '${coordinate('core')}'
+    testImplementation '${coordinate('test')}'
+}`} />
+
+### Gradle (Kotlin DSL)
+
+<Code lang="kotlin" code={`dependencies {
+    implementation("${coordinate('core')}")
+    testImplementation("${coordinate('test')}")
+}`} />
+
+## BOM
+
+Importez `shoostr-bom` une seule fois, puis déclarez chaque bibliothèque utilisée sans préciser de version. La BOM sélectionne des versions compatibles entre elles.
+
+### Importer la BOM avec Maven
+
+Ajoutez cet import à votre POM et supprimez les éléments version des dépendances Shoostr gérées par la BOM.
+
+<Code lang="xml" code={`<dependencyManagement>
+    <dependencies>
+        <dependency>
+            <groupId>io.github.suppierk</groupId>
+            <artifactId>shoostr-bom</artifactId>
+            <version>${bomVersion}</version>
+            <type>pom</type>
+            <scope>import</scope>
+        </dependency>
+    </dependencies>
+</dependencyManagement>`} />
+
+### Importer la BOM avec Gradle (Groovy)
+
+<Code lang="groovy" code={`dependencies {
+    implementation platform('${bomCoordinate}')
+    implementation 'io.github.suppierk:shoostr-core'
+    testImplementation 'io.github.suppierk:shoostr-test'
+}`} />
+
+### Importer la BOM avec Gradle (Kotlin DSL)
+
+<Code lang="kotlin" code={`dependencies {
+    implementation(platform("${bomCoordinate}"))
+    implementation("io.github.suppierk:shoostr-core")
+    testImplementation("io.github.suppierk:shoostr-test")
+}`} />
+
+## Étape suivante
+
+[Traitez votre première requête HTTP](../first-request/) avec le module de base et l’utilitaire de test HTTP.

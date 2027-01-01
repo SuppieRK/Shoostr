@@ -1,0 +1,128 @@
+---
+title: HTTP API 開発のための Java Web フレームワーク
+description: Shoostr は Jetty をベースにした Java 21 向けの Web フレームワークです。HTTP API の実装例と HTTP テストを通じて、メソッドチェーンによるルート登録、型を指定したボディの読み書き、ストリーミングの方法を紹介します。
+template: splash
+head:
+  - tag: meta
+    attrs:
+      property: og:type
+      content: website
+  - tag: script
+    attrs:
+      type: application/ld+json
+    content: |
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareSourceCode",
+        "name": "Shoostr",
+        "description": "Jetty をベースにした、HTTP API 開発のための Java Web フレームワークです。",
+        "url": "https://suppierk.github.io/Shoostr/ja/",
+        "codeRepository": "https://github.com/SuppieRK/Shoostr",
+        "programmingLanguage": "Java",
+        "license": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+hero:
+  title: Java だけで HTTP API を実装
+  tagline: >-
+    Shoostr は <a href="https://jetty.org/">Jetty</a> をベースにした、HTTP API 開発のための Java Web フレームワークです。
+  actions:
+    - text: 最初のエンドポイントを作成する
+      link: start/first-request/
+      icon: right-arrow
+      variant: primary
+pagefind: false
+---
+
+import { Code } from '@astrojs/starlight/components';
+import { reasonExamples } from '../../../homepage-example.mjs';
+
+<div className="landing-content not-content">
+  <section aria-labelledby="why-shoostr">
+    <h2 id="why-shoostr">Shoostr を選ぶ理由</h2>
+    <div className="landing-reasons">
+      <div>
+        <div><h3>Java でルートを定義</h3><p><a href="routing/methods/">メソッドを 1 回呼び出す</a>だけで、パスとハンドラーを関連付けられます。アノテーションは不要です。</p></div>
+        <Code code={reasonExamples.routes} lang="java" meta="wrap {3-4}" />
+      </div>
+      <div>
+        <div><h3>実際に動くコードで学習</h3><p>各実践ガイドには、アプリケーションのコード一式と<a href="start/first-request/">その HTTP テスト</a>が付いています。</p></div>
+        <Code code={reasonExamples.test} lang="java" meta="wrap {5-8}" />
+      </div>
+      <div>
+        <div><h3>使い慣れた JSON ライブラリを活用</h3><p>お使いのライブラリに合わせて、小さな<a href="json/codec/">コーデック</a>を実装します。</p></div>
+        <Code code={reasonExamples.json} lang="java" meta="wrap {2,4-5}" />
+      </div>
+      <div>
+        <div><h3>グループごとにルールを一括設定</h3><p>ルートのグループごとに<a href="errors/exceptions/">エラーレスポンス</a>を設定できます。この例では、再構築の処理がすでに実行中の場合、<code>Jobs.rebuild</code> が例外をスローし、クライアントにステータスコード 409 が返ります。</p></div>
+        <Code code={reasonExamples.group} lang="java" meta="wrap {4-6}" />
+      </div>
+      <div>
+        <div><h3>リアルタイムのデータ配信にも対応</h3><p><a href="streaming/sse/">サーバー送信イベント（SSE）</a>でデータを配信したり、<a href="websockets/managed/">WebSocket</a> 接続を開いたりできます。</p></div>
+        <Code code={reasonExamples.events} lang="java" meta="wrap {3-7}" />
+      </div>
+      <div>
+        <div><h3>Jetty を直接設定</h3><p>起動前に<a href="application/native-configuration/">サーバーを直接設定</a>できます。</p></div>
+        <Code code={reasonExamples.jetty} lang="java" meta="wrap {2-3}" />
+      </div>
+    </div>
+  </section>
+  <section aria-labelledby="choose-task">
+    <h2 id="choose-task">何を作りますか？</h2>
+    <div className="landing-projects">
+      <div>
+        <div><h3>JSON API</h3><p>オブジェクトを受け取り、オブジェクトを返します。</p></div>
+        <ol>
+          <li><a href="json/codec/">JSON を読み書きする</a></li>
+          <li><a href="request/parameters/">パラメーターを読み取る</a></li>
+          <li><a href="errors/problem-details/">わかりやすいエラーを返す</a></li>
+          <li><a href="openapi/documents/">API ドキュメントを作成する</a></li>
+        </ol>
+      </div>
+      <div>
+        <div><h3>リアルタイムダッシュボード</h3><p>更新内容がすぐにブラウザーに届きます。</p></div>
+        <ol>
+          <li><a href="streaming/sse/">イベントを送信する</a></li>
+          <li><a href="streaming/sse-objects/">オブジェクトをイベントとして送信する</a></li>
+          <li><a href="lifecycle/stream-admission/">同時に開くストリームの数を制限する</a></li>
+        </ol>
+      </div>
+      <div>
+        <div><h3>チャット</h3><p>双方向でメッセージをやり取りします。</p></div>
+        <ol>
+          <li><a href="websockets/managed/">メッセージを処理する</a></li>
+          <li><a href="websockets/objects/">オブジェクトをやり取りする</a></li>
+          <li><a href="security/login-logout/">ログイン機能を実装する</a></li>
+        </ol>
+      </div>
+      <div>
+        <div><h3>ファイルサービス</h3><p>アップロードされたファイルを受け取り、ダウンロードできるようにします。</p></div>
+        <ol>
+          <li><a href="bodies/multipart/">アップロードされたファイルを読み取る</a></li>
+          <li><a href="bodies/persist-upload/">ファイルを保存する</a></li>
+          <li><a href="resources/downloads/">ダウンロード用にファイルを送信する</a></li>
+        </ol>
+      </div>
+      <div>
+        <div><h3>MCP サーバー</h3><p>AI アプリケーションから呼び出せるツールを提供します。</p></div>
+        <ol>
+          <li><a href="mcp/server/">ツールを公開する</a></li>
+          <li><a href="mcp/security/">アクセスを制御する</a></li>
+          <li><a href="mcp/interactions/">クライアントに入力を求める</a></li>
+        </ol>
+      </div>
+      <div>
+        <div><h3>本番環境での運用</h3><p>本番環境でアプリケーションの動作を把握します。</p></div>
+        <ol>
+          <li><a href="observability/metrics/">リクエストのメトリクスを収集する</a></li>
+          <li><a href="observability/tracing/">リクエストを追跡する</a></li>
+          <li><a href="lifecycle/shutdown/">安全に停止する</a></li>
+        </ol>
+      </div>
+    </div>
+  </section>
+  <section aria-labelledby="application-fit">
+    <h2 id="application-fit">始める前に</h2>
+    <p>Java 21 以降が必要です。<a href="start/libraries/">Maven または Gradle で Shoostr をインストール</a>してください。</p>
+    <p>Shoostr は <a href="https://github.com/SuppieRK/Shoostr/blob/main/LICENSE">Apache 2.0</a> ライセンスのもとで配布されています。</p>
+  </section>
+</div>

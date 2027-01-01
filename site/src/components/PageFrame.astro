@@ -1,6 +1,8 @@
 ---
 import DefaultPageFrame from '@astrojs/starlight/components/PageFrame.astro';
 import { Icon } from '@astrojs/starlight/components';
+
+const scrollLabel = Astro.locals.t('shoostr.scrollToTop');
 ---
 
 <DefaultPageFrame>
@@ -10,7 +12,7 @@ import { Icon } from '@astrojs/starlight/components';
 
   <!-- Place the control alongside the isolated content pane so it can sit above the desktop table of contents. -->
   <div class="scroll-to-top">
-    <button id="scroll-to-top" type="button" aria-label="Scroll to top" title="Scroll to top" hidden>
+    <button id="scroll-to-top" type="button" aria-label={scrollLabel} title={scrollLabel} hidden>
       <Icon name="up-arrow" size="1.35rem" aria-hidden="true" />
     </button>
   </div>

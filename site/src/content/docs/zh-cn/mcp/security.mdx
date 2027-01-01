@@ -1,0 +1,79 @@
+---
+title: "验证 MCP 身份、控制权限并保护会话"
+description: "验证 MCP 请求，检查权限范围和允许的来源，将会话绑定到已验证的调用方，并设置容量上限、空闲超时和凭据有效期。"
+next:
+  label: "向 MCP 客户端请求输入并启用资源订阅"
+  link: ../interactions/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/17-mcp/src/main/java/io/github/suppierk/shoostr/example/mcp/McpSecurityExample.java?raw';
+import test from '../../../../../../examples/17-mcp/src/test/java/io/github/suppierk/shoostr/example/mcp/McpSecurityExampleTest.java?raw';
+
+## 说明
+
+对每个发往受保护 MCP 端点的请求验证调用者。会话 ID 标识协议状态。认证验证调用者的凭据，授权检查该身份可执行的操作。
+
+:::note[所需的库]
+- `io.github.suppierk:shoostr-mcp` 提供 Shoostr 的 MCP 服务器和流式 HTTP 集成。
+
+查看 [Maven 和 Gradle 安装](../../start/libraries/) 以获取发布的 Shoostr 坐标。
+:::
+
+此示例为 [MCP 传输](../server/) 添加了身份和会话策略。
+
+| 角色 | 由提供 |
+| --- | --- |
+| 认证 HTTP 请求 | 在 MCP 路由组上选用的 `AuthenticationExtension`。 |
+| 通过 HTTP 挂载 SDK 服务器 | `Mcp` 提供者。 |
+| 允许源，提取身份并授权消息 | `McpHttpSecurity`，它将分离的 `McpIdentity` 带入消息处理流程。 |
+| 限制会话分配和空闲生命周期 | `McpSessionLimits`. |
+
+在每个 POST、GET 和 DELETE 请求中检查凭据，并将会话绑定到已验证的所有者。
+
+1. 实现认证器。其 `handle(request, response)` 方法接收实时 `Request` 和 `Response`。对于缺失或无效的凭据，抛出 `AuthenticationRequiredException` 以发送带有 `WWW-Authenticate` 的 `401` 响应。
+2. 通过 `lifecycle.withExtension(authentication)` 在提供给组回调的 `Lifecycle` 上选择它。
+3. 使用精确允许的源、读取已认证主体的身份提取器以及检查传入消息的 SDK 分发前的策略来配置 `McpHttpSecurity`。
+
+本示例仅提供 MCP 端点。它使用固定的开发 Bearer 凭证，并用本地注册表替代加密令牌验证。HTTPS 元数据 URL 为发现占位符。
+
+在使用私有数据之前，请验证每个令牌的签发者、预期受众、有效性和权限。对于 OAuth 部署，请配置客户端可访问的发现元数据和授权服务器。[MCP 授权规范](https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization) · [MCP 安全指南](https://modelcontextprotocol.io/docs/2025-11-25/tutorials/security/security_best_practices)
+
+## 示例
+
+凭证注册表在应用程序创建时一次性设置每个令牌的过期时间。
+
+- 认证器将不可变声明放入主体中。身份提取器将这些声明放入分离的传输上下文中，以便 SDK 回调在工具调用期间读取它们。
+- 会话所有者密钥分别编码主体和客户端。当范围或过期时间更改时，该密钥保持不变，因此该所有者的刷新凭证可以使用该会话。如果您接受多个签发者，请将验证后的签发者包含在密钥中。
+
+源准入和范围检查在 SDK 处理消息之前进行。
+
+- Shoostr 在身份验证之前检查 `Origin`。缺少该头字段的请求通过源准入。在此示例中，存在的值必须匹配 `https://client.example`。
+- 每个挂载的传输方法都需要 `mcp:access`。消息策略还会检查当前令牌的 `tools:read` 范围以进行工具发现和调用。
+- 权限不足将返回 HTTP `403`，并带有 `WWW-Authenticate` 挑战，其中包含所需范围和元数据 URL。原生工具错误来自分派后的回调。
+
+本示例总共允许四次会话分配，每个所有者分配两次，并设置十秒的闲置超时。这些较小的限制使测试中的容量和过期情况清晰可见。
+
+- 初始化和本地清理操作均计入容量。过期的会话可能在清理释放其预留之前变为不可用。
+- 当凭证达到其固定过期时间时，打开的流即结束。同一所有者的新凭证仍可使用该会话。
+- 空闲过期和显式删除会结束会话。当本地清理完成时，容量才会释放。
+
+会话限制控制本地会话分配。请在您的应用程序中单独设置回调工作的限制。
+
+<Code code={application} lang="java" title="McpSecurityExample.java" />
+
+## 测试
+
+测试通过 `TestServer` 在可用的回环端口上启动 `McpSecurityExample.application()`。该夹具拥有应用程序的关闭权。
+
+- 本地 SDK 客户端调用 `identity` 工具，并从分离的声明中获取主体和客户端。
+- HTTP 检查涵盖无效和重复凭证、精确来源准入、当前作用域以及凭证刷新。不同的主体或客户端无法使用或删除会话。
+- 配额测试填满每位所有者和总限制，然后验证删除操作可为另一个会话腾出空间。
+- 凭证过期测试在有效凭证下保持会话活跃，并等待原始流在其自身截止时间结束时结束。会话在有效凭证下仍可被使用。
+- 空闲过期测试让会话保持静默直到其流关闭，然后使用 Awaitility (`org.awaitility:awaitility`) 等待清理释放预留。
+
+<Code code={test} lang="java" title="McpSecurityExampleTest.java" />
+
+## 下一步
+
+接下来，[请求 MCP 客户端输入](../interactions/) 以使用协商的客户端能力。

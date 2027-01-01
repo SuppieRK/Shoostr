@@ -1,0 +1,66 @@
+---
+title: "处理 WebSocket 消息"
+description: "用顺序执行的回调处理完整的 WebSocket 文本和二进制消息。按连接维护状态，根据 Origin 控制接入，并安全处理故障和连接关闭。"
+next:
+  label: "处理通过 WebSocket 传输的对象"
+  link: ../objects/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/11-websockets/src/main/java/io/github/suppierk/shoostr/example/websocket/ManagedWebSocketExample.java?raw';
+import test from '../../../../../../examples/11-websockets/src/test/java/io/github/suppierk/shoostr/example/websocket/ManagedWebSocketExampleTest.java?raw';
+
+## 说明
+
+WebSocket 以 HTTP 握手开始，然后在一个连接上双向承载消息。Shoostr 管理原生帧请求，并将完整消息交付到您的回调中。使用 `WebSocketConnection` 发送消息或关闭已接受的连接。此示例回复文本和二进制消息，并为每个连接维护单独的计数器。
+
+- 注册 `routes.websocket(...)`。文本回调接收 `String` 值，二进制回调接收拥有的 `byte[]` 值。
+- 配置回调在注册时运行一次，在启动之前。确保共享状态对并发访问安全。
+- 单个连接的回调在应用程序配置的执行模式中顺序运行。不同的连接可以并发运行。参见 [应用程序执行模式](../../lifecycle/executors/)。
+- 空闲连接释放线程用于其他工作，后续回调可以使用不同的线程。使用连接保持消息状态。
+
+要通过编解码器转换消息，请使用 [对象消息](../objects/)。
+
+使用 `beforeUpgrade(...)` 通过普通 HTTP 异常处理拒绝握手。此示例接受恰好一个匹配 `https://app.example` 的 `Origin` 值。对于任何其他结果，它抛出 `ForbiddenException`，Shoostr 在连接打开之前发送 `403`。
+
+:::note[Origin 检查不是 CORS]
+- CORS 控制浏览器脚本可以读取哪些跨源 HTTP 响应。预检请求和 `Access-Control-Allow-*` 头部属于该流程。对于 WebSocket 握手，需在服务器端验证 `Origin`。参见 [CORS](../../security/cors/) 和 [WebSocket 握手](https://websockets.spec.whatwg.org/#opening-handshake)。
+- Shoostr 会跳过已识别的 WebSocket 握手（包括 HTTP/2 扩展 CONNECT）的 HTTP CORS 和 HTTP CSRF 检查。请在 `beforeUpgrade(...)` 中显式检查 `Origin`。配置的身份验证和本地会话处理在连接打开之前仍然适用。
+- Origin 检查有助于阻止来自不受信任浏览器页面的连接。浏览器外的客户端可以自行提供头部值，因此处理私有数据时需要验证身份。参见 [身份验证](../../security/authentication/) 和 [WebSocket Origin 安全模型](https://www.rfc-editor.org/rfc/rfc6455.html#section-10.2)。
+:::
+
+## 示例
+
+`/rooms/{room}` 在并发 Map 中为每个连接存储一个文本消息计数器。
+
+- 非空文本会递增计数器。回复中包含房间、新计数和消息。
+- 二进制消息会被回显。计数器保持不变。
+- 空文本会返回 `error: message required`。连接保持打开状态，计数器保持不变。
+
+将 HTTP 请求和响应限制在握手生命周期内。`WebSocketConnection` 可能比握手更长寿。它保留了路径、路径参数和初始 `Principal` 引用。
+
+`send(...)` 会复制发出的二进制数组并等待传输完成写入。对端稍后可能收到该消息。在 `isOpen()` 检查和发送之间，连接可能会关闭。
+
+- 在回调中捕获可恢复的消息错误，以便连接可以继续运行。
+- 打开或消息回调中发生的意外异常会以 `1011` 和通用原因关闭连接。`InterruptedException` 使用 `1001`。请使用 `onError(...)` 来观察终端故障。
+- 关闭和错误观察器会在正常运行期间移除计数器。如果关闭操作阻止这些观察器运行，`afterClose(...)` 将清除剩余的条目。
+
+应用程序关闭会取消排队的托管工作并中断活动的回调。借用的原生执行器保留其原始所有者。忽略中断的回调可能存活于应用程序关闭之后，因此在释放其资源之前请发出等待工作的信号。参见 [应用程序关闭](../../lifecycle/shutdown/)。
+
+Shoostr 将每个托管消息回调提交到应用程序的执行器。当您的处理器可能阻塞或需要等待写入完成时，请使用托管回调。对于简短的非阻塞回复，[原生 WebSocket 监听器](../native/) 可以异步发送并避免额外的提交。
+
+<Code code={application} lang="java" title="ManagedWebSocketExample.java" />
+
+## 测试
+
+`TestServer` 在可用的回环端口上启动应用程序。使用 `shoostr-test`，您可以通过 fixture 的客户端使用 `openWebSocket(...)` 进行连接。测试会填充路径回调中的 `room` 段，并在握手回调中设置 `Origin`。定时接收按顺序读取完整消息，并且 fixture 会关闭任何未完成的测试套接字。
+
+测试发送分段的文本和二进制消息，检查独立的计数器以及在空白文本后的恢复，并验证 `403` 握手拒绝和 `1000` 正常关闭。额外的路由会在消息处理期间抛出异常。下一个事件必须是带有通用原因 `Processing failed` 的 `1011` 关闭。
+
+测试夹具使用 JDK 客户端来测试服务器的握手检查。浏览器 Cookie 传递和浏览器对 `Origin` 的处理需要浏览器测试。
+
+<Code code={test} lang="java" title="ManagedWebSocketExampleTest.java" />
+
+## 下一步
+
+接下来，[处理带类型的 WebSocket 对象](../objects/) 以通过编解码器解码消息负载。

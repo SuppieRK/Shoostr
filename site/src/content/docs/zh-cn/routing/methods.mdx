@@ -1,0 +1,50 @@
+---
+title: "注册 HTTP 方法"
+description: "为不同的 HTTP 方法注册处理器，处理 HEAD 和 OPTIONS 请求，并区分 404 和 405。"
+next:
+  label: "匹配路径并提取参数"
+  link: ../patterns/
+prev:
+  label: "处理第一个 HTTP 请求"
+  link: ../../start/first-request/
+---
+
+import { Code } from '@astrojs/starlight/components';
+import application from '../../../../../../examples/03-routing/src/main/java/io/github/suppierk/shoostr/example/routing/MethodsExample.java?raw';
+import test from '../../../../../../examples/03-routing/src/test/java/io/github/suppierk/shoostr/example/routing/MethodsExampleTest.java?raw';
+
+## 说明
+
+一条路径可以服务于多种 HTTP 方法。为每种方法注册一个处理器，该处理器是准备响应的 Java 回调。在本示例中，`GET /notes` 返回文本，`POST /notes` 返回 `201`。
+
+Shoostr 无法识别的方法，例如 `FOO` 或小写的 `get`，会在所有路径上返回 `501`。对于已识别的方法，如果没有任何路由匹配路径，Shoostr 将返回 `404`。如果路径匹配但没有任何路由处理请求的方法，Shoostr 将返回 `405` 并包含 `Allow` 头。
+
+对于普通路由，`Allow` 列出了所有完整 [路径匹配](../patterns/) 中注册的每种方法，包括更不具体的匹配。
+
+使用 [状态渲染器](../../errors/statuses/) 自定义生成的响应。
+
+普通的 `GET` 注册仅处理 `GET`。在示例中，`/read-only` 对 `HEAD` 和 `OPTIONS` 均返回 `405`。在需要时显式注册这些方法。
+
+[静态资源挂载](../../resources/static/) 会为现有文件处理 `HEAD`。[CORS 策略](../../security/cors/) 可以直接用 `204` 回答允许的预检请求。
+
+使用 [WebSocket API](../../websockets/managed/) 注册 WebSocket 握手。Shoostr 单独处理 [HTTP/2 扩展的 `CONNECT` 用于 WebSocket](../../websockets/native/)，与普通 `CONNECT` 路由分开。
+
+## 示例
+
+示例在启动前在 `/notes` 注册了七种方法。`HEAD` 处理器设置 `X-Notes-Mode` 并返回空正文。`OPTIONS` 处理器返回 `204` 并将 `Allow` 设置为在 `/notes` 注册的方法。
+
+对于没有便捷辅助方法的情况，请使用 `route(...)`。示例将方法令牌 `HttpMethods.PROPFIND` 传递给注册 `/properties`。字符串重载接受已识别的、区分大小写的方法名称。它接受 `"PROPFIND"`，但在注册期间会因 `"get"` 和 `"FETCH"` 而抛出 `IllegalArgumentException`。
+
+<Code code={application} lang="java" title="MethodsExample.java" />
+
+## 测试
+
+HTTP 测试使用 `MethodsExample.application()` 创建应用程序。`TestServer` 在可用的回环端口上启动它，并在夹具关闭时将其关闭。
+
+测试会遍历每个已注册的方法，检查显式的 `HEAD` 和 `OPTIONS` 响应，并将未知路径（`404`）与不支持的方法（`405`）区分开来。当 `Allow` 列出多种方法时，测试将其作为集合进行比较，因此头部顺序不会影响结果。单独的注册测试接受 `"PROPFIND"` 并拒绝 `"get"` 和 `"FETCH"`。
+
+<Code code={test} lang="java" title="MethodsExampleTest.java" />
+
+## 下一步
+
+接下来，[匹配路径并捕获参数](../patterns/) 以接受 URL 中的值。

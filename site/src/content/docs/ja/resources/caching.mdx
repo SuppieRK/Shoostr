@@ -1,0 +1,53 @@
+---
+title: "ファイルの範囲指定と条件付きリクエストを処理する"
+description: "ファイルの単一のバイト範囲を返し、If-None-Match を検証します。If-Range には強いバージョン識別子を使い、HTTP バリデーターとアプリケーションキャッシュを区別します。"
+next:
+  label: "静的ファイルとクラスパス上のリソースを配信する"
+  link: ../static/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/09-resources/src/main/java/io/github/suppierk/shoostr/example/resources/FileCachingExample.java?raw';
+import test from '../../../../../../examples/09-resources/src/test/java/io/github/suppierk/shoostr/example/resources/FileCachingExampleTest.java?raw';
+
+## 説明
+
+クライアントが既に保有するファイルを再利用したり、中断されたダウンロードを再開できるようにする。`response.file(...)` を使用してアプリケーションが選択したファイルを配信する。Shoostr はファイル検証子を供給し、条件付きヘッダーを評価し、1 バイト範囲ずつ配信することができる。クライアントは保存されたコピーを管理する。
+
+以下の `GET` エンドポイントに対して、Shoostr は範囲を考慮する前に事前条件を確認する。事前条件の失敗は部分的なレスポンスを防ぐ。`If-Match` は `If-Unmodified-Since` より優先され、`If-None-Match` は `If-Modified-Since` より優先される。
+
+| リクエスト条件 | レスポンス |
+|--------------------------------------------------------------------|---------------------------------------------------|
+| 一致する `If-None-Match` または変更されていない日付が適格である場合 | ボディまたは `Content-Type` を含まない `304` |
+| 適格な `If-Match` または `If-Unmodified-Since` 事前条件が失敗した場合 | ボディを含まない `412` |
+| 満たせる 1 つのバイト範囲 | `Content-Range` と選択されたバイトを含む `206` |
+| 有効だが満たせない範囲 | `Content-Range: bytes */length` を含む `416` |
+| サポートされていない、複数または不正な範囲 | 完全な `200` 表現 |
+
+Shoostr は、本来ステータス `200` となるレスポンスを持つ `GET` リクエストに対してのみ `Range` を考慮する。
+
+[強力な ETag](https://www.rfc-editor.org/rfc/rfc9110.html#section-8.8.1) は正確なレビジョンを特定し、ファイルのバイトが変更するたびに必ず変更される必要がある。リクエストに `If-Range` が含まれる場合、Shoostr はヘッダーがファイルの現在の強力な ETag と一致する場合のみ範囲を尊重する。`If-Range` 内の弱タグ、不一致するタグ、または日付の場合は完全なファイルが返される。
+
+転送完了まで選択されたファイルを保持し、安定した状態に保ちます。[ファイルのダウンロード](../downloads/) を参照してください。
+
+## 実装例
+
+この例では、1 つの固定ファイルリビジョンを配信します。ファイルを選択する前に、クライアントが `If-Range` にそのタグを送信できるように、強力な ETag `"revision-1"` を設定します。
+
+この例では、固定リビジョンに対してのみこの文字列を使用します。変更されるファイルの場合、リビジョンに紐づく強力なタグを供給するか、Shoostr がバリデーターを生成させます。
+
+条件付きリクエストと静的マウント ([静的リソースのマウント](../static/)) の両方が条件付きリクエストを処理します。プライベートファイルを選択する前に、条件付きリクエストおよび範囲リクエストを含む認証を確認してください。
+
+<Code code={application} lang="java" title="FileCachingExample.java" />
+
+## テスト
+
+`TestServer` は、利用可能なループバックポート上で `FileCachingExample.application(file)` からアプリを起動し、フィクスチャが閉じられたときにシャットダウンします。
+
+テストでは、選択された範囲または完全なレスポンスで返される正確なバイトを確認するために 10 バイトのファイルを使用します。ETag 条件が日付条件よりも優先され、失敗したプリ条件が範囲選択前に `412` を返すことを確認します。
+
+<Code code={test} lang="java" title="FileCachingExampleTest.java" />
+
+## 次のステップ
+
+次に、ディレクトリまたはクラスパスリソースコレクションをマウントするために [静的リソースを配信](../static/) します。

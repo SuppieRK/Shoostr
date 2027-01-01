@@ -1,0 +1,49 @@
+---
+title: "Rediriger une requête"
+description: "Renvoyez une redirection, choisissez si la requête suivante conserve la méthode POST et contrôlez la suite du traitement dans le gestionnaire."
+next:
+  label: "Consulter l’adresse du client et les métadonnées de la requête"
+  link: ../../request/metadata/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/06-responses/src/main/java/io/github/suppierk/shoostr/example/responses/RedirectExample.java?raw';
+import test from '../../../../../../examples/06-responses/src/test/java/io/github/suppierk/shoostr/example/responses/RedirectExampleTest.java?raw';
+
+## Description
+
+Choisir le statut de redirection en fonction de ce que la destination doit recevoir. Shoostr envoie la destination dans l'en-tête de réponse `Location`. Si le client suit la redirection, le statut guide sa prochaine requête.
+
+| Statut | Appel | Si le client suit |
+| --- | --- | --- |
+| `302 Found` | `redirect(location)` | Le client peut changer `POST` en `GET`. |
+| `303 See Other` | `redirect(location, HttpStatusCodes.SEE_OTHER)` | Le client peut récupérer la destination avec `GET` ou `HEAD`. Utilisez-le pour envoyer un client vers un reçu après un `POST`. |
+| `307 Temporary Redirect` | `redirect(location, HttpStatusCodes.TEMPORARY_REDIRECT)` | Le client répète la requête avec la méthode et le corps originaux. |
+
+Voir [sémantiques de redirection HTTP](https://www.rfc-editor.org/rfc/rfc9110.html#section-15.4) pour les règles complètes des statuts.
+
+Choisir les destinations autorisées dans le code de l'application. `redirect(...)` accepte des références relatives et des schémas non HTTP. Si un paramètre de requête peut suggérer une destination, mapper-le vers une cible que votre application a approuvée avant d'appeler `redirect(...)`.
+
+## Exemple
+
+Le point de terminaison `/old` redirige vers `/current`. Après `POST /submit`, le client récupère `/receipt` avec `GET`. Après `POST /forward`, il envoie le corps `POST` original à `/receiver`. L'exemple utilise des chemins relatifs constants pour chaque destination. Un test confirme qu'ajouter une destination à la requête laisse `/old` pointant vers `/current`.
+
+Le code après `redirect(...)` s'exécute toujours. La redirection vide le corps et les en-têtes en attente tels que `Content-Type`, et conserve les en-têtes non liés. La réponse reste non engagée, donc le code ultérieur peut encore la modifier. Retourner du gestionnaire pour arrêter le travail à cet endroit. Pour rejeter une requête avant l'exécution de son gestionnaire, voir [crochets du cycle de vie des requêtes](../../lifecycle/hooks/).
+
+Si un gestionnaire répond avant de lire le corps de la requête, la connexion HTTP/1 peut se fermer. Le suivi de la redirection nécessite alors une connexion différente. Un client qui suit une `307` envoie toujours la méthode et le corps originaux.
+
+<Code code={application} lang="java" title="RedirectExample.java" />
+
+## Test
+
+Les tests HTTP créent l'application avec `RedirectExample.application()`. `TestServer` la démarre sur un port de boucle locale disponible et l'arrête lorsque le fixture se ferme.
+
+Avec le suivi automatique désactivé, les tests vérifient chaque statut et l'en-tête `Location`. Lorsque le client de test suit une `303`, la réception voit `GET`. Lorsqu'il suit une `307`, le récepteur voit `POST` et le corps original, y compris une charge utile qui s'étend sur plusieurs tampons d'entrée.
+
+Le test de destination vérifie qu'un paramètre de requête laisse `Location` à `/current`. Un gestionnaire réservé aux tests ajoute un en-tête après avoir appelé `redirect(...)`. La réponse finale contient cet en-tête et l'en-tête non lié défini précédemment, avec un corps vide et aucun `Content-Type` provenant du texte précédemment mis en mémoire tampon.
+
+<Code code={test} lang="java" title="RedirectExampleTest.java" />
+
+## Étape suivante
+
+Ensuite, [inspectez l'adresse du client et les métadonnées de la requête](../../request/metadata/) pour comprendre l'URL et l'autorité disponibles à un gestionnaire prenant une décision de redirection.

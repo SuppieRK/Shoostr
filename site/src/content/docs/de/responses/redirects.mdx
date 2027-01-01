@@ -1,0 +1,49 @@
+---
+title: "Anfrage umleiten"
+description: "Gib eine Weiterleitung zurück, entscheide, ob die Folgeanfrage POST beibehält, und steuere die weitere Ausführung des Handlers."
+next:
+  label: "Clientadresse und Metadaten der Anfrage prüfen"
+  link: ../../request/metadata/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/06-responses/src/main/java/io/github/suppierk/shoostr/example/responses/RedirectExample.java?raw';
+import test from '../../../../../../examples/06-responses/src/test/java/io/github/suppierk/shoostr/example/responses/RedirectExampleTest.java?raw';
+
+## Beschreibung
+
+Wähle den Statuscode der Weiterleitung danach aus, welche Anfrage das Ziel erhalten soll. Shoostr übermittelt das Ziel im Antwort-Header `Location`. Folgt der Client der Weiterleitung, richtet sich seine nächste Anfrage nach dem Statuscode.
+
+| Status | Aufruf | Wenn der Client der Umleitung folgt |
+| --- | --- | --- |
+| `302 Found` | `redirect(location)` | Der Client kann `POST` in `GET` ändern. |
+| `303 See Other` | `redirect(location, HttpStatusCodes.SEE_OTHER)` | Der Client kann das Ziel mit `GET` oder `HEAD` abrufen. So kannst du ihn nach einem `POST` zu einer Bestätigungsseite weiterleiten. |
+| `307 Temporary Redirect` | `redirect(location, HttpStatusCodes.TEMPORARY_REDIRECT)` | Der Client wiederholt die Anfrage mit der ursprünglichen Methode und dem ursprünglichen Body. |
+
+Alle Regeln für die Statuscodes findest du unter [HTTP-Weiterleitungen](https://www.rfc-editor.org/rfc/rfc9110.html#section-15.4).
+
+Lege die zulässigen Ziele im Anwendungscode fest. `redirect(...)` akzeptiert relative Verweise und andere URI-Schemata als HTTP. Falls ein Abfrageparameter ein Ziel vorschlägt, ordne seinen Wert vor dem Aufruf von `redirect(...)` einem von deiner Anwendung zugelassenen Ziel zu.
+
+## Beispiel
+
+Der Endpunkt `/old` leitet auf `/current` weiter. Nach `POST /submit` ruft der Client `/receipt` mit `GET` ab. Nach `POST /forward` sendet er den ursprünglichen `POST`-Body an `/receiver`. Das Beispiel verwendet für alle Ziele feste relative Pfade. Ein Test bestätigt, dass `/old` auch dann auf `/current` verweist, wenn die Abfrage ein anderes Ziel angibt.
+
+Der Code nach `redirect(...)` läuft weiter. Die Weiterleitung entfernt den vorbereiteten Body und zugehörige Header wie `Content-Type`. Andere Header bleiben erhalten. Die Antwort ist noch nicht festgeschrieben, du kannst sie also weiter ändern. Verlasse den Handler, wenn du die Verarbeitung an dieser Stelle beenden möchtest. Wie du Anfragen schon vor dem Aufruf des Handlers ablehnst, erfährst du unter [Hooks im Lebenszyklus einer Anfrage](../../lifecycle/hooks/).
+
+Wenn der Handler antwortet, bevor er den Anfragebody liest, kann sich die HTTP/1-Verbindung schließen. Der Client braucht dann eine andere Verbindung, um der Weiterleitung zu folgen. Bei einer Weiterleitung mit `307` sendet er weiterhin die ursprüngliche Methode und den ursprünglichen Body.
+
+<Code code={application} lang="java" title="RedirectExample.java" />
+
+## Test
+
+Die HTTP-Tests erstellen die Anwendung mit `RedirectExample.application()`. `TestServer` startet sie auf einem freien Port der Loopback-Schnittstelle und beendet sie beim Schließen der Testumgebung.
+
+Zunächst folgt der Testclient Weiterleitungen nicht automatisch. Die Tests prüfen jeweils den Statuscode und den Header `Location`. Folgt der Client einer Weiterleitung mit `303`, erhält die Bestätigungsseite eine `GET`-Anfrage. Bei `307` erhält der Empfänger `POST` und den ursprünglichen Body, selbst wenn sich die Nutzdaten über mehrere Eingabepuffer erstrecken.
+
+Ein Test prüft, dass `Location` trotz eines Abfrageparameters auf `/current` verweist. Ein nur im Test verwendeter Handler fügt nach dem Aufruf von `redirect(...)` einen Header hinzu. Die fertige Antwort enthält diesen und einen zuvor gesetzten, unabhängigen Header. Der Body ist leer und der Header `Content-Type` des zuvor vorbereiteten Textes fehlt.
+
+<Code code={test} lang="java" title="RedirectExampleTest.java" />
+
+## Nächster Schritt
+
+[Prüfe als Nächstes die Clientadresse und die Metadaten der Anfrage](../../request/metadata/). So siehst du, welche URL und welche Angaben zu Host und Port der Handler für seine Weiterleitungsentscheidung nutzen kann.

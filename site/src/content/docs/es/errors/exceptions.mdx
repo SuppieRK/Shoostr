@@ -1,0 +1,73 @@
+---
+title: "Gestionar excepciones en la aplicación y en grupos de rutas"
+description: "Registra manejadores de excepciones para la aplicación y los grupos de rutas. Elige la coincidencia más específica y gestiona el fallo de forma segura antes de confirmar la respuesta."
+head:
+  - tag: title
+    content: "Manejar excepciones de aplicación y de rutas | Shoostr"
+next:
+  label: "Devolver Problem Details en formato JSON"
+  link: ../problem-details/
+prev:
+  label: "Leer y escribir JSON"
+  link: ../../json/codec/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/08-errors/src/main/java/io/github/suppierk/shoostr/example/errors/ExceptionHandlingExample.java?raw';
+import test from '../../../../../../examples/08-errors/src/test/java/io/github/suppierk/shoostr/example/errors/ExceptionHandlingExampleTest.java?raw';
+
+## Descripción
+
+Establecer una respuesta de error una sola vez para la aplicación o para un grupo de rutas. En este ejemplo, un nombre faltante `name` obtiene `400` en `/input` y `409` en `/group/input`, donde el grupo tiene su propio renderizador. Un renderizador recibe la `Request` y la `Response` originales del intercambio y puede establecer el estado, los encabezados y el cuerpo.
+
+Lanzar un subtipo de `HttpException` como `BadRequestException` cuando se conoce el estado HTTP para un fallo. `HttpClientException` y `HttpServerException` llevan estados `4xx` y `5xx`, respectivamente. Otras excepciones no manejadas producen `500`. El cuerpo predeterminado usa la razón del estado y mantiene el texto diagnóstico de la excepción privado. Los [límites de HEAD y de respuesta finita](../../responses/bodies/) siguen aplicándose.
+
+Para personalizar la respuesta de error, registrar un renderizador con `app.exception(...)` para la aplicación o `routes.exception(...)` para un ámbito de ruta y sus descendientes.
+
+- Un renderizador coincidente del ámbito de ruta tiene prioridad sobre un renderizador de alcance de aplicación.
+- Entre las correspondencias propias del ámbito y las heredadas, gana la clase de excepción coincidente más específica.
+- Un hijo reemplaza una correspondencia heredada para la misma clase. Una correspondencia heredada para una clase más específica aún gana sobre una correspondencia más amplia en el hijo.
+- Shoostr coincide la excepción lanzada directamente e ignora su cadena de causas.
+
+Complete el registro antes del inicio. Shoostr rechaza un segundo renderizador de aplicación para la misma clase de excepción. Registrar la misma clase nuevamente en un ámbito de ruta reemplaza la mapeo de ese ámbito.
+
+Un mapeo de ámbito cubre cada endpoint en el ámbito, incluidos los endpoints registrados anteriormente en una cadena fluida.
+
+## Ejemplo
+
+Cuando `/checkout` falla, Shoostr descarta su cuerpo en espera y encabezado privado antes de que el renderizador de aplicación escriba la respuesta de error. El manejador `/number` permite que `NumberFormatException` llegue a su renderizador específico. El manejador `/recover` captura esa excepción por sí mismo. Las rutas integradas y no manejadas muestran las respuestas de error predeterminadas.
+
+Enviar el estado y los encabezados compromete la respuesta. A partir de ese punto, el estado, los encabezados y cualquier byte de cuerpo ya enviados son definitivos.
+
+| Cuando la excepción escapa | Lo que hace Shoostr |
+| ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| El manejador lanza antes del compromiso y un renderizador coincide | Clarea la salida de aplicación en espera y establece el estado de error inicial antes de llamar al renderizador. Los metadatos requeridos por el framework pueden permanecer. |
+| El renderizador lanza antes del compromiso | Envía la caída segura `500` y omite cualquier otro renderizador. |
+| El manejador o el renderizador lanzan después del compromiso | Abandona la respuesta. |
+
+Shoostr registra fallos inesperados en `ERROR` con la pila de trazas y el método HTTP. La entrada incluye el patrón de ruta cuando una ruta está activa. Shoostr utiliza el `System.Logger` denominado `io.github.suppierk.shoostr.Shoostr`. Configure ese logger para cambiar o silenciar la salida.
+
+| Fallo | Registrado |
+| --- | --- |
+| Una excepción que ningún renderizador maneja, antes o después del compromiso | Sí, a menos que sea una `HttpException` |
+| Una excepción que un renderizador maneja | No. Regístrela en el renderizador si necesita un registro. |
+| Un renderizador que lanza | Sí. Shoostr también registra la excepción que se le proporcionó, a menos que sea una `HttpException`. |
+| Un callback de refresco de respuesta que lanza mientras se envía una respuesta de error, o después de cualquier respuesta | Sí |
+| Un `Error` | Sí |
+| Un cliente que se desconecta, o deja de leer una respuesta transmitida | No |
+
+La [receta de streaming](../../streaming/output/) cubre el búfer, la limpieza de la fuente y la duración del escritor propiedad del manejador. Utilice [renderizadores de estado](../statuses/) para respuestas generadas `404` y `405`. Utilice [Problem Details JSON](../problem-details/) para errores estructurados.
+
+<Code code={application} lang="java" title="ExceptionHandlingExample.java" />
+
+## Prueba
+
+`TestServer` inicia la aplicación desde `ExceptionHandlingExample.application()` en un puerto libre de la interfaz de bucle local y la detiene al cerrar el entorno de prueba.
+
+Las pruebas HTTP verifican qué renderizador gana cuando los ámbitos heredan o sobrescriben mapeos. Cubren la recuperación local, respuestas predeterminadas seguras y la eliminación de salida privada en espera. También verifican el respaldo `500` cuando un renderizador lanza y confirman que un fallo después del compromiso aborta el flujo.
+
+<Code code={test} lang="java" title="ExceptionHandlingExampleTest.java" />
+
+## Siguiente paso
+
+A continuación, [devuelva Problem Details](../problem-details/) para dar a los errores de API una representación estándar.

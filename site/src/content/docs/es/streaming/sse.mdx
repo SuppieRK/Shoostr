@@ -1,0 +1,57 @@
+---
+title: "Enviar eventos desde el servidor (SSE)"
+description: "Envía eventos SSE de texto con nombres, ID, indicaciones de reintento y señales de actividad. Reanuda el envío a partir de Last-Event-ID con una fuente gestionada por la aplicación."
+next:
+  label: "Enviar objetos como eventos del servidor (SSE)"
+  link: ../sse-objects/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/10-streaming/sse/src/main/java/io/github/suppierk/shoostr/example/sse/SseFeedExample.java?raw';
+import test from '../../../../../../examples/10-streaming/sse/src/test/java/io/github/suppierk/shoostr/example/sse/SseFeedExampleTest.java?raw';
+
+## Descripción
+
+Los eventos enviados por el servidor (SSE) permiten que el servidor envíe eventos de texto a través de una respuesta HTTP abierta. Un `SseEvent` lleva datos y puede incluir un nombre, un ID y una sugerencia de reintentos. Este ejemplo envía marcos de eventos y muestra cómo reanudar un feed desde el cursor que el cliente envía al reconectarse.
+
+1. Registre la ruta GET con `routes.sse(...)`.
+2. Valide la solicitud, luego llame a `startEventStream()` para confirmar la respuesta.
+3. Llame a `send(String)` para datos únicamente o `send(SseEvent)` para incluir los campos opcionales. Cada línea de datos de múltiples líneas se convierte en un campo `data:` separado en el mismo evento.
+
+La carga útil es texto UTF-8. Para codificar objetos Java con un codificador, use [eventos de objetos](../sse-objects/).
+
+El manejador elige cuándo llamar a `comment(...)` y `heartbeat()`. Cada llamada vacía su marco, y el cliente ignora ambos al despachar eventos. Mantenga el manejador activo para continuar escribiendo. Shoostr finaliza el flujo cuando el manejador retorna. Consulte las [reglas de vida útil del flujo y retroceso](../output/).
+
+Un feed abierto ocupa su tarea de manejador. Para feeds de larga duración, elija un [modo de ejecución](../../lifecycle/executors/) y considere un [límite en los flujos concurrentes](../../lifecycle/stream-admission/).
+
+- Mantenga los nombres de eventos e IDs en una sola línea y omita los caracteres NUL.
+- Establezca una duración de reintentos no negativa. Shoostr la envía en milisegundos.
+- Los IDs son texto. El ejemplo los interpreta como posiciones enteras en su feed.
+
+Cuando un cliente se reconecta, lea su encabezado `Last-Event-ID` desde la `Request`. Úselo para encontrar la siguiente entrada en el historial que mantiene su aplicación. Su aplicación decide qué punteros de cursor aceptar y qué datos reenviar.
+
+## Ejemplo
+
+- `/events` envía datos, un comentario, un latido (heartbeat) y eventos nombrados con IDs y una pista de reintento. El manejador envía los mismos marcos de demostración en cada solicitud, por lo que un navegador que se reconecta puede recibirlos nuevamente.
+- `/replay` usa `Last-Event-ID` como cursor en un flujo de tres entradas fijas.
+
+| Cursor para `/replay` | Resultado |
+| --- | --- |
+| Ausente o se parsea como `0` | Envía las tres entradas. |
+| Se parsea como `1` o `2` | Envía solo las entradas posteriores a ese ID. |
+| Se parsea como `3`, la entrada final | Devuelve `204 No Content` sin abrir un flujo de eventos. |
+| Falla al parsearse como un entero o cae fuera del rango `0` a `3` | Devuelve `400 Bad Request`. El manejador lanza `BadRequestException` antes de abrir el flujo. |
+
+El `204` indica a `EventSource` que deje de reconectarse. Consulte el [Estándar HTML](https://html.spec.whatwg.org/multipage/server-sent-events.html). La historia duradera y el manejo de duplicados corresponden a la aplicación. Después del compromiso, un fallo de transporte aborta el flujo. Consulte la [recuperación de excepciones](../../errors/exceptions/).
+
+<Code code={application} lang="java" title="SseFeedExample.java" />
+
+## Prueba
+
+`TestServer` inicia la aplicación desde `SseFeedExample.application()` en un puerto libre de la interfaz de bucle local y posee su cierre. Las pruebas comparan marcos de cableado completos, verifican que un cursor ausente comience en la primera entrada y confirman que el cursor `1` reanuda en la entrada `2`. También verifican `400` para entradas inválidas y un `204` sin cuerpo ni `Content-Type` después de la última entrada.
+
+<Code code={test} lang="java" title="SseFeedExampleTest.java" />
+
+## Siguiente paso
+
+A continuación, [envíe eventos de objeto](../sse-objects/) para aplicar un codificador a las cargas de los eventos.

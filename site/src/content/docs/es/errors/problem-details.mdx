@@ -1,0 +1,48 @@
+---
+title: "Devolver Problem Details en formato JSON"
+description: "Devuelve Problem Details de RFC 9457 como application/problem+json con un estado HTTP explícito y solo los campos de error que sea seguro publicar."
+next:
+  label: "Personalizar las respuestas de error automáticas"
+  link: ../statuses/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/08-errors/src/main/java/io/github/suppierk/shoostr/example/errors/ProblemDetailsExample.java?raw';
+import test from '../../../../../../examples/08-errors/src/test/java/io/github/suppierk/shoostr/example/errors/ProblemDetailsExampleTest.java?raw';
+
+## Descripción
+
+Devolver errores de API como <a href="https://www.rfc-editor.org/rfc/rfc9457.html" target="_blank" rel="noopener noreferrer">Problem Details</a>, el formato definido por RFC 9457. El modelo `ProblemDetails` de Shoostr contiene los campos públicos para la respuesta. Este ejemplo registra un codec JSON con `app.codec(codec)` para codificarlos.
+
+1. Construir un `ProblemDetails` con los campos que deseas enviar.
+2. Establecer el estado HTTP con `response.status(...)`.
+3. Pasar `application/problem+json` y el mapa devuelto por `toMap()` al helper tipado `response.body(...)`. El codec codifica el mapa.
+
+Si incluyes un miembro `status` en el cuerpo, usa el mismo código en la respuesta HTTP.
+
+- Los miembros estándar son opcionales. `toMap()` omite cualquier uno que dejes sin establecer.
+- Los miembros de extensión aparecen a nivel superior. El constructor rechaza nombres reservados para miembros estándar.
+
+Escribe explicaciones para el cliente y mantén los mensajes de excepción y los diagnósticos internos privados.
+
+## Ejemplo
+
+El manejador para `/items/42` lanza `NotFoundException`. Su renderizador de ámbito de ruta establece tanto el estado HTTP como el JSON `status` en `404`. El problema también incluye un tipo, un título, un detalle público, una referencia de URI de instancia y una extensión numérica `itemId`. El renderizador pasa el mapa a `response.body(...)`, y `JacksonCodec` lo codifica con `jackson-databind` de Jackson 2.
+
+Seleccione los valores de extensión que su serializador JSON puede codificar. `ProblemDetails` copia recursivamente los mapas y listas de extensiones en contenedores inmutables. Otros objetos y claves de mapa permanecen compartidos con el llamador. `toMap()` devuelve un mapa de nivel superior nuevo y mutable para la codificación.
+
+Vea [manejo de excepciones](../exceptions/) para la selección del renderizador. Para la conversión de objetos respaldada por codificador, consulte la [receta de codificador JSON](../../json/codec/).
+
+<Code code={application} lang="java" title="ProblemDetailsExample.java" />
+
+## Prueba
+
+`TestServer` inicia la aplicación desde `ProblemDetailsExample.application()` en un puerto libre de la interfaz de bucle local y la detiene al cerrar el entorno de prueba.
+
+La prueba verifica el HTTP `404`, el tipo de medio `application/problem+json` y los miembros estándar y de extensión analizados. Confirma que las comillas alrededor de `42` sobreviven a la codificación y análisis JSON, y que el cuerpo omite el mensaje de error privado.
+
+<Code code={test} lang="java" title="ProblemDetailsExampleTest.java" />
+
+## Siguiente paso
+
+A continuación, [personalice los estados generados](../statuses/) para dar a los fallos del router su propia representación.

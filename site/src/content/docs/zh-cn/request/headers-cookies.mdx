@@ -1,0 +1,52 @@
+---
+title: "读取请求中的 Cookie 和请求头值"
+description: "读取单个或同名的多个请求头和 Cookie，分别遵循各自的命名与解码规则。"
+next:
+  label: "在响应中设置或删除 Cookie"
+  link: ../../responses/cookies/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/04-request/src/main/java/io/github/suppierk/shoostr/example/request/HeadersCookiesExample.java?raw';
+import test from '../../../../../../examples/04-request/src/test/java/io/github/suppierk/shoostr/example/request/HeadersCookiesExampleTest.java?raw';
+
+## 说明
+
+Header 名称不区分大小写。Cookie 名称区分大小写，且 Shoostr 读取 Cookie 值时不进行 URL 解码。客户端在 `Cookie` 头中发送 Cookie。在信任请求身份之前，请使用 [认证](../../security/authentication/) 从 Header 或 Cookie 验证凭据。
+
+偏好设置示例从处理器的 `Request` 读取 Header 和 Cookie，并展示每个访问器返回的内容。
+
+| 源码 | 按名称获取第一个值 | 按名称获取所有值，保持到达顺序 | 所有条目 |
+|--------|---------------------|-------------------------------------------|---------------|
+| Header | `header(...)` | `headers(...)` | `headerMap()` |
+| Cookie | `cookie(...)` | `cookies(...)` | `cookieMap()` |
+
+不区分大小写的 Header 查找也适用于 `headerMap()`。重复的 Header 字段行保持其顺序，且字段内的逗号保留在值中。例如，`first,second` 保持为单个值。
+
+Cookie 访问器将 `theme` 和 `Theme` 视为不同的名称。像 `a+b%2F` 这样的值保持该拼写。使用 `cookies(...)` 或 `cookieMap()` 查看某个名称的重复值。HTTP/2 客户端可以将其 Cookie 拆分到多个 `Cookie` 字段中。Shoostr 将它们合并为一个字段，因此 `header("Cookie")` 返回所有 Cookie。
+
+当 Cookie 值影响安全决策时，拒绝歧义重复项。
+
+## 示例
+
+`/preferences` 端点展示了 `X-Label` 和不受安全影响的 `theme` 偏好的三种访问器形式。它使用 `x-LaBeL` 在 Header 映射中查找 `X-Label`。使用 [响应 Cookie API](../../responses/cookies/) 设置或删除 Cookie。
+
+Header 集合在原生自定义之后捕获构建时的字段，Cookie 解析遵循配置的传输策略。
+
+默认 Cookie 策略可能会丢弃格式错误的片段或未转义的值，因此不要依赖所有格式错误的 Cookie 都会被拒绝。如果需要获取请求处理结束后的值，请保留 [快照](../state/)。
+
+<Code code={application} lang="java" title="HeadersCookiesExample.java" />
+
+## 测试
+
+HTTP 测试使用 `HeadersCookiesExample.application()` 创建应用。`TestServer` 会在可用的回环端口上启动它，并在夹具关闭时将其关闭。
+
+测试区分空头的 Header 和 Cookie 值与缺失的情况。它们验证不区分大小写的 Header 查找，包括 Map 访问，并检查重复的字段行保持其顺序且逗号分隔的文本保留在一个值中。Cookie 检查涵盖精确名称匹配、重复名称和百分号编码文本。
+
+两个 Map 及其值列表都是不可变的。测试还检查 `headers(...)` 和 `cookies(...)` 返回的列表。
+
+<Code code={test} lang="java" title="HeadersCookiesExampleTest.java" />
+
+## 下一步
+
+接下来，学习如何 [设置或删除响应 Cookie](../../responses/cookies/) 以管理客户端稍后可能返回的状态。

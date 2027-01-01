@@ -1,0 +1,62 @@
+---
+title: "An- und Abmeldung mit Sitzungs-Cookies umsetzen"
+description: "Nutze Sitzungscookies für die An- und Abmeldung. Prüfe die Zugangsdaten, erneuere die Sitzungs-ID, stelle ein neues CSRF-Token aus und mache die Sitzung beim Abmelden ungültig."
+next:
+  label: "Ursprungsübergreifende Anfragen mit CORS erlauben"
+  link: ../cors/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/14-security/src/main/java/io/github/suppierk/shoostr/example/authentication/LoginLogoutExample.java?raw';
+import test from '../../../../../../examples/14-security/src/test/java/io/github/suppierk/shoostr/example/authentication/LoginLogoutExampleTest.java?raw';
+
+## Beschreibung
+
+Mit einem Sitzungs-Cookie bleibt der Benutzer im Browser über mehrere Anfragen hinweg angemeldet. Deine Handler prüfen die Anmeldedaten, ordnen der Sitzung das Konto zu und beenden die Sitzung bei der Abmeldung. Das Beispiel nutzt drei Funktionen von Shoostr.
+
+- Die native Sitzung speichert den Kontostatus und die Einstellungen über mehrere Anfragen hinweg. Siehe [Sitzungen](../sessions/).
+- Die `AuthenticationExtension` liest das Konto aus der Sitzung und setzt den Principal der Anfrage. Siehe [Authentifizierung](../authentication/).
+- Die Erweiterung `Csrf` prüft bei Schreibzugriffen ein an die Sitzung gebundenes Token und den Ursprung der Anfrage. Siehe [CSRF-Schutz](../csrf/).
+
+Das Beispiel aktiviert mit `withExtension(...)` die Authentifizierung und den CSRF-Schutz standardmäßig für die gesamte Anwendung. Beide `/login`-Routen schließen die Authentifizierung über ihre `Lifecycle`-Konfiguration aus, damit sich Benutzer mit einer anonymen Sitzung anmelden können. Die POST-Anfrage zur Anmeldung muss weiterhin die CSRF-Prüfung bestehen.
+
+Übergib `LoginLogoutExample.application(authenticate)` eine threadsichere Prüffunktion für die Anmeldedaten. Bei gültigen Daten liefert sie die kanonische Konto-ID zurück. Der Aufrufer ist für die Prüffunktion und ihre Lebensdauer verantwortlich. Das Beispiel speichert die zurückgegebene Konto-ID in der Sitzung. Die übermittelten Anmeldedaten bleiben auf die Anfrage beschränkt.
+
+| Ausnahme | Statuscode | Wann sie auftritt |
+| --- | --- | --- |
+| `BadRequestException` | `400` | Ein Feld für die Anmeldedaten fehlt oder kommt mehrfach vor, oder das Farbschema ist ungültig. |
+| `UnauthorizedException` | `401` | Die Anmeldedaten werden abgelehnt oder die Anfrage benötigt eine gültige authentifizierte Sitzung. |
+| `ForbiddenException` | `403` | Die CSRF-Prüfung weist die Anfrage zurück. |
+| `ConflictException` | `409` | Der Anmeldehandler stellt fest, dass der Sitzung bereits ein Konto zugeordnet ist. |
+
+Schließe jede Zustandsänderung der Sitzung ab, bevor die Antwort festgeschrieben wird. Nutze HTTPS direkt oder über einen [ausdrücklich als vertrauenswürdig eingestuften HTTPS-Proxy](../proxies/). Liefere nicht vertrauenswürdiges ausführbares HTML und JavaScript über einen eigenen Origin auf einem separaten Host aus und beschränke die Cookies auf diesen Host. Siehe die [Hinweise zu Vertrauensgrenzen im Browser](../csrf/#beschreibung).
+
+## Beispiel
+
+1. Sende `GET /login`, um ein CSRF-Token abzurufen. Bei Bedarf wird eine anonyme Sitzung erstellt. Das Standardfarbschema wird nur gesetzt, wenn die Sitzung noch keines hat.
+2. Sende `POST /login` mit genau einem Feld `username` und einem Feld `password` im Formularinhalt. Sende das aktuelle Sitzungs-Cookie, das CSRF-Token und einen zulässigen Origin mit.
+3. Nach bestandener CSRF-Prüfung prüft der Handler die Anmeldedaten. Anschließend sperrt er die Sitzung und prüft, ob sie noch anonym ist. Er erneuert die Kennung, erstellt dafür ein Token, speichert die Konto-ID und gibt das neue Token zurück. Das bisherige Farbschema bleibt erhalten.
+4. Verwende für Schreibzugriffe wie `POST /account/theme` das neue Cookie und das neue Token. Mit `GET /account/me` liest du das Konto und das Farbschema aus.
+
+Die Prüfung der Anmeldedaten erfolgt ohne Sitzungssperre. Ordnet eine andere Anmeldung der Sitzung währenddessen ein Konto zu, liefert die erneute Kontrolle `409`. Antworten mit Token und erfolgreiche Antworten auf Kontoanfragen weisen HTTP-Caches mit `Cache-Control: no-store` an, die Antwort nicht zu speichern.
+
+Zur Abmeldung sendest du `POST /account/logout` mit dem aktuellen Cookie, dem aktuellen Token und einem zulässigen Origin. Der Handler macht die Sitzung einschließlich des erwarteten CSRF-Tokens ungültig und sendet ein abgelaufenes Sitzungs-Cookie. Beginne für eine erneute Anmeldung mit einer neuen Anfrage an `GET /login`.
+
+Die Sitzung wird auch dann ungültig, wenn die Antwort auf die Abmeldung verloren geht. Der Browser behält möglicherweise das alte Cookie. Bei späteren Anfragen an die Kontorouten lehnt der Server dieses Cookie und das alte Token ab. Erneuerung und Ungültigerklärung wirken sich auf nachfolgende Zulassungsprüfungen aus. Bereits zugelassene Anfragen können weiterlaufen. Bestehende WebSocket-Verbindungen haben eine eigene Lebensdauer.
+
+<Code code={application} lang="java" title="LoginLogoutExample.java" />
+
+## Test
+
+Die Tests starten `LoginLogoutExample.application(authenticate)` mit `TestServer` über HTTPS auf der Loopback-Schnittstelle. Die Testumgebung verwendet ein temporäres Zertifikat, erhält eine Prüffunktion für Testanmeldedaten und kümmert sich um das Beenden der Anwendung.
+
+- Bei der Anmeldung werden die Sitzungskennung erneuert und das Token ersetzt. Das Farbschema bleibt erhalten.
+- Fehlende oder doppelte Formularfelder führen zu `400`. Bei ungültigem Token oder Origin folgt `403`, noch bevor die Prüffunktion ausgeführt wird. Nach einer fehlgeschlagenen Prüfung der Anmeldedaten kannst du es mit dem Cookie und dem Token der anonymen Sitzung erneut versuchen.
+- Der Nebenläufigkeitstest lässt zwei Prüfungen von Anmeldedaten gleichzeitig fortfahren. Eine Anmeldung gelingt, die andere erhält `409`.
+- Auch bei wiederholtem Abruf des Kontos enthält die Antwort `Cache-Control: no-store`. Bei der Abmeldung läuft das Cookie ab. Anfragen mit dem alten Cookie erhalten `401`. Mit einer neuen Sitzung ist eine weitere Anmeldung möglich.
+
+<Code code={test} lang="java" title="LoginLogoutExampleTest.java" />
+
+## Nächster Schritt
+
+Als Nächstes [lässt du ausgewählte Anfragen von anderen Origins zu](../cors/) und legst fest, von welchen Origins aus der Browser auf den Dienst zugreifen darf.

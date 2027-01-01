@@ -1,0 +1,66 @@
+---
+title: "WebSocket-Nachrichten verarbeiten"
+description: "Verarbeite vollständige WebSocket-Text- und Binärnachrichten mit sequenziellen Callbacks. Verwalte den Zustand je Verbindung, prüfe Origin beim Verbindungsaufbau und behandle Fehler und Verbindungsenden sicher."
+next:
+  label: "Über WebSocket übertragene Objekte verarbeiten"
+  link: ../objects/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/11-websockets/src/main/java/io/github/suppierk/shoostr/example/websocket/ManagedWebSocketExample.java?raw';
+import test from '../../../../../../examples/11-websockets/src/test/java/io/github/suppierk/shoostr/example/websocket/ManagedWebSocketExampleTest.java?raw';
+
+## Beschreibung
+
+Ein WebSocket beginnt mit einem HTTP-Handshake und überträgt anschließend Nachrichten in beide Richtungen über dieselbe Verbindung. Shoostr fordert die Frames bei Jetty an und übergibt vollständige Nachrichten an deine Callbacks. Mit `WebSocketConnection` sendest du Nachrichten oder schließt eine angenommene Verbindung. Das Beispiel antwortet auf Text- und Binärnachrichten und führt pro Verbindung einen eigenen Zähler.
+
+- Registriere die Route mit `routes.websocket(...)`. Text-Callbacks erhalten Werte vom Typ `String`, Binär-Callbacks eigenständige Arrays vom Typ `byte[]`.
+- Der Konfigurations-Callback läuft einmal bei der Registrierung vor dem Start. Stelle sicher, dass mehrere Threads gleichzeitig gefahrlos auf gemeinsame Daten zugreifen können.
+- Die Callbacks einer Verbindung laufen nacheinander im Ausführungsmodus der Anwendung. Verschiedene Verbindungen können gleichzeitig verarbeitet werden. Siehe [Ausführungsmodus der Anwendung](../../lifecycle/executors/).
+- Bei inaktiven Verbindungen stehen die Threads für andere Aufgaben zur Verfügung. Spätere Callbacks können auf einem anderen Thread laufen. Speichere den Nachrichtenstatus deshalb bei der Verbindung.
+
+Verwende [Objektnachrichten](../objects/), um Nachrichten mit einem Codec zu konvertieren.
+
+Über `beforeUpgrade(...)` kannst du einen Handshake mit der regulären HTTP-Ausnahmebehandlung ablehnen. Dieses Beispiel akzeptiert genau einen `Origin`-Wert, der `https://app.example` entsprechen muss. Andernfalls löst es eine `ForbiddenException` aus und Shoostr antwortet vor dem Verbindungsaufbau mit `403`.
+
+:::note[Origin-Prüfungen sind kein CORS]
+- CORS regelt, welche HTTP-Antworten anderer Ursprünge Browserskripte lesen dürfen. Dazu gehören Preflight-Anfragen und die Header `Access-Control-Allow-*`. Prüfe bei einem WebSocket-Handshake den Header `Origin` auf dem Server. Siehe [CORS](../../security/cors/) und [WebSocket-Handshake](https://websockets.spec.whatwg.org/#opening-handshake).
+- Shoostr überspringt bei erkannten WebSocket-Handshakes die HTTP-Prüfungen für CORS und CSRF. Das gilt auch für Extended CONNECT über HTTP/2. Prüfe `Origin` ausdrücklich in `beforeUpgrade(...)`. Die konfigurierte Authentifizierung und die native Sitzungsverwaltung greifen weiterhin vor dem Verbindungsaufbau.
+- Die Prüfung des Ursprungs hilft, Verbindungen von nicht vertrauenswürdigen Webseiten zu blockieren. Clients außerhalb des Browsers können den Header selbst setzen. Verlange deshalb für private Daten eine verifizierte Identität. Siehe [Authentifizierung](../../security/authentication/) und [Sicherheitsmodell für WebSocket-Ursprünge](https://www.rfc-editor.org/rfc/rfc6455.html#section-10.2).
+:::
+
+## Beispiel
+
+`/rooms/{room}` speichert in einer threadsicheren Map für jede Verbindung einen Zähler für Textnachrichten.
+
+- Jede nicht leere Textnachricht erhöht den Zähler. Die Antwort enthält den Raum, den neuen Zählerstand und die Nachricht.
+- Binäre Nachrichten werden gespiegelt. Der Zähler bleibt gleich.
+- Leere Texte erhalten `error: message required`. Die Verbindung bleibt offen und der Zähler bleibt gleich.
+
+Verwende die HTTP-Anfrage und die HTTP-Antwort nur während des Handshakes. Eine `WebSocketConnection` kann darüber hinaus bestehen und behält Pfad, Pfadparameter und die ursprüngliche Referenz auf den `Principal`.
+
+`send(...)` kopiert ausgehende binäre Arrays und wartet, bis der Transport den Schreibvorgang abgeschlossen hat. Das Gegenende kann die Nachricht später empfangen. Eine Verbindung kann zwischen einer `isOpen()`-Prüfung und einem Sendevorgang geschlossen werden.
+
+- Fange behebbare Fehler bei der Nachrichtenverarbeitung im Callback ab, damit die Verbindung offen bleiben kann.
+- Bei unerwarteten Ausnahmen im Callback zum Öffnen der Verbindung oder zur Nachrichtenverarbeitung wird die Verbindung mit `1011` und einem allgemeinen Fehlergrund geschlossen. Bei einer `InterruptedException` gilt `1001`. Mit `onError(...)` kannst du abschließende Fehler beobachten.
+- Schließungs- und Fehlerbeobachter entfernen Zähler während des normalen Betriebs. `afterClose(...)` löscht die verbleibenden Einträge, falls das Herunterfahren verhindert, dass diese Beobachter ausgeführt werden.
+
+Beim Herunterfahren bricht die Anwendung wartende verwaltete Aufgaben ab und unterbricht aktive Callbacks. Für einen geliehenen nativen Executor bleibt der ursprüngliche Eigentümer verantwortlich. Callbacks, die Unterbrechungen ignorieren, können über das Anwendungsende hinaus weiterlaufen. Gib wartenden Aufgaben deshalb vor der Freigabe ihrer Ressourcen ein Signal zum Beenden. Siehe [Anwendung herunterfahren](../../lifecycle/shutdown/).
+
+Shoostr übergibt jeden verwalteten Nachrichten-Callback an den Executor der Anwendung. Nutze verwaltete Callbacks, wenn dein Handler blockieren oder auf den Abschluss eines Schreibvorgangs warten muss. Für kurze, nicht blockierende Antworten kann ein [nativer WebSocket-Listener](../native/) asynchron senden und diese zusätzliche Übergabe vermeiden.
+
+<Code code={application} lang="java" title="ManagedWebSocketExample.java" />
+
+## Test
+
+`TestServer` startet die Anwendung auf einem freien Loopback-Port. Mit `shoostr-test` kannst du über `openWebSocket(...)` eine Verbindung mit dem Client der Testumgebung herstellen. Der Test setzt das Segment `room` im Pfad-Callback und `Origin` im Handshake-Callback. Empfangsaufrufe mit Zeitlimit lesen vollständige Nachrichten der Reihe nach. Die Testumgebung schließt alle noch offenen Test-Sockets.
+
+Die Tests senden fragmentierte Text- und Binärnachrichten. Sie prüfen unabhängige Zähler, die weitere Verarbeitung nach einer leeren Nachricht, die Ablehnung des Handshakes mit `403` und das reguläre Schließen mit `1000`. Eine weitere Route löst bei der Nachrichtenverarbeitung eine Ausnahme aus. Das nächste Ereignis muss das Schließen mit `1011` und dem allgemeinen Grund `Processing failed` sein.
+
+Die Testumgebung prüft den serverseitigen Handshake mit dem JDK-Client. Wie ein Browser Cookies sendet und `Origin` behandelt, musst du im Browser testen.
+
+<Code code={test} lang="java" title="ManagedWebSocketExampleTest.java" />
+
+## Nächster Schritt
+
+[Verarbeite als Nächstes typisierte WebSocket-Objekte](../objects/), um Nachrichten mit einem Codec zu dekodieren.

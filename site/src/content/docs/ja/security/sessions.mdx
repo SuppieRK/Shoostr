@@ -1,0 +1,64 @@
+---
+title: "セッションの状態を保持し、セッション ID を更新する"
+description: "Jetty で HTTP セッションの状態を保持します。セッション Cookie とファイルストアを設定し、セッション ID の更新とセッションの無効化を行います。"
+next:
+  label: "Cookie を使う書き込み操作を CSRF から保護する"
+  link: ../csrf/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/14-security/src/main/java/io/github/suppierk/shoostr/example/authentication/SessionExample.java?raw';
+import test from '../../../../../../examples/14-security/src/test/java/io/github/suppierk/shoostr/example/authentication/SessionExampleTest.java?raw';
+
+## 説明
+
+HTTP セッションを使うと、セッション識別子に紐付けて複数のリクエスト間でアプリケーションの状態を保持できます。リクエスト属性の有効期間は 1 回のリクエストとレスポンスのやり取りに限られます。プリンシパルは呼び出し元を識別します。アカウントの状態をセッションに保存する場合は、[認証](../authentication/)で呼び出し元の身元を確認してください。
+
+この例では Jetty のセッションにテーマの設定を保存します。必要に応じてセッションを作成し、識別子を更新し、最後にセッションを無効にして保存した状態を消去します。
+
+- `app.sessions()` でセッションを有効にします。Jetty のハンドラーを設定する場合は `app.sessions(handler -> ...)` を呼び出します。
+- 通常のリクエストには、アプリケーション全体で 1 つのセッションハンドラーを使います。Shoostr はアプリケーションコードから要求されたときにセッションを作成します。アクセスには標準のリクエスト API を使います。
+
+| メソッド | 結果 |
+| --- | --- |
+| `getSession()` | 既存のセッションを読み取ります。新規作成はしません。セッションが存在しないか、機能が無効な場合は、空の `Optional` を返します。 |
+| `getOrCreateSession()` | レスポンスの確定後でも、現在のネイティブ `Session` を返します。セッションが存在しない場合、作成にはレスポンスが未確定で、セッション処理が利用可能であることが必要です。条件を満たさずに作成しようとすると `IllegalStateException` が発生します。 |
+| `renewSessionId()` | レスポンスが確定する前に、既存のセッションの属性を保持したまま識別子を変更し、Cookie を更新します。 |
+| `session.invalidate()` | セッションを無効にし、保存した状態を消去します。 |
+
+設定コールバックはネイティブの `SessionHandler` を受け取ります。呼び出されるのは `modifyServer(...)` の各コールバックが終了した後、サーバーが起動する前です。ここで Cookie 属性、アイドル時間の上限、キャッシュ、データストアを設定します。これらのコンポーネントは Shoostr が管理するので、ハンドラーとサーバーや子コンポーネントとの接続関係は維持してください。[Jetty のセッションリファレンス](https://jetty.org/docs/jetty/12.1/programming-guide/server/session.html)も参照してください。
+
+Cookie を発行元ホストに限定するには、ドメインを未設定にします。プロキシが TLS を終端し、平文の HTTP で Jetty に転送する場合は、`handler.setSecureCookies(true)` を使って Cookie を発行するすべてのレスポンスに `Secure` 属性を付けます。転送情報を信頼する設定だけでは、Jetty 本来の Cookie ポリシーは変わりません。
+
+`SessionExample.application(directory)` には、公開リソースのマウント範囲外にある既存の非公開ディレクトリを渡し、セッション属性にはシリアライズ可能な値を使います。再起動時も保存先とネイティブコンテキストの設定を維持してください。独立したファイルストアごとに異なるディレクトリを用意します。アプリケーションを閉じるとセッション関連のコンポーネントは停止しますが、呼び出し元が管理する保存ファイルは残ります。
+
+## 実装例
+
+この例では発行元ホストに限定した `PREFERENCES` Cookie に `Secure`、`HttpOnly`、`SameSite=Strict` を設定します。`Max-Age` は 900 秒で、ブラウザーが Cookie を保持する期間を決めます。Jetty が未使用のセッションを有効に保つ時間は別のアイドル時間制限で決まり、こちらも 900 秒です。
+
+| ルート | 動作 |
+| --- | --- |
+| `GET /preferences/session` | 必要に応じてセッションを作成し、テーマが未設定なら `dark` にします。 |
+| `GET /preferences/state` | `getSession()` で現在のテーマを読み取ります。設定がなければ `absent` を返します。 |
+| `POST /preferences/renew` | 属性を保持したまま識別子を変更します。セッションがなければ `NotFoundException` により `404` が返ります。 |
+| `POST /preferences/reset` | セッションがあれば無効にし、`cleared` を返します。 |
+
+無効化した後も、レスポンスが確定する前なら同じリクエスト内で `getOrCreateSession()` を呼び出せます。新しいセッションには新たな識別子が割り当てられ、保存済みの属性はありません。セッションの状態にはリクエスト処理中にアクセスし、複数の操作を伴う属性の更新は並行リクエストに対しても安全に行えるようにしてください。
+
+`SameSite` を使う場合でも、Cookie で認証する書き込みは [CSRF チェック](../csrf/)で保護します。認証情報の検証、セッションの更新、新しい CSRF トークンの発行、ログアウトについては「[セッション Cookie でログインとログアウトを実装する](../login-logout/)」を参照してください。互いに信頼しないブラウザーアプリケーションは別々のホストから配信し、それぞれの Cookie を発行元ホストに限定します。[ブラウザーの信頼境界に関する説明](../csrf/#説明)も参照してください。
+
+<Code code={application} lang="java" title="SessionExample.java" />
+
+## テスト
+
+テストでは `SessionExample.application(directory)` で作成したアプリケーションを `TestServer` でループバックアドレスの空きポートに起動します。アプリケーションの停止はテストフィクスチャが担当します。
+
+Cookie 属性を確認し、Cookie を含まないリクエストからは保存済みの設定を読み取れないことを検証します。識別子を更新すると新しい識別子のもとで状態が維持され、更新後や無効化後は古い Cookie でアクセスできなくなります。セッションなしで更新すると `404` が返り、保存先のパスが不正な場合は起動前に処理が失敗します。同じ一時ディレクトリを使う 2 つ目のアプリケーションは設定を復元できます。
+
+サーバーの動作を確認するため、テストはループバック接続で HTTP を介して Cookie を明示的に送信します。デプロイしたアプリケーションでブラウザーが `Secure` 属性付きの Cookie を送信するには HTTPS が必要です。
+
+<Code code={test} lang="java" title="SessionExampleTest.java" />
+
+## 次のステップ
+
+次は、[Cookie を使った書き込みを保護](../csrf/)し、ブラウザーのセッションに紐付いた証明を必須にします。

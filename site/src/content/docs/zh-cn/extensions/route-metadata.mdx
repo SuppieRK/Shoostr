@@ -1,0 +1,110 @@
+---
+title: "创建扩展"
+description: "以路由说明目录为例，使用扩展添加可复用的请求处理逻辑、类型化的路由设置和生命周期回调。"
+next:
+  label: "使用 Micrometer 收集 HTTP 请求指标"
+  link: ../../observability/metrics/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/13-extensions/src/main/java/io/github/suppierk/shoostr/example/extensions/RouteCatalogExample.java?raw';
+import test from '../../../../../../examples/13-extensions/src/test/java/io/github/suppierk/shoostr/example/extensions/RouteCatalogExampleTest.java?raw';
+
+## 说明
+
+当可复用行为需要独立的配置或生命周期时，创建扩展。若要按命名请求阶段运行少量回调，请直接注册 [请求钩子](../../lifecycle/hooks/)。
+
+扩展实现一个或两个接口。若同时实现两者，请使用相同的设置类型 `C`。
+
+- `ApplicationExtension<C>` 提供应用程序默认值。
+- `RouteExtension<C>` 支持基于路由和组的筛选。
+
+两个接口共享密封 `Extension` 接口的拥有、设置、启动和关闭方法。路由和组配置回调接收 `Lifecycle`，用于筛选扩展、注册本地请求钩子并收集路由元数据。在 `install(...)` 内部，使用 `ApplicationCallbacks` 注册应用程序级行为。
+
+本示例从注册期间收集的描述构建路由目录。扩展在应用程序开始处理请求之前将其编译为固定快照。
+
+### 选择一个提供者实例
+
+将预期的实例传递给可复用的路由注册方法。Shoostr 通过对象身份查找选择，因此同一类的不同实例具有独立的设置和贡献。
+
+- 在路由或组回调中，使用 `lifecycle.withExtension(instance)` 进行选择。首次选择会获取所有权并调用 `install(...)` 一次。该调用还会启用贡献并返回作用域的强类型设置。在同一作用域中再次选择该实例将返回相同的设置，而不会添加另一个贡献。
+- 对于 `ApplicationExtension`，请在注册路由之前使用 `app.withExtension(instance)`。使用 `app.withExtension(instance, settings -> ...)` 来自定义默认值。已注册的端点会继承该选择。Shoostr 会拒绝同一实例的第二次应用级选择。
+- 使用 `lifecycle.withoutExtension(instance)` 来排除其作用域贡献。安装回调和自有资源仍保留在应用中。更深层的 `withExtension(instance)` 会再次包含该提供者及其保留的设置。
+
+### 遵循提供者的生命周期
+
+Shoostr 会在这些时间点调用扩展方法。
+
+| 方法 | 目的和时机 |
+|--------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `claimOwnership()` | 在安装前接受所有权。重写此方法以拒绝重用应用特定的状态或资源。成功的声明会使应用负责清理，即使后续设置失败也是如此。 |
+| `install(callbacks)` | 在首次选择时设置共享基础设施。在此注册的回调可以看到未选择的请求。将选择后的行为放入 `configure(...)` 中。当此方法返回时，收集器将冻结。 |
+| `configure(endpoint, inherited)` | 创建扩展自身的强类型设置，并为已选择的路由或组注册行为。当子项继承选择时，Shoostr 也会调用此方法。 |
+| `beforeStart()` | 在监听器接受流量之前，完成收集的路由事实并准备已拥有的资源，此时路由元数据已到达。 |
+| `beforeStop()` | 在原生优雅关闭之前，及时发出信号以完成已拥有的工作，包括清理不完整安装或启动后的残留。最终处置应在 `close()` 中进行。 |
+| `close()` | 在成功获取所有权后释放已拥有的资源，包括安装或启动失败时。不要关闭借用的依赖项。 |
+
+### 配置继承的设置
+
+两个接口都需要 `configure(...)`。使用它来注册行为到提供的范围并返回其设置。目录返回一个 `Description`，因此 `lifecycle.withExtension(catalog).summary(...)` 为该范围设置描述。
+
+- 从 `inherited` 读取父级设置。当没有继承的设置时，参数为 `null`。
+- 为每个范围提供其自身可变设置。Shoostr 会调用继承选择的 `configure(...)` 而不会重放组回调。独立的设置允许每个子范围更改其自身的值。没有范围本地设置的提供者可以返回自身。
+- 在提供的 `Lifecycle` 上注册扩展的贡献。在应用程序的路由或组配置回调中单独选择协作扩展。
+
+身份验证、CSRF 和 CORS 通过继承和排除保持所选的所有者。重新包含使用相同的实例。CORS 允许子范围使用 `lifecycle.withExtension(cors).policy(replacement)` 替换完整的继承策略。父级和同级设置保留各自的策略。参见 [CORS](../../security/cors/)。
+
+HTTP 会话在应用级别使用 Jetty 配置和普通请求 API。参见 [会话](../../security/sessions/)。
+
+### 注册回调和路由元数据
+
+在 `configure(...)` 中使用提供的 `Lifecycle` 为选定的路由和组注册请求行为。使用 `endpoint.onRoute(...)` 在启动前接收注册元数据。下表展示了哪些方法可在应用、本地作用域或两者中使用。
+
+| 注册方法 | 其提供的功能 |
+|-----------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `onRequestHeaders(...)` | 匹配路由处理（包括未匹配请求）之前，仅应用级别的全局钩子。 |
+| `onRouteMatched(...)` | 路由匹配后，当其此时可以获取组合后的路由模式时，应用或本地级别的钩子。 |
+| `beforeRouteHandler(...)` | 处理器之前，应用或本地级别的准入钩子。抛出异常以拒绝请求；在此阶段无法进行响应流式传输。 |
+| `afterRouteHandler(...)` | 处理器成功返回后，应用或本地级别的钩子；若处理器抛出异常则跳过。 |
+| `beforeResponseFlush(...)` | 每个框架拥有的响应刷新之前，应用或本地级别的只读钩子。 |
+| `afterResponseFlush(...)` | 每个已提交的框架拥有的响应刷新之后，应用或本地级别的只读钩子。 |
+| `afterRequest(...)` | 应用最终化和传输终止后，带有分离的 `RequestOutcome` 的应用或本地级别请求完成观察者。 |
+| `observe(...)` | 应用或本地级别的请求观察，支持跨执行器移交的上下文附加和清理。应用观察包括未匹配请求；本地观察仅在路由匹配后开始。 |
+| `onRoute(...)` | HTTP 和 SSE 路由的本地注册元数据：方法、组合路径模板和条件可用性。在 `beforeStart()` 之前运行，不调用处理器或评估条件。 |
+| `status(...)` | 框架生成状态的本地渲染器。匹配的本地渲染器优先于应用渲染器。 |
+
+[请求生命周期参考](../../lifecycle/hooks/) 解释了回调顺序和完成规则，而 [端点执行器](../../lifecycle/executors/) 解释了跨线程移交时的观察上下文。
+
+## 示例
+
+`RouteCatalogExample.application(BooleanSupplier previewAvailable)` 在注册路由之前选择目录作为应用默认值。`RouteCatalog` 为每个范围复制描述，并通过 `onRoute(...)` 接收方法、组合后的路径模板和条件标志。其 `beforeStart()` 编译文本快照。对 `/catalog` 的请求直接读取该快照。
+
+| 路由 | 目录行为 |
+| --- | --- |
+| `/catalog` | 继承应用默认描述。 |
+| `/health` | 排除其目录条目和发现头。 |
+| `/api/status` | 覆盖其自身的描述。`/api/items/{id}` 保留从 `/api` 继承的描述。 |
+| `/preview` | 即使不可用，也带有条件标志出现。 |
+
+`onRoute(...)` 报告普通的 HTTP 和 SSE 绑定。WebSocket 握手和静态挂载不在该覆盖范围内。该标志记录条件的存在，应用程序在匹配请求时检查该条件。如果路由名称揭示了私有应用结构，请限制访问。参见 [认证](../../security/authentication/)。
+
+目录原子性地拒绝第二个所有者，并仅保留分离的注册事实。当拥有者应用程序关闭时，目录会清除其状态。成功的声明会转移清理责任，即使后续设置失败也是如此。原始所有者仍然负责应用程序尚未声明或声明被拒绝的提供者。
+
+对于拥有长期运行任务的扩展，请使用 `beforeStop()` 信号提示任务，并使用 `close()` 进行最终清理。Shoostr 会按反向声明顺序调用每个阶段。借用的注册表、SDK 和客户端将保留在其所有者手中。
+
+<Code code={application} lang="java" title="RouteCatalogExample.java" />
+
+## 测试
+
+`TestServer` 从 `RouteCatalogExample.application(...)` 在可用的回环端口上启动应用程序，并拥有其关闭过程。测试还会直接配置目录以测试所有权和快照行为。
+
+- 目录响应包含组合的路由模板以及每个路由继承或覆盖的描述。`/health` 既不出现在目录中，也不出现在发现头中。
+- 第二个应用程序无法声明目录。第一个应用程序继续提供其路由并保持其目录，直到关闭。关闭操作会清除目录状态。
+- 对 `/preview` 的请求会检查可用性，而启动和目录请求则不会评估该条件。
+- 该示例会拒绝空描述。在启动后更改保留的描述不会改变快照。
+
+<Code code={test} lang="java" title="RouteCatalogExampleTest.java" />
+
+## 下一步
+
+接下来，[使用现有的指标集成](../../observability/metrics/) 来比较提供程序实现与消费者配置。

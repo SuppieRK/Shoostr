@@ -1,0 +1,76 @@
+---
+title: "Ejecutar hooks del ciclo de la solicitud y detectar su fin"
+description: "Añade hooks de solicitud globales y locales, consulta las rutas registradas y conserva resúmenes de las solicitudes correctas, fallidas y sin ruta coincidente."
+next:
+  label: "Elegir cómo ejecutar un endpoint"
+  link: ../executors/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/12-lifecycle/src/main/java/io/github/suppierk/shoostr/example/lifecycle/RequestHooksExample.java?raw';
+import test from '../../../../../../examples/12-lifecycle/src/test/java/io/github/suppierk/shoostr/example/lifecycle/RequestHooksExampleTest.java?raw';
+
+## Descripción
+
+Ejecutar su código en puntos específicos del procesamiento HTTP. Cada gancho de solicitud se ejecuta durante una fase nombrada, como después de la coincidencia de ruta o antes del manejador. La fase determina si el callback puede leer o modificar una solicitud o respuesta en vivo.
+
+Registrar ganchos de aplicación en `Shoostr` antes del inicio. Para una ruta o grupo, registrar ganchos locales directamente en el `Lifecycle` integrado proporcionado para ese ámbito. Un observador terminal recibe `RequestOutcome`, un resumen desvinculado disponible después de la finalización de la aplicación y la terminación del transporte.
+
+El ejemplo sigue una solicitud desde la recepción del encabezado hasta la finalización.
+
+| Método | Cuándo se ejecuta |
+|------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------|
+| `onRequestHeaders` | Después de que los encabezados de la solicitud estén disponibles, antes del procesamiento de la ruta coincidente. Solo de aplicación, incluyendo solicitudes sin ruta coincidente. |
+| `onRouteMatched` | Después de que una ruta coincida, antes de la verificación de longitud de cuerpo conocida y las puertas de admisión. El patrón de ruta compuesto está disponible. |
+| `beforeRouteHandler` | Después de comprobar el tamaño de la solicitud si se conoce y antes de ejecutar el manejador. Lanza una excepción para rechazar la solicitud. En esta fase no se puede transmitir la respuesta por partes. |
+| `afterRouteHandler` | Cuando el manejador seleccionado termina correctamente. Se omite si lanza una excepción. |
+| `beforeResponseFlush` | Justo antes de cada envío de los datos pendientes de la respuesta por parte del framework. Solo permite lectura y puede repetirse en las respuestas por flujo. |
+| `afterResponseFlush` | Tras cada envío de datos de la respuesta que el framework ha confirmado. Solo permite lectura y puede repetirse en las respuestas por flujo. |
+| `afterRequest` | Cuando han concluido tanto la finalización de la aplicación para esa solicitud como el transporte. Recibe un `RequestOutcome` independiente de los objetos activos de solicitud y respuesta. |
+
+- Dentro de cada fase coincidente, los ganchos locales se ejecutan antes de los ganchos de la aplicación. Cada ámbito mantiene su orden de registro.
+- Los observadores terminales de la aplicación también ven las solicitudes no coincidentes. Los observadores locales solo se aplican a los endpoints seleccionados.
+- Una excepción detiene la fase ordinaria. [Manejo de excepciones](../../errors/exceptions/) determina cómo renderizar un fallo antes de que la respuesta se comprometa.
+
+Cuando la respuesta de un manejador se completa normalmente, ambos callbacks de flush pueden leer el cuerpo de la solicitud. La primera lectura puede ocurrir en `afterResponseFlush`.
+
+| Situación | ¿Qué sucede |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Respuesta finita sin `afterResponseFlush` | Shoostr descarta la entrada no leída disponible después de `beforeResponseFlush` y antes del compromiso. Si la entrada no leída sigue no disponible en HTTP/1, la respuesta anuncia `Connection: close` y la conexión se cierra. |
+| Respuesta finita con `afterResponseFlush` | Shoostr mantiene la entrada disponible para el callback. En HTTP/1, anuncia `Connection: close` antes del compromiso si el transporte tiene bytes no leídos de un cuerpo de longitud conocida. Un cuerpo chunked de longitud desconocida desencadena el mismo encabezado incluso si el manejador lo leyó todo. |
+| Solicitud sin cuerpo o cuerpo de longitud conocida completamente leído | La conexión HTTP/1 puede reutilizarse. |
+| Respuesta de streaming | El cuerpo de la solicitud permanece legible después de un flush temprano. |
+| HTTP/2 | HTTP/2 maneja la entrada sin un encabezado `Connection`. |
+
+Una respuesta puede terminar antes de que el cliente haya enviado todo su cuerpo. Después de tal respuesta temprana HTTP/1, Shoostr descarta la entrada tardía hasta que el cliente termine o se detenga durante aproximadamente un segundo, o hasta que [`earlyReplyTimeout`](../../application/server-options/) expire (30 segundos por defecto). Esto también se aplica a las respuestas de streaming. La conexión permanece abierta durante este tiempo, pero `afterRequest` no espera por ella.
+
+Al generar respuestas de error o rechazar solicitudes, el framework puede descartar los datos de entrada disponibles antes de enviar la respuesta, incluso si hay un callback registrado para después del envío. En esos casos, evita depender de una primera lectura del cuerpo en ese callback.
+
+Mantenga `RequestOutcome` para el trabajo posterior a la finalización de la solicitud.
+
+- `statusCode()` indica el código de estado confirmado o `0` si la respuesta nunca llegó a confirmarse.
+- `applicationFailure()` y `transportFailure()` informan sobre la falla de aplicación iniciadora y la falla de transporte terminal por separado.
+- `routePattern()` contiene únicamente la plantilla registrada compuesta, como `/jobs/{id}`. Es `null` si Shoostr no seleccionó ningún punto final.
+- `method()` registra el método HTTP original.
+
+Utilice `routePattern()` para identificar endpoints en registros y métricas, aplicando cualquier escape que el formato de salida requiera. Los objetos de falla llevan diagnósticos crudos. Revíselos antes de registrar y manténgalos fuera de los cuerpos de respuesta y etiquetas de métricas.
+
+Los callbacks terminales pueden ejecutarse en hilos de transporte donde el estado local del hilo del manejador puede estar ausente. Mantenga los callbacks sin bloqueo. Shoostr continúa con observadores terminales posteriores si uno lanza una excepción de tiempo de ejecución.
+
+## Ejemplo
+
+Los ganchos de aplicación y los ganchos locales para `/jobs` informan fases a un sumidero sin bloqueo y seguro de hilos. El observador de aplicación envía resúmenes terminales a un sumidero separado. Las solicitudes a `/jobs/{id}` devuelven el ID del trabajo. El manejador en `/jobs/failure` lanza, por lo que los ganchos de retorno exitoso se saltan.
+
+<Code code={application} lang="java" title="RequestHooksExample.java" />
+
+## Prueba
+
+`TestServer` inicia la aplicación desde `RequestHooksExample.application(...)` en un puerto libre de la interfaz de bucle local y la detiene al cerrar el entorno de prueba.
+
+Las pruebas verifican la secuencia completa de éxito y la plantilla de ruta compuesta. También comprueban que un fallo lanzado omita los ganchos de retorno exitosos y que solo el observador de la aplicación vea una solicitud sin coincidir.
+
+<Code code={test} lang="java" title="RequestHooksExampleTest.java" />
+
+## Siguiente paso
+
+A continuación, [seleccione la ejecución del punto final](../executors/) para seguir el contexto de la solicitud a través de una transferencia de trabajo.

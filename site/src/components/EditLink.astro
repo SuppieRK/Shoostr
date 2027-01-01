@@ -1,0 +1,26 @@
+---
+import DefaultEditLink from '@astrojs/starlight/components/EditLink.astro';
+import { Icon } from '@astrojs/starlight/components';
+import config from 'virtual:starlight/user-config';
+import { translationReport } from '../translation-report.mjs';
+
+const report = translationReport(Astro, config.defaultLocale.lang);
+---
+
+<DefaultEditLink />
+{
+  report && (
+    <a href={report} class="sl-flex print:hidden" data-pagefind-ignore>
+      <Icon name="translate" size="1.2em" aria-hidden="true" />
+      {Astro.locals.t('shoostr.reportTranslation')}
+    </a>
+  )
+}
+
+<style>
+  a {
+    gap: 0.5rem;
+    align-items: center;
+    color: var(--sl-color-text-accent);
+  }
+</style>

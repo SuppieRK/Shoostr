@@ -1,0 +1,62 @@
+---
+title: "Authentifizierung für Routen und Gruppen verlangen"
+description: "Wähle einen Authentifikator für Routen oder Gruppen und stelle den verifizierten Principal bereit. Unterscheide die Anmeldeaufforderung 401 von der Zugriffsverweigerung 403 nach erfolgreicher Authentifizierung."
+next:
+  label: "Mit einem Direct Client von pac4j authentifizieren"
+  link: ../pac4j/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/14-security/src/main/java/io/github/suppierk/shoostr/example/authentication/RouteAuthenticationExample.java?raw';
+import test from '../../../../../../examples/14-security/src/test/java/io/github/suppierk/shoostr/example/authentication/RouteAuthenticationExampleTest.java?raw';
+
+## Beschreibung
+
+Fehlen auf einer geschützten Route die Anmeldedaten oder sind sie ungültig, fordert die Antwort `401` zur Authentifizierung auf. Ist die Identität des Aufrufers bestätigt, fehlt ihm aber die Berechtigung für die Aktion, gib `403` zurück.
+
+Die Authentifizierung prüft die Anmeldedaten und stellt fest, wer die Anfrage sendet. Der Authentifikator verknüpft diese Identität als Principal mit der Anfrage. Die Autorisierung entscheidet, was der Principal tun darf.
+
+Implementiere `handle(request, response)` in einer `AuthenticationExtension`. Shoostr ruft die Methode mit den aktuellen Objekten `Request` und `Response` auf, bevor die lokalen und anwendungsweiten Hooks für die Zulassungsprüfung und der Handler des Endpunkts ausgeführt werden.
+
+1. Prüfe die Anmeldedaten in `handle(...)`. Fehlen sie oder sind sie ungültig, wirf `AuthenticationRequiredException(challenge)`, um eine Antwort mit Statuscode `401` und dem Header `WWW-Authenticate` zu senden.
+2. Weise mit `request.principal(...)` die geprüfte Identität zu. Der Principal hält die vom Authentifikator festgestellte Identität fest. Dein Code ist für die Prüfung der Anmeldedaten verantwortlich.
+3. Prüfe, ob die Identität die Aktion ausführen darf. In diesem Beispiel wirft der Admin-Endpunkt `ForbiddenException` und gibt damit `403` zurück, wenn einem authentifizierten Aufrufer die Berechtigung fehlt.
+
+Shoostr stellt die nicht überschreibbare Implementierung von `configure(...)` bereit. Der Authentifikator kombiniert `ApplicationExtension` für anwendungsweite Standardeinstellungen mit `RouteExtension` für die Auswahl auf einer Route oder in einer Gruppe.
+
+Wähle den Authentifikator für den jeweiligen Geltungsbereich mit dem [`Lifecycle`, den der Konfigurations-Callback der Route oder Gruppe erhält](../../extensions/route-metadata/#beschreibung).
+
+- Rufe `lifecycle.withExtension(authentication)` auf, um die Route oder Gruppe zu schützen. Shoostr richtet den Authentifikator bei der ersten Auswahl ein und kümmert sich um die Freigabe seiner Ressourcen. Untergeordnete Routen erben die Auswahl der Gruppe.
+- Um Routen standardmäßig zu schützen, rufe vor der Registrierung `app.withExtension(authentication)` auf. Auf einer öffentlichen Route oder in einer öffentlichen Gruppe kannst du diese Instanz mit `lifecycle.withoutExtension(authentication)` ausschließen.
+- Rufe in einer untergeordneten Route oder Gruppe `lifecycle.withExtension(authentication)` auf, um dieselbe Instanz wieder zu aktivieren. Auch nach dem Ausschluss kann in diesem Zweig nur die ursprüngliche Instanz ausgewählt werden.
+- Für getrennte Geltungsbereiche kannst du unterschiedliche Authentifikatoren verwenden. Jeder Endpunkt kann höchstens eine Instanz voraussetzen. Bei widersprüchlicher Auswahl lehnt Shoostr die Registrierung ab.
+
+## Beispiel
+
+Das Beispiel schützt die Gruppe `/private` und prüft an einem ihrer Endpunkte, ob der Aufrufer die Identität `admin` hat.
+
+| Route | Zugriff |
+| --- | --- |
+| `/public` | Öffentlich |
+| `/private/me` | Jede vom Authentifikator bestätigte Identität |
+| `/private/admin` | Nur die bestätigte Identität `admin` |
+
+Der Authentifikator verlangt genau einen `Authorization`-Header und weist nur dann einen Principal zu, wenn er das Bearer-Token erkennt. Die Handler der Endpunkte lesen diesen Principal während der Anfrage.
+
+Die fest vorgegebenen Bearer-Token sind für lokale Tests gedacht. Ersetze den Abgleich mit diesen Werten durch die Prüfung der Anmeldedaten und die für dein Tokenformat erforderlichen Berechtigungsprüfungen. Verarbeite Anfragen mit Bearer-Token nach der Bereitstellung über HTTPS. Siehe [Verwendung von Bearer-Token](https://www.rfc-editor.org/rfc/rfc6750.html#section-5.3).
+
+Ein Beispiel für einen konfigurierten Client zur Prüfung von Anmeldedaten und die rollenbasierte Autorisierung findest du beim [pac4j-Adapter](../pac4j/). Wie du die Anmeldung im Browser mit einer nativen Sitzung umsetzt, zeigt [Mit Sitzungs-Cookies an- und abmelden](../login-logout/).
+
+<Code code={application} lang="java" title="RouteAuthenticationExample.java" />
+
+## Test
+
+Die Tests starten `RouteAuthenticationExample.application()` mit `TestServer` auf einem freien Port der Loopback-Schnittstelle. Die Testumgebung ist für das Beenden der Anwendung verantwortlich.
+
+Auf beiden privaten Routen fordert eine Antwort mit `401` zur Authentifizierung auf, wenn die Anmeldedaten einer HTTP-Anfrage fehlen, ungültig oder mehrfach vorhanden sind. Ein gültiges Token identifiziert den Aufrufer unter `/private/me`. Unter `/private/admin` erhält ein authentifizierter Leser `403`, ein authentifizierter Administrator erhält Zugriff. Der öffentliche Endpunkt antwortet auch bei ungültigen Anmeldedaten. Die Tests prüfen außerdem gemischte Groß- und Kleinschreibung bei `Bearer` sowie mehrere Leerzeichen zwischen Schema und Token.
+
+<Code code={test} lang="java" title="RouteAuthenticationExampleTest.java" />
+
+## Nächster Schritt
+
+Als Nächstes [authentifizierst du mit pac4j](../pac4j/), um einen konfigurierten Client zur Prüfung von Anmeldedaten einzubinden.

@@ -1,0 +1,60 @@
+---
+title: "Statische Dateien und Ressourcen aus dem Klassenpfad ausliefern"
+description: "Liefere statische Dateien und Klassenpfadressourcen mit Medientypen anhand des Dateinamens, automatischen HEAD-Antworten, Startdateien und optionalem SPA-Fallback aus."
+next:
+  label: "Authentifizierung für Routen und Gruppen verlangen"
+  link: ../../security/authentication/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/09-resources/src/main/java/io/github/suppierk/shoostr/example/resources/StaticResourcesExample.java?raw';
+import test from '../../../../../../examples/09-resources/src/test/java/io/github/suppierk/shoostr/example/resources/StaticResourcesExampleTest.java?raw';
+
+## Beschreibung
+
+Stelle öffentliche Dateien unter einem gemeinsamen URL-Präfix bereit. Dazu verknüpfst du das Präfix mit einem Verzeichnis im Dateisystem oder mit Ressourcen aus dem Klassenpfad der Anwendung.
+
+Binde ein öffentliches Verzeichnis mit `staticFiles(...)` oder mitgelieferte Ressourcen mit `classpathResources(...)` ein. Beide Varianten unterstützen `GET` und `HEAD`. Fehlt eine Ressource und gibt es keine Ersatzdatei, liefert Shoostr `404`. Shoostr bestimmt den Medientyp anhand des Dateinamens, auch bei JavaScript-Modulen (`.mjs`) und Webfonts. Bei unbekannten Erweiterungen verwendet es `application/octet-stream`. Explizite Routen haben Vorrang, auch wenn du sie erst später registrierst.
+
+Verzeichnisauflistungen bleiben deaktiviert. Willkommensdateien und der Single-Page-Application (SPA)-Fallback sind standardmäßig ausgeschaltet. `StaticOptions` aktiviert ein Verhalten oder das andere.
+
+- Eine Willkommensdatei stammt aus dem angeforderten Verzeichnis.
+- Die Ersatzdatei für eine SPA liegt im Stammverzeichnis der eingebundenen Ressourcen. Shoostr prüft sie, wenn es weder eine passende Datei noch eine Startdatei findet.
+
+Shoostr lehnt unsichere Pfadwechsel auch bei aktiviertem Fallback ab. Wird ein Alias auf ein externes Verzeichnis abgelehnt, kann Shoostr trotzdem die SPA-Ersatzdatei aus dem eingebundenen Stammverzeichnis ausliefern.
+
+- Binde nur öffentliche Ressourcen ein. Lass die Stammverzeichnisse für Projekte und gespeicherte Daten außerhalb des eingebundenen Bereichs.
+- Filesystem-Mounts verwenden Jetty-Ressourcen und lehnen aliasierte Pfade ab, einschließlich symbolischer Links unterhalb des Mounts. Klassenpfad-Mounts lehnen ebenfalls aliasierte Ressourcen ab.
+- Sorge dafür, dass nur die Verantwortlichen für Anwendung oder Bereitstellung das eingebundene Verzeichnis und alle übergeordneten Verzeichnisse kontrollieren. Schließe unbefugte Schreibzugriffe über Betriebssystemberechtigungen aus. Sonst könnte jemand das Dateisystem zwischen der Pfadprüfung und dem Öffnen der Datei verändern.
+- Auch nach einer Umbenennung verwenden spätere Anfragen den ursprünglich eingebundenen Pfad. Wenn du das Verzeichnis ersetzt oder verschiebst, können sich die Antworten ändern oder den Status `404` erhalten.
+- Liefere nicht vertrauenswürdige HTML- und JavaScript-Dateien mit ausführbarem Code von einem separaten Ursprung auf einem anderen Host aus. Beschränke die Cookies der Anwendung auf ihren Host. Siehe [Vertrauensregeln für Browser](../../security/csrf/#beschreibung).
+
+Ein Dateisystem-Mount kann bis zu 16 MiB Dateiinhalte im Arbeitsspeicher zwischenspeichern. Dateien größer als 1 MiB umgehen die Zwischenspeicherung. Shoostr prüft den Pfad nach der Routenzulassung erneut, selbst für zwischengespeicherte Dateien.
+
+Verwende beim Ersetzen einer Datei einen neuen Namen oder aktualisiere den Änderungszeitpunkt. Bleiben Pfad, Größe und Änderungszeitpunkt gleich, kann Shoostr den bisherigen Inhalt ausliefern, bis der Cache den Eintrag entfernt oder die Anwendung endet. Das gilt auch beim Ersetzen des eingebundenen Verzeichnisses.
+
+## Beispiel
+
+| Präfix | Quelle | Verhalten |
+| ---------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `/files` | Dateisystem-Verzeichnis | Liefert reguläre Dateien aus. |
+| `/app` | Dasselbe Dateisystem-Verzeichnis | Verwendet `index.html` als Startdatei und als Fallback für die SPA. Die explizite Route `/app/version` hat Vorrang vor einer gleichnamigen Datei. |
+| `/bundled` | Classpath-Verzeichnis `/recipe-public` | Liefert die im Paket enthaltenen Ressourcen aus. |
+
+Eingebundene Ressourcen verwenden HTTP-Validatoren und `Cache-Control: no-cache`. HTTP-Caches dürfen die Antwort speichern, müssen sie aber vor der Wiederverwendung erneut validieren. Siehe [Dateibereiche und bedingte Anfragen](../caching/) für die Prüfung der Validatoren und [Downloads](../downloads/) für die direkte Dateiauswahl.
+
+Halte die Quelldateien bis zum Abschluss der Übertragung verfügbar.
+
+<Code code={application} lang="java" title="StaticResourcesExample.java" />
+
+## Test
+
+`TestServer` startet die Anwendung aus `StaticResourcesExample.application(...)` auf einem freien Loopback-Port und beendet sie beim Schließen der Testumgebung.
+
+Die Tests erstellen beide Ressourcenverzeichnisse und machen die mitgelieferten Dateien über einen temporären Classloader verfügbar. Sie prüfen Medientypen, `HEAD`-Metadaten, Startdateien, Fallback und den Vorrang expliziter Routen. Die Pfadtests decken eine fehlende Datei, einen abgelehnten Verzeichniswechsel und einen Alias auf ein externes Verzeichnis ab, bei dem Shoostr die SPA-Startseite unter `/app` auswählt. Der Alias-Test verwendet unter Windows eine Verzeichnisverknüpfung (Junction) und auf anderen Systemen einen symbolischen Link.
+
+<Code code={test} lang="java" title="StaticResourcesExampleTest.java" />
+
+## Nächster Schritt
+
+[Verlange als Nächstes eine Authentifizierung](../../security/authentication/), um den Zugriff auf private Ressourcen zu schützen.

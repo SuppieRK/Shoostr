@@ -1,0 +1,48 @@
+---
+title: "Problem Details를 JSON으로 반환하기"
+description: "RFC 9457 Problem Details를 application/problem+json 형식으로 반환합니다. HTTP 상태 코드를 명시하고 외부에 공개해도 안전한 오류 필드만 포함합니다."
+next:
+  label: "자동 생성되는 오류 응답 맞춤 설정하기"
+  link: ../statuses/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/08-errors/src/main/java/io/github/suppierk/shoostr/example/errors/ProblemDetailsExample.java?raw';
+import test from '../../../../../../examples/08-errors/src/test/java/io/github/suppierk/shoostr/example/errors/ProblemDetailsExampleTest.java?raw';
+
+## 설명
+
+<a href="https://www.rfc-editor.org/rfc/rfc9457.html" target="_blank" rel="noopener noreferrer">Problem Details</a> 형식, 즉 RFC 9457에서 정의된 형식으로 API 오류를 반환합니다. Shoostr의 `ProblemDetails` 모델은 응답의 공개 필드를 보유합니다. 이 예제는 `app.codec(codec)`를 사용하여 JSON 코덱을 등록하여 이를 인코딩합니다.
+
+1. 보낼 필드를 포함하여 `ProblemDetails`를 구축합니다.
+2. `response.status(...)`를 사용하여 HTTP 상태를 설정합니다.
+3. `application/problem+json`과 `toMap()`이 반환하는 맵을 타입화된 `response.body(...)` 헬퍼에 전달합니다. 코덱은 맵을 인코딩합니다.
+
+본체에 `status` 멤버를 포함하는 경우, HTTP 응답과 동일한 코드를 사용해야 합니다.
+
+- 표준 멤버는 선택 사항입니다. `toMap()`은 설정하지 않은 항목을 제외합니다.
+- 확장 멤버는 최상위 수준에 나타납니다. 빌더는 표준 멤버에 예약된 이름을 거부합니다.
+
+클라이언트에 대한 설명을 작성하고 예외 메시지 및 내부 진단 정보를 비공개로 유지합니다.
+
+## 예제
+
+`/items/42` 핸들러는 `NotFoundException`을 던집니다. 해당 라우트 범위의 렌더러는 HTTP 상태와 JSON `status`를 모두 `404`로 설정합니다. 이 문제에는 유형, 제목, 공개 세부 정보, 인스턴스 URI 참조 및 숫자 `itemId` 확장자가 포함됩니다. 렌더러는 맵을 `response.body(...)`에 전달하고 `JacksonCodec`은 Jackson 2의 `jackson-databind`로 이를 인코딩합니다.
+
+JSON 직렬화기가 인코딩할 수 있는 확장 값 선택. `ProblemDetails`는 확장 맵과 리스트를 불변 컨테이너로 재귀적으로 복사합니다. 기타 객체와 맵 키는 호출자와 공유됩니다. `toMap()`은 인코딩을 위한 새로운 가변 최상위 맵을 반환합니다.
+
+렌더러 선택에 대해서는 [예외 처리](../exceptions/)를 참조하세요. 코덱 기반 객체 변환에 대해서는 [JSON 코덱 레시피](../../json/codec/)를 참조하세요.
+
+<Code code={application} lang="java" title="ProblemDetailsExample.java" />
+
+## 테스트
+
+`TestServer`는 `ProblemDetailsExample.application()`에서 사용 가능한 루프백 포트에서 애플리케이션을 시작하고, 테스트 환경이 닫힐 때 애플리케이션을 종료합니다.
+
+테스트는 HTTP `404`, `application/problem+json` 미디어 타입 및 파싱된 표준과 확장 멤버를 확인합니다. `42` 주위의 따옴표가 JSON 인코딩 및 파싱 과정에서 유지되는지, 그리고 본문이 비공개 실패 메시지를 생략하는지 검증합니다.
+
+<Code code={test} lang="java" title="ProblemDetailsExampleTest.java" />
+
+## 다음 단계
+
+다음으로 [생성된 상태 커스터마이징](../statuses/)을 통해 라우터 실패에 고유한 표현을 부여합니다.

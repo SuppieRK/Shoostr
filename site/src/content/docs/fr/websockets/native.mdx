@@ -1,0 +1,57 @@
+---
+title: "Limiter les messages et demander des événements WebSocket à Jetty"
+description: "Choisissez un sous-protocole WebSocket proposé, contrôlez quand l’écouteur natif demande l’événement suivant, copiez les tampons binaires empruntés et limitez la taille des messages entrants."
+head:
+  - tag: title
+    content: "Demande et limites WebSocket natives | Shoostr"
+next:
+  label: "Exécuter les hooks du cycle de vie et suivre la fin des requêtes"
+  link: ../../lifecycle/hooks/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/11-websockets/src/main/java/io/github/suppierk/shoostr/example/websocket/NativeWebSocketExample.java?raw';
+import test from '../../../../../../examples/11-websockets/src/test/java/io/github/suppierk/shoostr/example/websocket/NativeWebSocketExampleTest.java?raw';
+
+## Description
+
+Choisissez la surcharge native `routes.websocket(...)` lorsque vous avez besoin d'un `Session.Listener` Jetty, d'une demande explicite, d'une sélection de sous-protocole ou de limites de connexion. Appelez `Session.demand()` pour permettre à Jetty de livrer le prochain événement à un écouteur utilisant une demande explicite.
+
+Jetty invoque l'écouteur directement. Gardez les callbacks courts et évitez les blocages. Pour envoyer une réponse à la fois, lancez l'envoi asynchrone dans le callback et appelez `demand()` à nouveau uniquement après que l'écriture ait réussi. Si votre gestionnaire doit attendre une requête de base de données ou une écriture, utilisez des [WebSockets gérés](../managed/).
+
+La usine fonctionne pendant l'admission HTTP et crée un écouteur frais pour chaque connexion acceptée. Copiez toutes les valeurs de chemin ou d'identité dont l'écouteur a besoin avant que l'usine ne retourne. Gardez la requête de poignée de main en cours et la réponse de mise à niveau dans ce callback.
+
+Jetty peut réutiliser le tampon de réception binaire dès que vous terminez le `Callback` passé à `onWebSocketBinary(...)`. Copiez toutes les octets dont vous avez besoin de conserver avant de le terminer. Pour les réponses asynchrones, consultez le [guide de point de terminaison serveur de Jetty](https://jetty.org/docs/jetty/12.1/programming-guide/server/websocket.html#jetty-endpoints) et les [règles d'envoi et de demande partagées par les clients et les serveurs](https://jetty.org/docs/jetty/12.1/programming-guide/client/websocket.html#architecture).
+
+## Exemple
+
+La usine pour `/native/{room}` vérifie la poignée de main avant de créer l'écouteur.
+
+1. Exigez exactement un en-tête `Origin` avec la valeur `https://app.example`. Lancez `ForbiddenException` pour retourner `403` si la vérification échoue.
+2. Exigez que le client propose `chat.v2`. Lancez `BadRequestException` pour retourner `400` si elle est manquante.
+3. Sélectionnez `chat.v2`, puis créez l'écouteur avec un préfixe construit à partir du nom de la pièce capturé.
+
+Shoostr saute les vérifications CORS et CSRF HTTP pour les routes WebSocket reconnues. Utilisez la vérification de l'origine pour l'admission du navigateur. Authentifiez les endpoints privés séparément de la vérification de l'origine et de la sélection du sous-protocole.
+
+Lors de l'ouverture de la session, l'écouteur limite les messages texte et binaires entrants à 64 octets chacun. Pour le texte, la limite compte les octets UTF-8. Jetty permet jusqu'à deux trames de données sortantes en attente d'envoi. Si des producteurs externes envoient en parallèle, bornez leur travail en attente et sérialisez leurs écritures.
+
+L'écouteur appelle `demand()` à l'ouverture. Il préfixe les réponses texte avec le nom de la pièce et copie l'entrée binaire avant d'accuser réception, afin que l'écho puisse utiliser ses propres octets. Après une écriture réussie, l'écouteur appelle `demand()` à nouveau. Si l'écriture échoue, il déconnecte la session. Jetty possède la session et libère ses ressources de transport lorsque la connexion ou l'application se ferme.
+
+Pour activer les WebSockets HTTP/2, appelez `options.setHttp2(true)` avant de construire l'application. Les mises à niveau `GET` HTTP/1.1 restent disponibles.
+
+- Sur HTTP/2, Shoostr exécute la poignée de main pour `CONNECT` étendu avec le protocole `websocket`. Le `CONNECT` ordinaire suit la routage HTTP ordinaire.
+- Inscrivez les routes WebSocket de la même manière pour les deux transports. Shoostr recherche la route avec `GET` et signale la méthode réelle `CONNECT` dans `Request` et `RequestOutcome` pour HTTP/2.
+
+<Code code={application} lang="java" title="NativeWebSocketExample.java" />
+
+## Test
+
+Les tests lancent `NativeWebSocketExample.application()` avec `TestServer` sur un port de boucle locale disponible. Le fixture gère l'arrêt de l'application. Utilisez `openWebSocket(...)` pour envoyer des fragments, lire des réponses complètes et vérifier les codes de fermeture. Les tests l'utilisent pour vérifier la demande répétée, l'écho binaire fragmenté, la limite de 64 octets et les réponses de poignée de main `400` et `403`. Un test utilise `getSubprotocol()` du client JDK pour vérifier que le serveur a sélectionné `chat.v2` parmi les valeurs proposées.
+
+Ces tests exercent les mises à niveau HTTP/1.1. La négociation HTTP/2 nécessite un client qui prend en charge l'extended `CONNECT`.
+
+<Code code={test} lang="java" title="NativeWebSocketExampleTest.java" />
+
+## Étape suivante
+
+Ensuite, [observer la fin de la requête](../../lifecycle/hooks/) pour voir ce que Shoostr rapporte lorsqu'un échange HTTP se termine.

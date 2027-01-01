@@ -1,0 +1,82 @@
+---
+title: "Lire les champs et fichiers d’un formulaire multipart"
+description: "Lisez les champs d’un formulaire multipart et les fichiers envoyés sous le même nom de champ. Fixez des limites explicites et utilisez un stockage temporaire."
+next:
+  label: "Conserver un fichier reçu"
+  link: ../persist-upload/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/05-bodies/src/main/java/io/github/suppierk/shoostr/example/bodies/MultipartExample.java?raw';
+import test from '../../../../../../examples/05-bodies/src/test/java/io/github/suppierk/shoostr/example/bodies/MultipartExampleTest.java?raw';
+
+## Description
+
+Lisez les champs de texte et les fichiers envoyés dans une même requête multipart. Shoostr représente chaque partie de type fichier par un objet `Upload` lié à la requête en cours.
+
+Dans cet exemple, le gestionnaire lit les champs et les fichiers. `MultipartOptions` définit les limites d’analyse et le stockage temporaire. Votre application choisit où enregistrer les fichiers acceptés.
+
+Créez et configurez un objet `MultipartOptions`, puis passez-le à `Options.setMultipart(...)` avant de construire `Shoostr`. La limite par fichier ne peut pas dépasser la limite globale. Si vous voulez abaisser la limite globale en dessous de la limite par fichier, réduisez d’abord cette dernière. Pour augmenter la limite par fichier au-delà de la limite globale, augmentez d’abord la limite globale. Une valeur incorrecte laisse la valeur précédente en place. Passez `null` pour rétablir la valeur par défaut d’une propriété si elle respecte les autres limites.
+
+`Shoostr` copie les paramètres lors de sa construction. Ne les modifiez pas pendant cette copie. Les modifications ultérieures ne s’appliquent qu’aux prochaines applications créées.
+
+| Pour lire | Méthode |
+| --- | --- |
+| Première valeur de texte associée à un nom | `formParam(name)` |
+| Premier fichier envoyé sous un nom donné | `file(name)` |
+| Tous les fichiers envoyés sous le même nom, dans l’ordre d’arrivée | `files(name)` |
+| Tous les fichiers envoyés, regroupés par nom | `files()` |
+| Première valeur d’un en-tête d’une partie de type fichier | `upload.header(name)` |
+| Valeurs d’un en-tête répété dans une partie de type fichier, dans l’ordre d’arrivée | `upload.headers(name)` |
+| Tous les en-têtes conservés pour une partie de type fichier | `upload.headerMap()` |
+
+Utilisez `upload.header("Content-Type")` pour lire le type déclaré par le client pour ce fichier avec ses éventuels paramètres. Le résultat est vide si le client omet l’en-tête. Utilisez `request.header("Content-Type")` pour obtenir le type multipart et le délimiteur de l’ensemble de la requête. Ne vous fiez pas au type de fichier déclaré par le client. Vérifiez le type réel en examinant les octets du fichier.
+
+Même vide, un nom de fichier indique que la partie correspond à un fichier. Pour une requête qui n’est pas multipart, les accesseurs de fichiers renvoient des résultats vides. Consultez les [paramètres de requête](../../request/parameters/) pour lire la chaîne de requête et les formulaires encodés en URL.
+
+Shoostr analyse le corps multipart en entier et valide les métadonnées obligatoires de chaque partie avant de donner accès aux champs ou aux fichiers. Tout passage entre l’analyse multipart et la [lecture en mémoire tampon ou en continu](../buffered/) lève une exception `IllegalStateException`.
+
+Pour les champs de texte, vous pouvez omettre l’en-tête `Content-Type` ou lui donner la valeur `text/plain`. Si vous indiquez un jeu de caractères, utilisez UTF-8. Shoostr décode le texte en UTF-8 et conserve les caractères `+` littéraux.
+
+| Problème | Code d’état de la réponse |
+| --- | --- |
+| Type de média ou jeu de caractères de champ de texte non pris en charge | `415` |
+| Entrée multipart malformée | `400` |
+| Dépassement de la limite configurée pour la taille ou le nombre de parties | `413` |
+
+Le fichier envoyé et ses flux ne sont accessibles que pendant l’exécution du gestionnaire. Lisez-les à ce moment-là ou [enregistrez le fichier](../persist-upload/) avant d’en confier le traitement à une autre tâche. Shoostr supprime les fichiers temporaires non conservés à la fin de l’échange, parfois après réception de la réponse par le client. Tant que le gestionnaire s’exécute, une demande de lecture valide de longueur nulle renvoie `0`, même en fin de flux.
+
+## Exemple
+
+Le point de terminaison lit un titre et résume les fichiers envoyés sous le nom `document`, en affichant notamment chaque octet en hexadécimal. La limite par partie borne la taille de chaque lecture binaire. Pour calculer une somme de contrôle sur un corps de requête brut sans le mettre en mémoire tampon, utilisez la [lecture en continu](../streaming-input/).
+
+Traitez les noms de fichiers reçus comme des métadonnées. Lors de l’enregistrement d’un fichier, choisissez son chemin dans le code de l’application.
+
+L'exemple définit les limites d'analyse suivantes.
+
+| Limite | Valeur |
+| --- | --- |
+| Corps multipart complet | 8 192 octets |
+| Chaque partie fichier ou texte | 1 024 octets |
+| Nombre de parties | 8 |
+| En-têtes par partie | 1 024 octets |
+
+La limite globale inclut les délimiteurs multipart et les en-têtes. L’analyse multipart limite le nombre de parties avec `maxParts`. Les chaînes de requête et les formulaires encodés en URL utilisent `maxParameters`. La limite globale des corps multipart est distincte de `maxRequestBytes`.
+
+L’application crée le répertoire temporaire avant le démarrage. Toute partie contenant un fichier de plus de 128 octets est écrite dans ce répertoire. Ce seuil détermine le mode de stockage de chaque fichier. Pour décider de rejeter ou non la requête, l’analyseur applique les limites du tableau.
+
+<Code code={application} lang="java" title="MultipartExample.java" />
+
+## Test
+
+Les tests HTTP créent l’application avec `MultipartExample.application(directory)`. L’utilitaire `TestServer` la démarre sur un port libre de l’interface de bouclage et l’arrête à sa fermeture.
+
+Les tests envoient de véritables corps multipart avec des champs de texte, plusieurs fichiers sous le même nom, du contenu binaire et un nom de fichier vide. Ils vérifient les quatre limites d’analyse, le code `400` en cas de métadonnées de partie mal formées et le code `415` si la représentation d’un champ de texte n’est pas prise en charge. Ils confirment aussi que l’analyse multipart empêche la lecture en mémoire tampon et la lecture en continu.
+
+Le test du passage au stockage sur disque compte les fichiers temporaires pendant l’exécution du gestionnaire. Un fichier de 128 octets n’en crée aucun, tandis qu’un fichier de 129 octets en crée un. Après la réponse, le test utilise une bibliothèque de test supplémentaire, Awaitility, pour attendre la suppression des fichiers temporaires. Un autre test vérifie que la création de l’application échoue si le répertoire de stockage indiqué est un chemin de fichier ou `null`.
+
+<Code code={test} lang="java" title="MultipartExampleTest.java" />
+
+## Étape suivante
+
+Ensuite, [enregistrez un fichier reçu](../persist-upload/) pour que l’application prenne en charge la conservation de son contenu après acceptation.

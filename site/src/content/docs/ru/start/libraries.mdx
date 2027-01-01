@@ -1,0 +1,106 @@
+---
+title: Установка Shoostr с помощью Maven или Gradle
+description: Добавьте Shoostr в проект на Java 21 с Maven или Gradle. Здесь приведены версии библиотек и примеры импорта BOM.
+---
+
+import { Code } from '@astrojs/starlight/components';
+
+export const { libraries, bom: bomVersion } = SHOOSTR_VERSIONS;
+export const coordinate = (module) => `io.github.suppierk:shoostr-${module}:${libraries[module]}`;
+export const bomCoordinate = `io.github.suppierk:shoostr-bom:${bomVersion}`;
+
+Чтобы обрабатывать HTTP-запросы, установите `shoostr-core`, а для тестирования по HTTP — `shoostr-test`. Для Shoostr нужна Java 21 или более поздняя версия.
+Совместимыми версиями библиотек управляет спецификация зависимостей Shoostr (BOM) [`shoostr-bom`](#bom).
+Используйте текущие настройки журналирования проекта и фреймворк для тестирования, например JUnit Jupiter.
+
+## Библиотеки
+
+В качестве идентификатора группы укажите `io.github.suppierk`. Версии ниже взяты из файлов Gradle, которые использовались при сборке этой документации.
+[Справочник по Java API](../api/) относится к той же сборке.
+
+| Библиотека | Версия | Когда добавлять | Руководство |
+| --- | --- | --- | --- |
+| `shoostr-core` | <code>{libraries.core}</code> | Для маршрутизации HTTP-запросов и отправки ответов. | [Первый HTTP-запрос](../first-request/) |
+| `shoostr-http` | <code>{libraries.http}</code> | Для работы со значениями протокола HTTP отдельно от базового модуля. В состав базового модуля библиотека уже входит. | [Методы HTTP](../../routing/methods/) |
+| `shoostr-test` | <code>{libraries.test}</code> | Для запуска тестов с помощью вспомогательного класса для HTTP-тестов. Подключайте только для тестов. | [Тест первого HTTP-запроса](../first-request/#тест) |
+| `shoostr-pac4j` | <code>{libraries.pac4j}</code> | Для прямой аутентификации с помощью настроенного клиента pac4j. | [Аутентификация с pac4j](../../security/pac4j/), [Защита интерфейса OpenAPI](../../openapi/ui/) |
+| `shoostr-micrometer` | <code>{libraries.micrometer}</code> | Для записи метрик запросов в ваш реестр Micrometer. | [Метрики Micrometer](../../observability/metrics/) |
+| `shoostr-opentelemetry` | <code>{libraries.opentelemetry}</code> | Для трассировки запросов с помощью вашего OpenTelemetry SDK. | [Трассировка с OpenTelemetry](../../observability/tracing/) |
+| `shoostr-openapi` | <code>{libraries.openapi}</code> | Для описания операций или раздачи локальных файлов Swagger UI. | [Документы OpenAPI](../../openapi/documents/), [Интерфейс OpenAPI](../../openapi/ui/) |
+| `shoostr-mcp` | <code>{libraries.mcp}</code> | Для подключения нативного сервера MCP через Streamable HTTP. | [Сервер MCP](../../mcp/server/), [Безопасность](../../mcp/security/), [Взаимодействие с клиентом](../../mcp/interactions/) |
+
+Добавляйте только те модули интеграции, которые планируете настроить. Если нужны дополнительные сторонние зависимости, они перечислены в примечаниях к соответствующим руководствам.
+
+## Примеры подключения зависимостей
+
+### Maven
+
+Добавьте эти зависимости в существующий POM. Для `shoostr-test` оставьте область видимости test.
+
+<Code lang="xml" code={`<dependencies>
+    <dependency>
+        <groupId>io.github.suppierk</groupId>
+        <artifactId>shoostr-core</artifactId>
+        <version>${libraries.core}</version>
+    </dependency>
+    <dependency>
+        <groupId>io.github.suppierk</groupId>
+        <artifactId>shoostr-test</artifactId>
+        <version>${libraries.test}</version>
+        <scope>test</scope>
+    </dependency>
+</dependencies>`} />
+
+### Gradle (Groovy)
+
+<Code lang="groovy" code={`dependencies {
+    implementation '${coordinate('core')}'
+    testImplementation '${coordinate('test')}'
+}`} />
+
+### Gradle (Kotlin DSL)
+
+<Code lang="kotlin" code={`dependencies {
+    implementation("${coordinate('core')}")
+    testImplementation("${coordinate('test')}")
+}`} />
+
+## BOM
+
+Один раз импортируйте `shoostr-bom`, затем объявляйте каждую используемую библиотеку без указания версии. BOM подберёт совместимые версии библиотек.
+
+### Импорт BOM с помощью Maven
+
+Добавьте этот блок импорта в POM и удалите элементы version из объявлений зависимостей Shoostr, которыми управляет BOM.
+
+<Code lang="xml" code={`<dependencyManagement>
+    <dependencies>
+        <dependency>
+            <groupId>io.github.suppierk</groupId>
+            <artifactId>shoostr-bom</artifactId>
+            <version>${bomVersion}</version>
+            <type>pom</type>
+            <scope>import</scope>
+        </dependency>
+    </dependencies>
+</dependencyManagement>`} />
+
+### Импорт BOM с помощью Gradle (Groovy)
+
+<Code lang="groovy" code={`dependencies {
+    implementation platform('${bomCoordinate}')
+    implementation 'io.github.suppierk:shoostr-core'
+    testImplementation 'io.github.suppierk:shoostr-test'
+}`} />
+
+### Импорт BOM с помощью Gradle (Kotlin DSL)
+
+<Code lang="kotlin" code={`dependencies {
+    implementation(platform("${bomCoordinate}"))
+    implementation("io.github.suppierk:shoostr-core")
+    testImplementation("io.github.suppierk:shoostr-test")
+}`} />
+
+## Следующий шаг
+
+[Обработайте первый HTTP-запрос](../first-request/) с помощью базового модуля и тестового HTTP-сервера.

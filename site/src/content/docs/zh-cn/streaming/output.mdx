@@ -1,0 +1,51 @@
+---
+title: "以流式方式发送有限长度的响应"
+description: "分块发送响应，或通过大小受限的缓冲区流式传输输入源。处理器结束前刷新输出，无论成功还是失败都释放输入源。"
+next:
+  label: "推送服务器发送事件（SSE）"
+  link: ../sse/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/10-streaming/finite/src/main/java/io/github/suppierk/shoostr/example/streaming/FiniteStreamingExample.java?raw';
+import test from '../../../../../../examples/10-streaming/finite/src/test/java/io/github/suppierk/shoostr/example/streaming/FiniteStreamingExampleTest.java?raw';
+
+## 说明
+
+在处理器仍在运行时发送输出。通过 `response.startStream(...)` 写入块，或将输入源传递给 `response.input(...)`。两者均绕过有限体大小限制并使用有界输出缓冲区。
+
+缓冲区容量限制了单次可挂起的字节数。大型传输可以刷新并重复使用该缓冲区，只要处理器和传输层保持流打开即可。
+
+- 缓冲区根据需要增长，直到达到其默认容量 8 KiB（8,192 字节），并在填满时自动刷新。
+- 调用 `flush()` 在缓冲区填满之前发送挂起的字节。任何类型的刷新都会等待传输完成对缓冲区的使用。该等待会对处理器施加反向压力。字节稍后可能到达客户端。
+- Shoostr 在处理器返回时发送任何剩余字节。
+- 要更改 Shoostr 的缓冲区容量，请在构建 `new Shoostr(options)` 之前调用 `options.setStreamBufferBytes(16_384)`。Jetty 的原生输出缓冲区设置在传输层应用。参见 [应用程序设置](../../application/server-options/)。
+
+启动流会提交选定的状态和头字段。如果提交后发生失败，Shoostr 将中止传输。参见 [异常恢复](../../errors/exceptions/)。
+
+- 在启动流之前设置状态和头字段。
+- 每个响应选择一个输出模式。对于可替换输出使用 [有限响应体](../../responses/bodies/)，或用于从路径暂存传输的 [文件下载](../../resources/downloads/)。
+- `Stream.write(String)` 始终使用 UTF-8 编码。若要使用其他字符集，请在内容类型中声明它，自行对文本进行编码，然后写入生成的字节。
+
+## 示例
+
+`/chunks` 处理器在写入两条记录之前会刷新 CSV 表头。`/input` 处理器打开报告并将源传递给 `response.input(...)`。该调用在退出时会关闭源，包括读取或写入失败的情况。
+
+- 在处理器活动期间，请在处理器线程上使用响应和流。Shoostr 拥有响应完成的控制权。
+- 在使用完其他输入源后，请关闭它们。
+- 只要 HTTP 交换尚未最终完成，就应保留相应的准入许可。即使处理器已经返回，也要等到传输层完成最后一次写入。请参阅[限制并发流的数量](../../lifecycle/stream-admission/)。
+- 客户端断开连接可能会在输出仍待处理时中止交换。
+
+对于事件分帧和客户端重放，请使用 [服务器发送事件](../sse/)。
+
+<Code code={application} lang="java" title="FiniteStreamingExample.java" />
+
+## 测试
+
+`TestServer` 从 `FiniteStreamingExample.application(report)` 启动应用程序，使用可用的回环端口，并拥有其关闭控制权。测试会比对大于默认有限体限制输入的每一个字节，并确认客户端在处理器暂停时读取了已刷新的 CSV 表头。测试还验证输入源在成功时以及在读取失败中止已提交响应时都会关闭。
+
+<Code code={test} lang="java" title="FiniteStreamingExampleTest.java" />
+
+## 下一步
+
+接下来，[发送服务器发送事件](../sse/) 以在 HTTP 上分帧文本事件流。

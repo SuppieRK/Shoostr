@@ -1,0 +1,52 @@
+---
+title: "Eingaben vom MCP-Client anfordern und Ressourcenabos aktivieren"
+description: "Nutze MCP-Sampling und Formulare für Eingabeanfragen. Sende Protokolle und Fortschritt gezielt an einzelne Clients und aktiviere Ressourcenabos mit Live-Updates und Sitzungsbereinigung."
+head:
+  - tag: title
+    content: "Shoostr-MCP-Client-Input und Ressourcen-Abonnements | Shoostr"
+next:
+  label: "Anwendung starten und sicher beenden"
+  link: ../../lifecycle/shutdown/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/17-mcp/src/main/java/io/github/suppierk/shoostr/example/mcp/McpInteractionsExample.java?raw';
+import test from '../../../../../../examples/17-mcp/src/test/java/io/github/suppierk/shoostr/example/mcp/McpInteractionsExampleTest.java?raw';
+
+## Beschreibung
+
+Ein MCP-Server kann einen verbundenen Client um Eingaben bitten oder ihn über geänderte Ressourcen informieren. Bei der Elicitation erfasst der Client strukturierte Eingaben. Beim Sampling erzeugt er eine Nachricht. Über Ressourcenabonnements kann er sich über Änderungen benachrichtigen lassen.
+
+Füge die optionale `shoostr-mcp`-Bibliothek hinzu. Siehe [Maven und Gradle Installation](../../start/libraries/).
+
+Der installierte Provider `Mcp` verbindet die nativen SDK-Callbacks mit dem HTTP-Endpunkt der Anwendung. `McpHttpSecurity` legt die Zugangsregeln fest. `McpIdentity` repräsentiert den zugelassenen Aufrufer, ohne das aktuelle HTTP-Anfrageobjekt zu speichern. Das Beispiel prüft vor jeder optionalen Interaktion, welche Funktionen der Client unterstützt.
+
+Implementiere die nativen MCP-Callbacks für Eingabeanforderungen und Benachrichtigungen an Ressourcenabonnenten. Prüfe vor [Formularabfragen](https://modelcontextprotocol.io/specification/2025-11-25/client/elicitation) oder [Sampling](https://modelcontextprotocol.io/specification/2025-11-25/client/sampling), welche Funktionen der Client anbietet. Seine Richtlinien regeln Zustimmung, Benutzerinteraktion und Modellzugriff. Beim Sampling lässt du den Client eine Nachricht generieren. Shoostr selbst stellt kein Modell bereit.
+
+Das öffentliche Beispiel gibt nur einen nicht vertraulichen Dienststatus weiter. Weder der MCP-Endpunkt noch der HTTP-Handler für Statusänderungen verlangen eine Authentifizierung. Schütze beide, bevor du private Operationen oder benutzerspezifische Daten einführst. Die [Anleitung zur MCP-Sicherheit](../security/) erklärt die Identitätsprüfung und die Zuordnung von Sitzungen. Im Formular zur Zielgruppe wählst du zwischen Entwicklung und Betrieb. Es fragt nie nach Passwörtern, API-Schlüsseln oder Zugriffstokens.
+
+## Beispiel
+
+Das Tool erfasst den aktuellen Status, lässt den Client die Zielgruppe auswählen und fordert eine darauf abgestimmte Zusammenfassung an. Bei Ablehnung oder Abbruch übernimmt es die Formularantwort ohne anschließendes Sampling. Es prüft akzeptierte Eingaben und lehnt leere oder nicht als Text vorliegende Zusammenfassungen ab. Der Server wartet höchstens zwei Minuten auf jede Clientantwort. Der Client kann ein kürzeres Zeitlimit setzen.
+
+Nur der aufrufende Client erhält die MCP-Protokolle und Fortschrittsmeldungen. Mit dem vom Aufrufer übergebenen `progressToken` meldet der Server den Start, die Bestätigung der Zielgruppe und die Fertigstellung der Zusammenfassung. Ohne Token gibt es keine Fortschrittsmeldungen.
+
+Der HTTP-Handler für Aktualisierungen lehnt ungültigen Statustext mit `BadRequestException` und `400` ab. Nach dem Entfernen äußerer Leerzeichen akzeptiert er eine nicht leere Statuszeile mit höchstens 80 UTF-16-Codeeinheiten. Nach der Aktualisierung des gemeinsamen Werts benachrichtigt er über den geliehenen Verwaltungszugriff `mcp.server()` die Abonnenten von `status://current`. Die Ressource unterstützt Abonnements, aber keine Änderungen der Ressourcenliste. Eine Benachrichtigung meldet nur eine Änderung und übermittelt keinen dauerhaften Verlauf. Bei überlappenden Aktualisierungen kann der nächste Lesezugriff bereits einen neueren Wert liefern. Shoostr übernimmt die Bereinigung des nativen Servers. Schließe den geliehenen Server daher nicht selbst.
+
+Die Antwort `CANCEL` auf eine Eingabeanforderung beendet im Beispiel den Ablauf zur Erstellung der Zusammenfassung. Beliebige Java-Aufgaben lassen sich damit nicht zwangsweise abbrechen. Bei einem Verbindungsabbruch des HTTP-Streams laufen native Aufgaben der Sitzung weiter. Beim expliziten Löschen der Sitzung und beim Herunterfahren der Anwendung endet die Zuständigkeit des Adapters. Er bricht die von ihm verwalteten Aufgaben ab, kann aber das Ende externer Vorgänge nicht erzwingen. Der [Leitfaden zum Transport](../server/) erläutert auch, warum SSE-Ereignisse nicht erneut übertragen werden.
+
+Weitere native SDK-Funktionen findest du in den Protokollreferenzen zu [Client Roots](https://modelcontextprotocol.io/specification/2025-11-25/client/roots), [Vervollständigung von Argumenten für Prompts und Ressourcenvorlagen](https://modelcontextprotocol.io/specification/2025-11-25/server/utilities/completion) und [URL-Elicitation](https://modelcontextprotocol.io/specification/2025-11-25/client/elicitation). Roots erzwingen keine Dateisystem-Sandbox. Die Annahme einer URL-Anfrage dokumentiert die Zustimmung, belegt aber nicht den Abschluss eines externen Vorgangs.
+
+<Code code={application} lang="java" title="McpInteractionsExample.java" />
+
+## Test
+
+`TestServer` ist die HTTP-Testumgebung. Sie startet die Anwendung auf einem freien Loopback-Port und übernimmt das Herunterfahren.
+
+Die echten SDK-Clients liefern vorab festgelegte Formular- und Sampling-Antworten, prüfen clientspezifische Benachrichtigungen und erhalten nach HTTP-Aktualisierungen Meldungen über Ressourcenänderungen. Die Tests decken auch fehlende Funktionen, Ablehnung und Abbruch, ungültige Antworten, Ab- und Wiederanmeldung von Abonnements, explizite Sitzungslöschung und das serverseitige Schließen des Streams bei weiterhin offenem HTTP-Client ab. Kein externer Modellanbieter wird kontaktiert.
+
+<Code code={test} lang="java" title="McpInteractionsExampleTest.java" />
+
+## Nächster Schritt
+
+[Prüfe als Nächstes die Freigabe von Ressourcen](../../lifecycle/shutdown/), um die Lebensdauer der Anwendung und des nativen SDK aufeinander abzustimmen.

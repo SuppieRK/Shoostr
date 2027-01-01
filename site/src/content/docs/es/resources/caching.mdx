@@ -1,0 +1,53 @@
+---
+title: "Gestionar rangos de bytes de archivos y solicitudes condicionales"
+description: "Sirve un único intervalo de bytes de un archivo, valida If-None-Match y usa un identificador de versión fuerte para If-Range. Distingue los validadores HTTP de la caché de la aplicación."
+next:
+  label: "Servir archivos estáticos y recursos del classpath"
+  link: ../static/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/09-resources/src/main/java/io/github/suppierk/shoostr/example/resources/FileCachingExample.java?raw';
+import test from '../../../../../../examples/09-resources/src/test/java/io/github/suppierk/shoostr/example/resources/FileCachingExampleTest.java?raw';
+
+## Descripción
+
+Permitir a los clientes reutilizar un archivo que ya tienen o reanudar una descarga interrumpida. Servir el archivo seleccionado por la aplicación con `response.file(...)`. Shoostr proporciona validadores de archivos, evalúa encabezados condicionales y puede servir un rango de bytes a la vez. El cliente gestiona sus copias almacenadas.
+
+Para el endpoint `GET` de abajo, Shoostr verifica las condiciones previas antes de considerar un rango. Una condición previa fallida impide una respuesta parcial. `If-Match` tiene prioridad sobre `If-Unmodified-Since`, y `If-None-Match` tiene prioridad sobre `If-Modified-Since`.
+
+| Condición de solicitud | Respuesta |
+|--------------------------------------------------------------------|---------------------------------------------------|
+| `If-None-Match` coincidente, o una fecha inalterada elegible | `304` sin cuerpo ni `Content-Type` |
+| Una condición previa `If-Match` o `If-Unmodified-Since` elegible falla | `412` sin cuerpo |
+| Un rango de bytes satisfactorio | `206` con `Content-Range` y los bytes seleccionados |
+| Un rango válido pero insatisfactorio | `416` con `Content-Range: bytes */length` |
+| Rangos no soportados, múltiples o malformados | La representación completa `200` |
+
+Shoostr considera `Range` solo para solicitudes `GET` cuya respuesta tendría de otro modo el estado `200`.
+
+Un [ETag fuerte](https://www.rfc-editor.org/rfc/rfc9110.html#section-8.8.1) identifica una revisión exacta y debe cambiar siempre que cambien los bytes del archivo. Cuando una solicitud incluye `If-Range`, Shoostr honra el rango solo si el encabezado coincide con el ETag fuerte actual del archivo. Una etiqueta débil, una etiqueta no coincidente o una fecha en `If-Range` resulta en el archivo completo.
+
+Mantenga el archivo seleccionado disponible y estable hasta que se complete la transferencia. Consulte [descargas de archivos](../downloads/).
+
+## Ejemplo
+
+El ejemplo sirve una revisión fija de archivo. Establece el ETag fuerte `"revision-1"` antes de seleccionar el archivo para que un cliente pueda enviar esa etiqueta en `If-Range`.
+
+Utilice ese literal únicamente para la revisión fija en este ejemplo. Para un archivo cambiante, proporcione una etiqueta fuerte vinculada a la revisión o permita que Shoostr genere los validadores.
+
+Las respuestas de archivo y los [montajes estáticos](../static/) manejan las solicitudes condicionales. Verifique la autorización antes de seleccionar un archivo privado, incluyendo para solicitudes condicionales y de rango.
+
+<Code code={application} lang="java" title="FileCachingExample.java" />
+
+## Prueba
+
+`TestServer` inicia la aplicación desde `FileCachingExample.application(file)` en un puerto libre de la interfaz de bucle local y la detiene al cerrar el entorno de prueba.
+
+Las pruebas utilizan un archivo de diez bytes para verificar los bytes exactos devueltos para un rango seleccionado o una respuesta completa. Verifican que las condiciones de ETag tengan prioridad sobre las condiciones de fecha y que una precondición fallida devuelva `412` antes de la selección de rango.
+
+<Code code={test} lang="java" title="FileCachingExampleTest.java" />
+
+## Siguiente paso
+
+A continuación, [sirva recursos estáticos](../static/) para montar una colección de directorios o recursos del classpath.

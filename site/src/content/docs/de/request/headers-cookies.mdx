@@ -1,0 +1,52 @@
+---
+title: "Werte von Cookies und Anfrage-Headern lesen"
+description: "Lies einzelne oder wiederholte Anfrage-Header und Cookies nach ihren jeweiligen Regeln für Namen und Dekodierung aus."
+next:
+  label: "Cookie in der Antwort setzen oder löschen"
+  link: ../../responses/cookies/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/04-request/src/main/java/io/github/suppierk/shoostr/example/request/HeadersCookiesExample.java?raw';
+import test from '../../../../../../examples/04-request/src/test/java/io/github/suppierk/shoostr/example/request/HeadersCookiesExampleTest.java?raw';
+
+## Beschreibung
+
+Bei Headernamen spielt die Groß- und Kleinschreibung keine Rolle, bei Cookie-Namen schon. Shoostr liest Cookie-Werte ohne URL-Dekodierung. Clients senden Cookies im Header `Cookie`. Prüfe Zugangsdaten aus Headern oder Cookies per [Authentifizierung](../../security/authentication/), bevor du der angegebenen Identität vertraust.
+
+Das Beispiel für Benutzereinstellungen liest Header und Cookies aus dem `Request`-Objekt des Handlers und zeigt die Rückgabewerte der einzelnen Zugriffsmethoden.
+
+| Quelle | Erster Wert nach Name | Alle Werte für einen Namen in Ankunftsreihenfolge | Alle Einträge |
+|--------|---------------------|-------------------------------------------|---------------|
+| Header | `header(...)` | `headers(...)` | `headerMap()` |
+| Cookie | `cookie(...)` | `cookies(...)` | `cookieMap()` |
+
+Auch `headerMap()` ignoriert bei der Suche die Groß- und Kleinschreibung. Wiederholte Headerzeilen behalten ihre Reihenfolge und ein Komma innerhalb eines Felds bleibt Teil des Werts. So bleibt `first,second` ein einzelner Wert.
+
+Die Zugriffsmethoden für Cookies unterscheiden zwischen `theme` und `Theme`. Ein Wert wie `a+b%2F` bleibt unverändert. Mit `cookies(...)` oder `cookieMap()` liest du mehrere Werte zum selben Namen. Ein HTTP/2-Client kann Cookies auf mehrere `Cookie`-Felder verteilen. Shoostr fasst sie zu einem Feld zusammen, sodass `header("Cookie")` alle Cookies zurückgibt.
+
+Lehne mehrdeutige Duplikate ab, wenn der Cookie-Wert eine Sicherheitsentscheidung beeinflusst.
+
+## Beispiel
+
+Der Endpunkt `/preferences` zeigt alle drei Zugriffsarten für `X-Label` und die nicht sicherheitsrelevante Einstellung `theme`. Er findet `X-Label` in der Header-Map über den Schlüssel `x-LaBeL`. Über die [API für Antwort-Cookies](../../responses/cookies/) kannst du Cookies setzen oder löschen.
+
+Die Header-Sammlungen erfassen die Felder bei der Erstellung nach der nativen Anpassung. Für das Einlesen der Cookies gilt die konfigurierte Transportrichtlinie.
+
+Die Standardrichtlinie für Cookies kann fehlerhafte Fragmente verwerfen oder Anführungszeichen um Werte entfernen. Verlasse dich deshalb nicht darauf, dass jedes fehlerhafte Cookie abgelehnt wird. Bewahre eine [Momentaufnahme](../state/) auf, falls du die Werte nach Abschluss der Anfrage noch brauchst.
+
+<Code code={application} lang="java" title="HeadersCookiesExample.java" />
+
+## Test
+
+Die HTTP-Tests erstellen die Anwendung mit `HeadersCookiesExample.application()`. `TestServer` startet sie auf einem freien Loopback-Port und beendet sie beim Schließen der Testumgebung.
+
+Die Tests unterscheiden leere Header- und Cookie-Werte von fehlenden Werten. Sie prüfen, dass die Headersuche auch beim Map-Zugriff Groß- und Kleinschreibung ignoriert, wiederholte Feldzeilen ihre Reihenfolge behalten und durch Kommas getrennter Text ein einzelner Wert bleibt. Die Cookie-Tests prüfen exakte Namen, doppelte Namen und prozentkodierten Text.
+
+Sowohl Maps als auch ihre Wert-Listen sind unveränderlich. Die Tests überprüfen auch die von `headers(...)` und `cookies(...)` zurückgegebenen Listen.
+
+<Code code={test} lang="java" title="HeadersCookiesExampleTest.java" />
+
+## Nächster Schritt
+
+[Setze oder lösche als Nächstes ein Antwort-Cookie](../../responses/cookies/), um Daten zu verwalten, die der Client später zurücksenden kann.

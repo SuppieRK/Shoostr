@@ -1,0 +1,57 @@
+---
+title: "서버 전송 이벤트(SSE) 보내기"
+description: "이름, ID, 재시도 간격 힌트, 하트비트를 포함한 SSE를 텍스트로 전송합니다. 애플리케이션이 관리하는 이벤트 피드에서 Last-Event-ID를 기준으로 전송을 재개합니다."
+next:
+  label: "객체를 서버 전송 이벤트(SSE)로 보내기"
+  link: ../sse-objects/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/10-streaming/sse/src/main/java/io/github/suppierk/shoostr/example/sse/SseFeedExample.java?raw';
+import test from '../../../../../../examples/10-streaming/sse/src/test/java/io/github/suppierk/shoostr/example/sse/SseFeedExampleTest.java?raw';
+
+## 설명
+
+서버 보낸 이벤트 (SSE)는 열린 HTTP 응답을 통해 서버가 텍스트 이벤트를 보낼 수 있게 합니다. `SseEvent`는 데이터를 운반하며 이름, ID 및 재시도 힌트를 포함할 수 있습니다. 이 예제는 이벤트 프레임을 전송하며, 클라이언트가 재연결할 때 보낸 커서에서 피드를 재개하는 방법을 보여줍니다.
+
+1. `routes.sse(...)`를 사용하여 GET 라우트를 등록합니다.
+2. 요청을 검증한 후 `startEventStream()`을 호출하여 응답을 확정합니다.
+3. 데이터만 포함하려면 `send(String)`을 호출하거나, 선택 필드를 포함하려면 `send(SseEvent)`를 호출합니다. 다중 줄 데이터의 각 줄은 같은 이벤트 내에서 별도의 `data:` 필드가 됩니다.
+
+페이로드 는 UTF-8 텍스트입니다. 코덱을 사용하여 Java 객체를 인코딩하려면 [객체 이벤트](../sse-objects/)를 사용하세요.
+
+핸들러는 `comment(...)`와 `heartbeat()`를 호출할 타이밍을 선택합니다. 각 호출은 프레임을 플러시하며, 클라이언트는 이벤트 분배 시 두 항목을 무시합니다. 핸들러를 활성 상태로 유지하여 계속 작성하세요. 핸들러가 반환되면 Shoostr가 스트림을 종료합니다. [스트리밍 수명 및 백프레셔 규칙](../output/)을 참조하세요.
+
+열린 피드는 핸들러 작업을 점유합니다. 장기간 지속되는 피드의 경우 [실행 모드](../../lifecycle/executors/)를 선택하고 [동시 스트림 제한](../../lifecycle/stream-admission/)을 고려하세요.
+
+- 이벤트 이름과 ID는 한 줄에 유지하며 NUL 문자를 제외합니다.
+- 비음수 재시도 지속 시간을 설정합니다. Shoostr는 이를 밀리초 단위로 전송합니다.
+- ID는 텍스트입니다. 예제는 이를 피드 내의 정수 위치로 해석합니다.
+
+클라이언트가 재연결할 때, `Request`에서 `Last-Event-ID` 헤더를 읽어 해당 애플리케이션이 유지하는 역사에서 다음 항목을 찾습니다. 애플리케이션이 어떤 커서를 허용하고 무엇을 재생할지 결정합니다.
+
+## 예제
+
+- `/events`는 데이터, 주석, 심박수 및 ID와 재시도 힌트가 있는 이름 지정 이벤트를 보냅니다. 핸들러는 각 요청마다 동일한 데모 프레임을 보내므로, 재연결하는 브라우저가 다시 받을 수 있습니다.
+- `/replay`는 고정된 세 항목 피드 내의 커서로 `Last-Event-ID`를 사용합니다.
+
+| `/replay`의 커서 | 결과 |
+| --- | --- |
+| 없거나 `0`으로 파싱됨 | 세 항목 모두를 보냅니다. |
+| `1` 또는 `2`로 파싱됨 | 그 ID 이후의 항목만 보냅니다. |
+| 최종 항목인 `3`으로 파싱됨 | 이벤트 스트림을 열지 않고 `204 No Content`를 반환합니다. |
+| 정수로 파싱되지 않거나 `0`에서 `3` 범위를 벗어남 | `400 Bad Request`를 반환합니다. 스트림을 열기 전에 핸들러가 `BadRequestException`을 던집니다. |
+
+`204`는 `EventSource`가 재연결을 중단하도록 합니다. [HTML 표준](https://html.spec.whatwg.org/multipage/server-sent-events.html)을 참조하세요. 견고한 역사와 중복 처리는 애플리케이션의 책임입니다. 커밋 후 전송 실패는 스트림을 중단합니다. [예외 복구](../../errors/exceptions/)를 참조하세요.
+
+<Code code={application} lang="java" title="SseFeedExample.java" />
+
+## 테스트
+
+`TestServer`는 `SseFeedExample.application()`에서 사용 가능한 루프백 포트에서 애플리케이션을 시작하며 종료를 담당합니다. 테스트는 완전한 와이어 프레임을 비교하고, 누락된 커서가 첫 번째 항목에서 시작하는지 확인하며, 커서 `1`이 항목 `2`에서 재개되는지 확인합니다. 또한 잘못된 입력에 대한 `400`과 마지막 항목 이후의 본문이나 `Content-Type`이 없는 `204`를 확인합니다.
+
+<Code code={test} lang="java" title="SseFeedExampleTest.java" />
+
+## 다음 단계
+
+다음으로, [객체 이벤트 전송](../sse-objects/)을 통해 이벤트 페이로드에 코덱을 적용합니다.

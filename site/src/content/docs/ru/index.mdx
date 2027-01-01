@@ -1,0 +1,128 @@
+---
+title: Веб-фреймворк на Java для создания HTTP API
+description: Создавайте HTTP API с помощью Shoostr, веб-фреймворка для Java 21 на базе Jetty. Полные примеры с HTTP-тестами покажут, как регистрировать маршруты цепочкой вызовов, работать с типизированными телами запросов и ответов и передавать данные потоком.
+template: splash
+head:
+  - tag: meta
+    attrs:
+      property: og:type
+      content: website
+  - tag: script
+    attrs:
+      type: application/ld+json
+    content: |
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareSourceCode",
+        "name": "Shoostr",
+        "description": "Веб-фреймворк на Java для создания HTTP API на базе Jetty.",
+        "url": "https://suppierk.github.io/Shoostr/ru/",
+        "codeRepository": "https://github.com/SuppieRK/Shoostr",
+        "programmingLanguage": "Java",
+        "license": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+hero:
+  title: Ваш HTTP API на чистой Java.
+  tagline: >-
+    Веб-фреймворк на Java для создания HTTP API на базе <a href="https://jetty.org/">Jetty</a>.
+  actions:
+    - text: Создать первую конечную точку
+      link: start/first-request/
+      icon: right-arrow
+      variant: primary
+pagefind: false
+---
+
+import { Code } from '@astrojs/starlight/components';
+import { reasonExamples } from '../../../homepage-example.mjs';
+
+<div className="landing-content not-content">
+  <section aria-labelledby="why-shoostr">
+    <h2 id="why-shoostr">Почему Shoostr?</h2>
+    <div className="landing-reasons">
+      <div>
+        <div><h3>Маршруты на чистой Java</h3><p>Свяжите путь с обработчиком <a href="routing/methods/">одним вызовом метода</a>. Аннотации не нужны.</p></div>
+        <Code code={reasonExamples.routes} lang="java" meta="wrap {3-4}" />
+      </div>
+      <div>
+        <div><h3>Примеры, которые можно запустить</h3><p>В каждом практическом руководстве вы найдёте готовое приложение и <a href="start/first-request/">HTTP-тест к нему</a>.</p></div>
+        <Code code={reasonExamples.test} lang="java" meta="wrap {5-8}" />
+      </div>
+      <div>
+        <div><h3>Привычная библиотека JSON</h3><p>Напишите небольшой <a href="json/codec/">кодек</a> для библиотеки, которой уже пользуетесь.</p></div>
+        <Code code={reasonExamples.json} lang="java" meta="wrap {2,4-5}" />
+      </div>
+      <div>
+        <div><h3>Общие правила для группы маршрутов</h3><p>Настройте <a href="errors/exceptions/">ответы при ошибках</a> для всей группы. В этом примере, если перестроение уже идёт, <code>Jobs.rebuild</code> выбрасывает исключение, а клиент получает код 409.</p></div>
+        <Code code={reasonExamples.group} lang="java" meta="wrap {4-6}" />
+      </div>
+      <div>
+        <div><h3>Данные в реальном времени</h3><p>Отправляйте <a href="streaming/sse/">события с сервера</a> или откройте соединение <a href="websockets/managed/">WebSocket</a>.</p></div>
+        <Code code={reasonExamples.events} lang="java" meta="wrap {3-7}" />
+      </div>
+      <div>
+        <div><h3>Прямой доступ к Jetty</h3><p><a href="application/native-configuration/">Настройте сервер напрямую</a> перед запуском.</p></div>
+        <Code code={reasonExamples.jetty} lang="java" meta="wrap {2-3}" />
+      </div>
+    </div>
+  </section>
+  <section aria-labelledby="choose-task">
+    <h2 id="choose-task">Что вы хотите создать?</h2>
+    <div className="landing-projects">
+      <div>
+        <div><h3>JSON API</h3><p>Принимайте и возвращайте объекты.</p></div>
+        <ol>
+          <li><a href="json/codec/">Читать и записывать JSON</a></li>
+          <li><a href="request/parameters/">Читать параметры</a></li>
+          <li><a href="errors/problem-details/">Возвращать понятные сообщения об ошибках</a></li>
+          <li><a href="openapi/documents/">Документировать API</a></li>
+        </ol>
+      </div>
+      <div>
+        <div><h3>Панель мониторинга</h3><p>Обновления сразу поступают в браузер.</p></div>
+        <ol>
+          <li><a href="streaming/sse/">Отправлять события</a></li>
+          <li><a href="streaming/sse-objects/">Передавать объекты в событиях</a></li>
+          <li><a href="lifecycle/stream-admission/">Ограничивать число открытых потоков</a></li>
+        </ol>
+      </div>
+      <div>
+        <div><h3>Чат</h3><p>Сообщения передаются в обе стороны.</p></div>
+        <ol>
+          <li><a href="websockets/managed/">Обрабатывать сообщения</a></li>
+          <li><a href="websockets/objects/">Обмениваться объектами</a></li>
+          <li><a href="security/login-logout/">Настроить вход в систему</a></li>
+        </ol>
+      </div>
+      <div>
+        <div><h3>Файловый сервис</h3><p>Принимайте файлы и отдавайте их для скачивания.</p></div>
+        <ol>
+          <li><a href="bodies/multipart/">Читать загруженные файлы</a></li>
+          <li><a href="bodies/persist-upload/">Сохранять файлы</a></li>
+          <li><a href="resources/downloads/">Отдавать файлы для скачивания</a></li>
+        </ol>
+      </div>
+      <div>
+        <div><h3>MCP-сервер</h3><p>Предоставьте приложениям на базе ИИ инструменты, которые они смогут вызывать.</p></div>
+        <ol>
+          <li><a href="mcp/server/">Предоставить инструменты</a></li>
+          <li><a href="mcp/security/">Защитить доступ</a></li>
+          <li><a href="mcp/interactions/">Запросить данные у клиента</a></li>
+        </ol>
+      </div>
+      <div>
+        <div><h3>После запуска</h3><p>Следите за поведением приложения в рабочей среде.</p></div>
+        <ol>
+          <li><a href="observability/metrics/">Собирать метрики запросов</a></li>
+          <li><a href="observability/tracing/">Трассировать запросы</a></li>
+          <li><a href="lifecycle/shutdown/">Безопасно завершать работу</a></li>
+        </ol>
+      </div>
+    </div>
+  </section>
+  <section aria-labelledby="application-fit">
+    <h2 id="application-fit">Перед началом работы</h2>
+    <p>Понадобится Java 21 или более поздняя версия. <a href="start/libraries/">Установите Shoostr с помощью Maven или Gradle</a>.</p>
+    <p>Shoostr распространяется по лицензии <a href="https://github.com/SuppieRK/Shoostr/blob/main/LICENSE">Apache 2.0</a>.</p>
+  </section>
+</div>

@@ -1,0 +1,54 @@
+---
+title: "テキスト、バイト列、HEAD レスポンスを送信する"
+description: "レスポンスのステータスを設定し、指定した文字セットでテキストをエンコードするか、既存のバイト列を送信します。空のレスポンスや HEAD への応答も返せます。"
+next:
+  label: "リクエストボディをテキストやバイト列として読み取る"
+  link: ../../bodies/buffered/
+prev:
+  label: "リクエストパラメーターを読み取る"
+  link: ../../request/parameters/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/06-responses/src/main/java/io/github/suppierk/shoostr/example/responses/ResponseBodyExample.java?raw';
+import test from '../../../../../../examples/06-responses/src/test/java/io/github/suppierk/shoostr/example/responses/ResponseBodyExampleTest.java?raw';
+
+## 説明
+
+レスポンスボディの送信方法を決定します。UTF-8 には `text(value)`、異なるエンコーディングには `text(value, charset)`、アプリケーションで既にエンコードしたバイトには `body(...)` を使用します。ステータスは `status(...)` で設定します。例えば、`201` には `status(HttpStatusCodes.CREATED.value())` を使用します。
+
+テキストヘルパーは、ボディをエンコードするために使用する文字セットで `Content-Type` を設定します。エンコーディングは `String.getBytes(Charset)` に従い、不正またはマッピングできない入力に対して置換バイトを使用します。Java オブジェクトには [明示的な JSON コーデック](../../json/codec/) を使用します。
+
+エンコードされたバイトには、ボディを記述する `MediaType` を渡します。`MediaType.of(...)` は裸の `type/subtype` を正規化し、パラメータ、範囲、ワイルドカード、および前後の空白を拒否します。`withCharset(...)` でバイトに文字セットを付与します。`body(...)` に渡す前に、その文字セットでバイトをエンコードします。任意のパラメータには `String` コンテンツタイプオーバーロードを使用します。`body(...)` はバイト配列のコピーを行うため、後の配列の変更はレスポンスに影響しません。
+
+[`HEAD` ルートを明示的に登録します](../../routing/methods/)。Shoostr は選択した表現のメタデータを送信しますが、ボディは送信しません。
+
+`204`、`205`、および `304` についてはボディを未設定のままにします。`HEAD` 以外のリクエストに対して、完了時にステージされた非空のボディが検出された場合、Shoostr はデフォルトのエラーハンドリングにより `500` を返します。クライアントが既存の表現を再利用できる場合の条件付き `GET` または `HEAD` には [`304 Not Modified`](https://www.rfc-editor.org/rfc/rfc9110.html#section-15.4.5) を使用してください。
+
+## 実装例
+
+メッセージエンドポイントは UTF-8 テキストで `201` を返し、`/bytes` はバイナリデータを、`/latin1` はテキストヘルパーを使用して ISO-8859-1 を選択します。DELETE ハンドラーは `204` を返し、`/message` に対する一致する `GET` および `HEAD` ハンドラーは同じ表現を選択し、HEAD は送信されるバイトを抑制します。
+
+この例では、`maxResponseBytes` を使用して有限のレスポンスボディを 64 バイトに制限します。バイト配列がこの制限を超えると、`body(...)` はステージされた出力を置換する前に `IllegalArgumentException` をスローします。
+
+有限の出力は、ハンドラーが正常に返されるまでステージされたままになります。別のボディを選択すると、以前のものに置換されます。レスポンスがコミットされると、そのステータス、ヘッダー、およびすでに送信されたバイトは置換できません。エラーが発生した場合に Shoostr が送信できる内容は [例外回復](../../errors/exceptions/) を参照してください。
+
+`Response` はリクエスト処理中に担当スレッドからのみ使用してください。レスポンスの完了処理とクローズは Shoostr が行います。
+
+ファイル出力とその長い転送ライフタイムには、[ダウンロードレシピ](../../resources/downloads/) を使用してください。ハンドラー実行中の増分出力には、[レスポンスストリーミング](../../streaming/output/) を使用してください。
+
+<Code code={application} lang="java" title="ResponseBodyExample.java" />
+
+## テスト
+
+HTTP テストは、`ResponseBodyExample.application()` でアプリを作成します。`TestServer` は利用可能なループバックポートでそれを起動し、フィクスチャが閉じられたときにシャットダウンします。
+
+テストは、UTF-8 テキスト、ISO-8859-1 テキスト、およびバイナリ出力の正確なバイトと `Content-Type` を比較します。ボディが未設定の場合に `204`、`205`、`304` がコンテンツを送信せず、ハンドラーが非空のボディをステージした場合に `500` を生成することをチェックします。`HEAD` テストは、レスポンスボディが空である場合、`Content-Length` と `Content-Type` が `GET` 表現を記述することをチェックします。
+
+サイズ制限のテストでは 0 バイトと 64 バイトを受け入れます。65 バイトのボディが拒否された場合、ステージされたコンテンツと `Content-Type` は保持されます。別のテストでは、`body(...)` がレスポンスをコミットしないことを、そしてソース配列の変更がステージされたバイトを保持することを検証します。
+
+<Code code={test} lang="java" title="ResponseBodyExampleTest.java" />
+
+## 次のステップ
+
+次に、[リクエストボディのテキストとバイトを読み取る](../../bodies/buffered/) ことで有界なペイロードを受け入れます。

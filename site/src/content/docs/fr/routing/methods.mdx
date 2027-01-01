@@ -1,0 +1,50 @@
+---
+title: "Enregistrer des méthodes HTTP"
+description: "Enregistrez des gestionnaires par méthode HTTP, traitez HEAD et OPTIONS et distinguez les réponses 404 et 405."
+next:
+  label: "Comparer les chemins et extraire les paramètres"
+  link: ../patterns/
+prev:
+  label: "Traiter votre première requête HTTP"
+  link: ../../start/first-request/
+---
+
+import { Code } from '@astrojs/starlight/components';
+import application from '../../../../../../examples/03-routing/src/main/java/io/github/suppierk/shoostr/example/routing/MethodsExample.java?raw';
+import test from '../../../../../../examples/03-routing/src/test/java/io/github/suppierk/shoostr/example/routing/MethodsExampleTest.java?raw';
+
+## Description
+
+Un même chemin peut prendre en charge plusieurs méthodes HTTP. Pour chaque méthode, enregistrez un gestionnaire, la fonction de rappel Java qui prépare la réponse. Dans cet exemple, `GET /notes` renvoie du texte et `POST /notes` renvoie `201`.
+
+Si Shoostr ne reconnaît pas la méthode, par exemple `FOO` ou `get` en minuscules, il renvoie `501` quel que soit le chemin. Pour les méthodes reconnues, Shoostr renvoie `404` si aucune route ne correspond au chemin. Si le chemin correspond à des routes mais qu’aucune ne prend en charge la méthode demandée, Shoostr renvoie `405` avec un en-tête `Allow`.
+
+Pour les routes ordinaires, `Allow` énumère les méthodes enregistrées sur toutes les routes qui [correspondent au chemin complet](../patterns/), y compris les moins spécifiques.
+
+Personnalisez la réponse générée à l’aide d’une [fonction de rendu associée au code d’état](../../errors/statuses/).
+
+Une route ordinaire enregistrée pour `GET` ne traite que les requêtes `GET`. Dans l’exemple, `/read-only` renvoie `405` pour `HEAD` comme pour `OPTIONS`. Enregistrez explicitement ces méthodes là où vous en avez besoin.
+
+Les [points de montage de ressources statiques](../../resources/static/) prennent en charge `HEAD` pour les fichiers existants. Une [politique CORS](../../security/cors/) peut répondre directement à une requête préliminaire autorisée avec le code `204`.
+
+Utilisez les [API WebSocket](../../websockets/managed/) pour enregistrer les demandes d’ouverture de connexion WebSocket. Shoostr traite [la méthode `CONNECT` étendue de HTTP/2 pour WebSocket](../../websockets/native/) séparément du routage ordinaire de `CONNECT`.
+
+## Exemple
+
+L’exemple enregistre sept méthodes sur `/notes` avant le démarrage. Le gestionnaire `HEAD` définit `X-Notes-Mode` et renvoie un corps vide. Le gestionnaire `OPTIONS` renvoie `204` et indique dans `Allow` les méthodes enregistrées sur `/notes`.
+
+Utilisez `route(...)` pour les méthodes qui ne disposent pas d’un raccourci dédié. Dans cet exemple, on passe la constante `HttpMethods.PROPFIND` pour enregistrer `/properties`. La surcharge qui prend une chaîne de caractères accepte les noms de méthodes reconnus et respecte la casse. Lors de l’enregistrement, elle accepte `"PROPFIND"` et rejette `"get"` et `"FETCH"` en levant une exception `IllegalArgumentException`.
+
+<Code code={application} lang="java" title="MethodsExample.java" />
+
+## Test
+
+Les tests HTTP créent l’application avec `MethodsExample.application()`. L’utilitaire `TestServer` la démarre sur un port libre de l’interface de bouclage et l’arrête à sa fermeture.
+
+Les tests envoient une requête pour chaque méthode enregistrée, vérifient les réponses explicites à `HEAD` et `OPTIONS` et distinguent un chemin inconnu (`404`) d’une méthode non prise en charge (`405`). Quand `Allow` énumère plusieurs méthodes, les tests les comparent comme un ensemble pour ne pas dépendre de leur ordre dans l’en-tête. Des tests distincts vérifient que l’enregistrement accepte `"PROPFIND"` et rejette `"get"` et `"FETCH"`.
+
+<Code code={test} lang="java" title="MethodsExampleTest.java" />
+
+## Étape suivante
+
+Ensuite, [définissez des motifs de chemin et capturez des paramètres](../patterns/) pour accepter des valeurs dans l’URL.

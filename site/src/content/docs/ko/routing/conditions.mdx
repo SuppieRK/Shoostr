@@ -1,0 +1,41 @@
+---
+title: "조건에 따라 라우트 활성화하기"
+description: "라우트 등록을 변경하지 않고 런타임 플래그나 요청 조건으로 라우트 사용 가능 여부를 제어합니다."
+next:
+  label: "요청 수명 주기 훅을 실행하고 요청 완료 확인하기"
+  link: ../../lifecycle/hooks/
+---
+
+import { Code } from '@astrojs/starlight/components';
+import application from '../../../../../../examples/03-routing/src/main/java/io/github/suppierk/shoostr/example/routing/ConditionalRoutesExample.java?raw';
+import test from '../../../../../../examples/03-routing/src/test/java/io/github/suppierk/shoostr/example/routing/ConditionalRoutesExampleTest.java?raw';
+
+## 설명
+
+애플리케이션 실행 중 라우트를 켜거나 끌 수 있습니다. 라우트를 한 번 등록한 후 라이브 플래그나 요청 조건을 사용하여 가용성을 제어합니다. 인증 및 권한 확인에 대해서는 [라우트 및 그룹에 인증 요구](../../security/authentication/) 방법을 참조하세요
+
+`when(...)`을 사용하여 조건 하에 라우트를 등록합니다. `BooleanSupplier`은 애플리케이션 플래그를 읽습니다. `Predicate<Request>`는 현재 요청을 확인합니다
+
+Shoostr는 메서드와 경로로 라우트를 선택합니다. 요청이 필요한 인증을 비롯한 허용 여부 검사를 통과하면 선택된 라우트의 조건을 바깥 범위부터 안쪽으로 평가합니다. 처음 `false`가 나오면 `404`와 함께 `Cache-Control: no-store`를 반환하고 다른 일치 라우트는 시도하지 않습니다.
+
+허용 메서드는 등록된 라우트를 기준으로 결정합니다. 현재 사용할 수 없는 라우트의 메서드도 자동 생성되는 `405` 응답의 `Allow` 헤더에 포함될 수 있습니다.
+
+## 예제
+
+`application(...)`에 라이브 플래그를 전달합니다. `/preview/latest`는 해당 플래그가 참이고 쿼리가 `preview=true`를 포함할 때만 사용 가능합니다. 캐치올은 다른 미리보기 경로를 처리하지만 선택된 엔드포인트의 조건이 실패할 때 다시 시도되지 않습니다
+
+<Code code={application} lang="java" title="ConditionalRoutesExample.java" />
+
+## 테스트
+
+HTTP 테스트는 `ConditionalRoutesExample.application(...)`로 애플리케이션을 생성합니다. `TestServer`는 사용 가능한 루프백 포트에서 애플리케이션을 시작하고 테스트 픽스처가 닫힐 때 종료합니다
+
+라이브 플래그 테스트는 동일한 실행 중인 애플리케이션에서 플래그를 켜고 끄면서 `404`, `200`, 그리고 `404`를 반환합니다. 플래그가 켜져 있을 때 라우트는 여전히 `preview=true`를 요구합니다. 캐치올 테스트는 `/preview/latest`가 `404`를 반환하는지, 반면 `/preview/other`는 여전히 폴백에 도달하는지 확인합니다. 조건부 라우트가 사용할 수 없더라도 `PUT /preview/latest`는 `GET`과 `POST`를 `Allow` 헤더에 포함하여 `405`를 반환합니다. 별도의 테스트는 예시 팩토리가 널 플래그를 거부하는지 확인합니다.
+
+평가 순서를 테스트하기 위해 `preview=%FF`를 보냅니다. 플래그가 꺼져 있을 때 요청은 내부 조건이 쿼리를 읽기 전에 `404`를 받습니다. 플래그가 켜져 있을 때 내부 조건은 값을 디코딩하려고 시도하여 `400`을 생성합니다.
+
+<Code code={test} lang="java" title="ConditionalRoutesExampleTest.java" />
+
+## 다음 단계
+
+다음으로 [런타임 요청 라이프사이클 후크 실행 및 완료 관찰](../../lifecycle/hooks/)을 통해 각 후크가 접근할 수 있는 내용을 확인합니다.

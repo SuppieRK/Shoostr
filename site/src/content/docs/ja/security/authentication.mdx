@@ -1,0 +1,62 @@
+---
+title: "ルートとグループで認証を必須にする"
+description: "ルートやグループに認証器を設定し、検証済みのプリンシパルを利用できるようにします。認証を求める 401 と認証後のアクセス拒否を示す 403 を区別します。"
+next:
+  label: "pac4j の直接クライアントで認証する"
+  link: ../pac4j/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/14-security/src/main/java/io/github/suppierk/shoostr/example/authentication/RouteAuthenticationExample.java?raw';
+import test from '../../../../../../examples/14-security/src/test/java/io/github/suppierk/shoostr/example/authentication/RouteAuthenticationExampleTest.java?raw';
+
+## 説明
+
+保護されたルートでは、認証情報がない場合や無効な場合に `401` を返して認証を求めます。呼び出し元の身元が確認済みでも、その操作を行う権限がなければ `403` を返します。
+
+認証では認証情報を検証し、誰がリクエストを送ったのかを確認します。認証処理はその身元をプリンシパルとしてリクエストに関連付けます。プリンシパルに許可する操作は認可で決まります。
+
+`handle(request, response)` メソッドを `AuthenticationExtension` に実装します。Shoostr はローカルおよびアプリケーションレベルの受け入れフックやエンドポイントのハンドラーを実行する前に、処理中の `Request` と `Response` を渡してこのメソッドを呼び出します。
+
+1. `handle(...)` で認証情報を検証します。認証情報がない場合や無効な場合は `AuthenticationRequiredException(challenge)` をスローし、ステータス `401` と `WWW-Authenticate` ヘッダーを返します。
+2. `request.principal(...)` で検証済みの身元を設定します。プリンシパルは認証処理で確認した身元を記録します。認証情報の検証は自分のコードで行います。
+3. その身元に操作の権限があるかどうかを確認します。この例の管理用エンドポイントでは、認証済みの呼び出し元に権限がないときに `ForbiddenException` をスローして `403` を返します。
+
+Shoostr はオーバーライドできない `configure(...)` の実装を提供します。認証用の拡張機能は、アプリケーション全体のデフォルトを指定する `ApplicationExtension` と、ルートやグループでの選択に使う `RouteExtension` を組み合わせています。
+
+[ルートまたはグループの設定コールバックに渡される `Lifecycle`](../../extensions/route-metadata/#説明) を使って、そのスコープの認証用拡張機能を選択します。
+
+- `lifecycle.withExtension(authentication)` を呼び出してルートまたはグループを保護します。Shoostr は最初の選択時に認証用拡張機能を初期化し、後処理も行います。子ルートはグループでの選択を継承します。
+- デフォルトでルートを保護するには、ルートの登録前に `app.withExtension(authentication)` を呼び出します。公開ルートまたはグループで `lifecycle.withoutExtension(authentication)` を呼び出すと、そのインスタンスを除外できます。
+- 下位のルートやグループで `lifecycle.withExtension(authentication)` を呼び出すと、同じインスタンスを再び有効にできます。除外後もその配下で選択できるのは元のインスタンスだけです。
+- スコープが異なれば、別の認証用拡張機能を使えます。各エンドポイントで必須にできるのは最大 1 インスタンスです。選択が競合すると、Shoostr は登録時に拒否します。
+
+## 実装例
+
+この例では `/private` グループを保護し、その中の 1 つのエンドポイントで呼び出し元が `admin` であることを確認します。
+
+| ルート | アクセスできる利用者 |
+| --- | --- |
+| `/public` | 誰でも可 |
+| `/private/me` | 認証を通過したすべての利用者 |
+| `/private/admin` | 認証済みの `admin` のみ |
+
+認証処理では `Authorization` ヘッダーがちょうど 1 つ必要です。既知の Bearer トークンの場合だけプリンシパルを設定します。エンドポイントのハンドラーはリクエスト処理中にこのプリンシパルを読み取ります。
+
+固定の Bearer トークンはローカルテスト用です。実際に使用するトークン形式に応じて、照合処理を認証情報の検証と権限チェックに置き換えてください。デプロイ後は Bearer トークンを含むリクエストを HTTPS で受け付けてください。[Bearer トークンの使用方法](https://www.rfc-editor.org/rfc/rfc6750.html#section-5.3)も参照してください。
+
+設定済みの認証クライアントとロールに基づく認可処理については、[pac4j アダプター](../pac4j/)を参照してください。ネイティブセッションを使ったブラウザーからのログインについては、[セッション Cookie でログインとログアウトを行う](../login-logout/)を参照してください。
+
+<Code code={application} lang="java" title="RouteAuthenticationExample.java" />
+
+## テスト
+
+テストでは `RouteAuthenticationExample.application()` を `TestServer` で起動し、ループバックインターフェースの空きポートを使います。アプリケーションの終了処理もテスト用フィクスチャが行います。
+
+どちらの非公開ルートでも、認証情報がない、無効、または重複している HTTP リクエストには `401` を返して認証を求めます。有効なトークンがあれば `/private/me` で呼び出し元を識別できます。`/private/admin` では、認証済みの閲覧者には `403` を返し、認証済みの管理者はアクセスに成功します。公開エンドポイントは認証情報が無効でも応答します。テストでは `Bearer` の大文字と小文字が混在する場合や、認証スキームとトークンの間に複数のスペースがある場合も確認します。
+
+<Code code={test} lang="java" title="RouteAuthenticationExampleTest.java" />
+
+## 次のステップ
+
+次は [pac4j で認証する](../pac4j/)手順に沿って、設定済みの認証クライアントを接続します。

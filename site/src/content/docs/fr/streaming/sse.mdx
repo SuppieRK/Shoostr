@@ -1,0 +1,57 @@
+---
+title: "Envoyer des événements depuis le serveur (SSE)"
+description: "Envoyez des événements SSE en texte avec noms, identifiants, délais de reconnexion suggérés et signaux d’activité. Reprenez la diffusion à partir de Last-Event-ID via un flux géré par l’application."
+next:
+  label: "Envoyer des objets sous forme d’événements SSE"
+  link: ../sse-objects/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/10-streaming/sse/src/main/java/io/github/suppierk/shoostr/example/sse/SseFeedExample.java?raw';
+import test from '../../../../../../examples/10-streaming/sse/src/test/java/io/github/suppierk/shoostr/example/sse/SseFeedExampleTest.java?raw';
+
+## Description
+
+Les événements envoyés par le serveur (SSE) permettent de transmettre des événements textuels en gardant la réponse HTTP ouverte. Un objet `SseEvent` contient des données et peut aussi inclure un nom, un identifiant et un délai de reconnexion suggéré. Cet exemple envoie des trames d’événements et montre comment reprendre un flux à partir du curseur transmis par le client lors de sa reconnexion.
+
+1. Enregistrez la route GET avec `routes.sse(...)`.
+2. Vérifiez la requête, puis appelez `startEventStream()` pour démarrer la réponse et en fixer définitivement les en-têtes.
+3. Appelez `send(String)` pour envoyer les données seules ou `send(SseEvent)` pour inclure les champs facultatifs. Si les données comportent plusieurs lignes, chacune devient un champ `data:` distinct du même événement.
+
+Les données sont du texte UTF-8. Pour encoder des objets Java à l’aide d’un codec, utilisez les [événements contenant des objets](../sse-objects/).
+
+Le gestionnaire choisit quand appeler `comment(...)` et `heartbeat()`. Chaque appel provoque l’envoi de sa trame. Le client ignore ces deux types de trames lors de la distribution des événements. Pour continuer à écrire, maintenez le gestionnaire actif. Shoostr termine le flux à la fin de son exécution. Consultez les [règles de durée de vie du flux et de régulation du débit](../output/).
+
+Tant que le flux est ouvert, la tâche du gestionnaire reste occupée. Pour les flux de longue durée, choisissez un [mode d’exécution](../../lifecycle/executors/) et envisagez de [limiter le nombre de flux simultanés](../../lifecycle/stream-admission/).
+
+- Gardez les noms et identifiants d'événements sur une seule ligne et omettez les caractères NUL.
+- Indiquez un délai de reconnexion positif ou nul. Shoostr le transmet en millisecondes.
+- Les identifiants sont des chaînes de caractères. L’exemple les interprète comme des positions entières dans le flux.
+
+À la reconnexion du client, lisez l’en-tête `Last-Event-ID` de l’objet `Request`. Utilisez-le pour repérer l’entrée suivante dans l’historique conservé par l’application. Celle-ci décide quels curseurs accepter et quels événements retransmettre.
+
+## Exemple
+
+- `/events` envoie des données, un commentaire, un signal de maintien de connexion et des événements nommés assortis d’identifiants et d’un délai de reconnexion suggéré. Le gestionnaire envoie les mêmes trames de démonstration à chaque requête. Un navigateur qui se reconnecte peut donc les recevoir à nouveau.
+- `/replay` utilise `Last-Event-ID` comme curseur vers un flux fixe de trois entrées.
+
+| Curseur pour `/replay` | Résultat |
+| --- | --- |
+| Absent ou de valeur entière `0` | Envoie les trois entrées. |
+| De valeur entière `1` ou `2` | Envoie uniquement les entrées après cet ID. |
+| De valeur entière `3`, qui désigne la dernière entrée | Renvoie `204 No Content` sans ouvrir un flux d'événements. |
+| Impossible à convertir en entier ou hors de l’intervalle de `0` à `3` inclus | Renvoie `400 Bad Request`. Le gestionnaire lève une exception `BadRequestException` avant d’ouvrir le flux. |
+
+Le code `204` indique à `EventSource` de ne plus tenter de se reconnecter. Consultez la [norme HTML](https://html.spec.whatwg.org/multipage/server-sent-events.html). L’application est responsable de la conservation durable de l’historique et du traitement des doublons. Une fois la réponse entamée, toute erreur de transport interrompt le flux. Consultez le guide sur la [gestion des exceptions](../../errors/exceptions/).
+
+<Code code={application} lang="java" title="SseFeedExample.java" />
+
+## Test
+
+`TestServer` démarre l’application créée par `SseFeedExample.application()` sur un port libre de l’interface de bouclage et se charge de l’arrêter. Les tests comparent les trames transmises dans leur intégralité. Ils vérifient que le flux commence à la première entrée en l’absence de curseur et que le curseur `1` permet de reprendre à l’entrée `2`. Ils vérifient aussi le code `400` en cas de saisie incorrecte et la réponse `204` sans corps ni en-tête `Content-Type` après la dernière entrée.
+
+<Code code={test} lang="java" title="SseFeedExampleTest.java" />
+
+## Étape suivante
+
+Ensuite, [envoyez des objets sous forme d’événements](../sse-objects/) pour appliquer un codec aux données des événements.

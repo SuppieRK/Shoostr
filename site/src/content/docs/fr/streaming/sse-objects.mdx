@@ -1,0 +1,54 @@
+---
+title: "Envoyer des objets sous forme d’événements SSE"
+description: "Envoyez les objets convertis par un codec comme données d’événements SSE en UTF-8. Les événements ordinaires, commentaires et signaux de maintien de connexion restent disponibles."
+next:
+  label: "Traiter les messages WebSocket"
+  link: ../../websockets/managed/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/10-streaming/sse/src/main/java/io/github/suppierk/shoostr/example/sse/TypedSseExample.java?raw';
+import test from '../../../../../../examples/10-streaming/sse/src/test/java/io/github/suppierk/shoostr/example/sse/TypedSseExampleTest.java?raw';
+
+## Description
+
+Envoyez une valeur Java dans les données d’un événement SSE. Votre `Codec` encode la valeur en octets. Le composant qui écrit les événements décode ces octets en UTF-8, puis met le texte au format SSE. Cet exemple envoie des mises à jour de progression en JSON.
+
+1. Appelez `app.codec(codec)` avant le démarrage. Cette méthode renvoie une vue `Shoostr.Typed` pour enregistrer les routes qui utilisent le codec. Consultez le guide [Configurer un codec](../../json/codec/).
+2. Dans la fonction de rappel `.routes(...)` de cette vue, enregistrez le point de terminaison GET avec `routes.sse(...)`. Le gestionnaire reçoit un objet `Response.Typed`.
+3. Appelez `response.startEventStream()` pour obtenir un objet `Response.EventStream.Typed`.
+4. Appelez `sendObject(value)` pour encoder la valeur, écrire les champs de données et envoyer l’événement en vidant le tampon.
+
+Le même flux accepte aussi des chaînes, des valeurs `SseEvent`, des commentaires et des signaux de maintien de connexion. Ces appels n’utilisent pas le codec. La gestion de l’historique des événements et de leur retransmission reste à la charge de l’application. Consultez le [guide SSE](../sse/) pour les noms, les identifiants et la retransmission.
+
+:::note[Les objets envoyés comme événements doivent être encodés en texte UTF-8]
+Utilisez un codec qui produit du texte, par exemple du JSON. Encodez les valeurs binaires en texte UTF-8 avant de les envoyer sous forme d’événements. Le client analyse cette représentation à partir des données de l’événement.
+:::
+
+- `sendObject(...)` n’écrit l’événement qu’une fois l’encodage réussi et la validité du texte UTF-8 vérifiée.
+- L’appel à `startEventStream()` a déjà rendu les en-têtes HTTP définitifs. Une erreur d’encodage n’annule pas les événements déjà envoyés.
+
+Écrivez dans le flux sur le thread du gestionnaire et uniquement pendant son exécution. Consultez les [règles de durée de vie du flux et de régulation du débit](../output/).
+
+## Exemple
+
+Le point de terminaison `/progress` envoie quatre trames dans l'ordre.
+
+1. Le commentaire `ready`.
+2. `Progress(10)` en tant que données JSON.
+3. Un signal de maintien de connexion.
+4. `Progress(100)` en tant que données JSON.
+
+`ProgressCodec` encode uniquement des valeurs `Progress`, car ce point de terminaison n’envoie qu’un type de mise à jour. Le record Java accepte des pourcentages compris entre `0` et `100` inclus.
+
+<Code code={application} lang="java" title="TypedSseExample.java" />
+
+## Test
+
+`TestServer` démarre l’application créée par `TypedSseExample.application()` sur un port libre de l’interface de bouclage et se charge de l’arrêter. Le test vérifie le code `200`, le type de contenu `text/event-stream; charset=utf-8` et les octets exacts transmis pour le commentaire, les deux événements JSON et le signal de maintien de connexion.
+
+<Code code={test} lang="java" title="TypedSseExampleTest.java" />
+
+## Étape suivante
+
+Ensuite, [traitez les messages WebSocket](../../websockets/managed/) pour utiliser une connexion qui transporte les messages dans les deux sens.

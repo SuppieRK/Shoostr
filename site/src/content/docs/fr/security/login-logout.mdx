@@ -1,0 +1,62 @@
+---
+title: "Gérer la connexion et la déconnexion avec des cookies de session"
+description: "Gérez la connexion et la déconnexion avec des cookies de session. Vérifiez les identifiants, renouvelez l’ID de session, émettez un nouveau jeton CSRF et invalidez la session à la déconnexion."
+next:
+  label: "Autoriser les requêtes interorigines avec CORS"
+  link: ../cors/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/14-security/src/main/java/io/github/suppierk/shoostr/example/authentication/LoginLogoutExample.java?raw';
+import test from '../../../../../../examples/14-security/src/test/java/io/github/suppierk/shoostr/example/authentication/LoginLogoutExampleTest.java?raw';
+
+## Description
+
+Utilisez un cookie de session pour garder l’utilisateur connecté dans son navigateur entre deux requêtes. Les gestionnaires vérifient les identifiants, associent le compte à la session et mettent fin à cette dernière à la déconnexion. L’exemple utilise trois fonctionnalités de Shoostr.
+
+- La session native conserve l’état du compte et les préférences entre les requêtes. Consultez le guide sur les [sessions](../sessions/).
+- L’extension `AuthenticationExtension` lit le compte dans la session et définit le principal de la requête. Consultez le guide sur l’[authentification](../authentication/).
+- L’extension `Csrf` vérifie un jeton lié à la session et l’origine de la requête lors des écritures. Consultez le guide sur la [protection contre les attaques CSRF](../csrf/).
+
+L’exemple utilise `withExtension(...)` pour activer par défaut l’authentification et la protection CSRF dans l’application. Les deux routes `/login` excluent l’authentification dans leur configuration `Lifecycle` pour permettre la connexion depuis un navigateur anonyme. La requête POST de connexion reste soumise au contrôle CSRF.
+
+Passez à `LoginLogoutExample.application(authenticate)` un vérificateur d’identifiants utilisable simultanément par plusieurs threads. Si les identifiants sont valides, il renvoie l’identifiant canonique du compte. L’appelant est responsable du vérificateur et de son cycle de vie. L’exemple conserve l’identifiant du compte dans la session et ne conserve les identifiants soumis que pendant la requête en cours.
+
+| Exception | Code d’état | Quand elle se produit |
+| --- | --- | --- |
+| `BadRequestException` | `400` | Un champ d’identification est absent ou transmis plusieurs fois, ou le thème est incorrect. |
+| `UnauthorizedException` | `401` | Les identifiants sont refusés ou la requête exige une session authentifiée valide. |
+| `ForbiddenException` | `403` | Le contrôle CSRF rejette la requête. |
+| `ConflictException` | `409` | Le gestionnaire de connexion détecte qu’un compte est déjà associé à la session. |
+
+Terminez chaque transition de la session avant de valider la réponse. Utilisez HTTPS directement ou via un [proxy HTTPS explicitement déclaré comme fiable](../proxies/). Servez le HTML exécutable et le JavaScript non fiables depuis une autre origine sur un hôte distinct, avec des cookies limités à cet hôte. Consultez les [recommandations sur les limites de confiance dans le navigateur](../csrf/#description).
+
+## Exemple
+
+1. Envoyez `GET /login` pour obtenir un jeton CSRF. Une session anonyme est créée si nécessaire. Le thème par défaut n’est défini que si la session n’en a pas encore.
+2. Envoyez `POST /login` avec exactement un champ `username` et un champ `password` dans le corps du formulaire. Incluez le cookie de session actuel, le jeton CSRF et une origine autorisée.
+3. Une fois le contrôle CSRF passé, le gestionnaire vérifie les identifiants. Il acquiert ensuite le verrou de la session et vérifie qu’elle est toujours anonyme. Il renouvelle l’identifiant de session, crée le jeton correspondant, enregistre l’identifiant du compte et renvoie le nouveau jeton. Le thème existant est conservé.
+4. Utilisez le nouveau cookie et le nouveau jeton pour les écritures telles que `POST /account/theme`. Utilisez `GET /account/me` pour consulter le compte et le thème.
+
+Le vérificateur s’exécute sans détenir le verrou de la session. Si une autre connexion associe le compte à la session pendant la vérification, le second contrôle renvoie `409`. Les réponses contenant un jeton et les réponses positives aux requêtes sur le compte incluent `Cache-Control: no-store` pour empêcher leur stockage dans les caches HTTP.
+
+Pour vous déconnecter, envoyez `POST /account/logout` avec le cookie et le jeton actuels et une origine autorisée. Le gestionnaire invalide la session, y compris le jeton CSRF attendu, et envoie un cookie de session expiré. Pour vous reconnecter, commencez par une nouvelle requête `GET /login`.
+
+L’invalidation prend effet même si la réponse de déconnexion se perd. Le navigateur peut conserver l’ancien cookie, mais le serveur refuse ce cookie et l’ancien jeton lors des requêtes suivantes sur les routes du compte. Le renouvellement et l’invalidation s’appliquent aux contrôles d’admission ultérieurs. Les requêtes déjà admises peuvent se poursuivre et les connexions WebSocket existantes ont leur propre durée de vie.
+
+<Code code={application} lang="java" title="LoginLogoutExample.java" />
+
+## Test
+
+Les tests démarrent `LoginLogoutExample.application(authenticate)` avec `TestServer` via HTTPS sur l’interface de bouclage. L’utilitaire de test utilise un certificat temporaire, reçoit un vérificateur d’identifiants de test et se charge d’arrêter l’application.
+
+- La connexion renouvelle l’identifiant de session, remplace le jeton et conserve le thème.
+- Un champ de formulaire absent ou en double entraîne une réponse `400`. Un jeton ou une origine non valide entraîne une réponse `403` avant l’exécution du vérificateur. En cas d’échec de la vérification des identifiants, le cookie et le jeton de la session anonyme restent utilisables pour une nouvelle tentative.
+- Le test de concurrence laisse deux vérifications d’identifiants se poursuivre en même temps. Une connexion réussit et l’autre reçoit `409`.
+- Les réponses aux consultations répétées du compte incluent `Cache-Control: no-store`. La déconnexion fait expirer le cookie. Les requêtes utilisant l’ancien cookie reçoivent `401` et une nouvelle session permet de se reconnecter.
+
+<Code code={test} lang="java" title="LoginLogoutExampleTest.java" />
+
+## Étape suivante
+
+Ensuite, [autorisez certaines requêtes entre origines](../cors/) pour définir les origines depuis lesquelles le navigateur peut interagir avec le service.

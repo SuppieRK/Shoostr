@@ -1,0 +1,54 @@
+---
+title: "Envoyer du texte, des octets ou une réponse à HEAD"
+description: "Définissez le statut de la réponse, encodez le texte avec le jeu de caractères choisi ou envoyez des octets existants. Renvoyez une réponse vide ou répondez à HEAD."
+next:
+  label: "Lire le corps de la requête sous forme de texte ou d’octets"
+  link: ../../bodies/buffered/
+prev:
+  label: "Lire les paramètres de la requête"
+  link: ../../request/parameters/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/06-responses/src/main/java/io/github/suppierk/shoostr/example/responses/ResponseBodyExample.java?raw';
+import test from '../../../../../../examples/06-responses/src/test/java/io/github/suppierk/shoostr/example/responses/ResponseBodyExampleTest.java?raw';
+
+## Description
+
+Choisissez comment envoyer le corps de la réponse. Utilisez `text(value)` pour l'UTF-8, `text(value, charset)` pour un encodage différent, ou `body(...)` pour des octets déjà encodés par votre application. Définissez le statut avec `status(...)`, par exemple `status(HttpStatusCodes.CREATED.value())` pour `201`.
+
+Les assistants de texte définissent `Content-Type` avec le jeu de caractères utilisé pour encoder le corps. L'encodage suit `String.getBytes(Charset)`, qui substitue des octets de remplacement pour les entrées malformées ou non mappables. Pour les objets Java, utilisez un [codeur JSON explicite](../../json/codec/).
+
+Pour les octets encodés, passez un `MediaType` qui décrit le corps. `MediaType.of(...)` normalise un `type/subtype` nu et rejette les paramètres, les plages, les jokers et les espaces environnants. `withCharset(...)` étiquette les octets avec un jeu de caractères. Encodagez les octets dans ce jeu de caractères avant de les passer à `body(...)`. Utilisez la surcharge `String` du type de contenu pour des paramètres arbitraires. `body(...)` copie le tableau d'octets, donc les modifications ultérieures du tableau laissent la réponse intacte.
+
+[Enregistrez explicitement la route `HEAD`](../../routing/methods/). Shoostr envoie les métadonnées de représentation et supprime les octets du corps.
+
+Laissez le corps non défini pour `204`, `205` et `304`. Pour les requêtes autres que `HEAD`, Shoostr rejette un corps non vide en attente à la fin et retourne `500` sous la gestion d'erreur par défaut. Utilisez [`304 Not Modified`](https://www.rfc-editor.org/rfc/rfc9110.html#section-15.4.5) pour une `GET` ou `HEAD` conditionnelle lorsque le client peut réutiliser sa représentation existante.
+
+## Exemple
+
+L'endpoint messages retourne `201` avec du texte en UTF-8, tandis que `/bytes` envoie des données binaires et `/latin1` utilise l'aide de texte pour sélectionner ISO-8859-1. Le gestionnaire DELETE retourne `204` ; les gestionnaires correspondants `GET` et `HEAD` pour `/message` sélectionnent la même représentation, avec HEAD supprimant les octets transmis.
+
+Cet exemple limite les corps de réponse finis à 64 octets avec `maxResponseBytes`. Si le tableau d'octets dépasse cette limite, `body(...)` lance `IllegalArgumentException` avant de remplacer toute sortie mise en attente.
+
+La sortie finie reste mise en attente jusqu'à ce que le gestionnaire revienne avec succès. La sélection d'un autre corps remplace le précédent. Une fois la réponse engagée, son statut, ses en-têtes et les octets déjà envoyés ne peuvent être remplacés. Voir [récupération d'exception](../../errors/exceptions/) pour ce que Shoostr peut envoyer en cas d'erreur.
+
+Utilisez `Response` sur son propre fil d'exécution et au cours de la durée de vie du traitement de la requête. Shoostr possède la finalisation et la fermeture.
+
+Pour la sortie de fichier et sa durée de transfert plus longue, utilisez la [recette de téléchargement](../../resources/downloads/). Pour la sortie incrémentielle pendant l'exécution du gestionnaire, utilisez le [flux de réponse](../../streaming/output/).
+
+<Code code={application} lang="java" title="ResponseBodyExample.java" />
+
+## Test
+
+Les tests HTTP créent l'application avec `ResponseBodyExample.application()`. `TestServer` la démarre sur un port de boucle locale disponible et l'arrête lorsque le dispositif de test se ferme.
+
+Les tests comparent les octets exacts et `Content-Type` pour le texte UTF-8, le texte ISO-8859-1 et la sortie binaire. Ils vérifient que `204`, `205` et `304` n'envoient aucun contenu lorsque le corps est non défini et produisent `500` lorsque le gestionnaire met en attente un corps non vide. Le test `HEAD` vérifie que `Content-Length` et `Content-Type` décrivent la représentation `GET` tandis que le corps de la réponse est vide.
+
+Les tests de limite de taille acceptent 0 et 64 octets. Un corps de 65 octets rejeté laisse le contenu en cours d'étape et `Content-Type` intacts. Un autre test vérifie que `body(...)` laisse la réponse non engagée et que les modifications du tableau source laissent les octets en cours d'étape intacts.
+
+<Code code={test} lang="java" title="ResponseBodyExampleTest.java" />
+
+## Étape suivante
+
+Ensuite, [lire le texte et les octets du corps de la requête](../../bodies/buffered/) pour accepter une charge utile bornée.

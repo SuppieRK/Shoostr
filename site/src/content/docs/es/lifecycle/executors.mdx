@@ -1,0 +1,54 @@
+---
+title: "Elegir cómo ejecutar un endpoint"
+description: "Elige hilos de plataforma, hilos virtuales o un ejecutor del endpoint gestionado por quien lo invoca. Propaga el contexto de observación al cambiar de hilo de trabajo."
+next:
+  label: "Limitar el número de flujos simultáneos"
+  link: ../stream-admission/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/12-lifecycle/src/main/java/io/github/suppierk/shoostr/example/lifecycle/ExecutorExample.java?raw';
+import test from '../../../../../../examples/12-lifecycle/src/test/java/io/github/suppierk/shoostr/example/lifecycle/ExecutorExampleTest.java?raw';
+
+## Descripción
+
+Elija dónde se ejecutan sus manejadores. Utilice los hilos de plataforma de Jetty, opte por hilos virtuales para la aplicación o asigne su propio ejecutor a un endpoint.
+
+| Elección | Cómo seleccionarlo | Qué se ejecuta allí |
+| --- | --- | --- |
+| Hilos de plataforma | Utilice las opciones predeterminadas. | Los manejadores ordinarios y los callbacks de WebSocket gestionados se ejecutan en el pool de hilos de plataforma de Jetty. |
+| Hilos virtuales | Llame a `options.setVirtualThreads(true)` antes de pasar las opciones al constructor de `Shoostr`. | Los manejadores ordinarios y los callbacks de WebSocket gestionados se ejecutan en hilos virtuales. |
+| Ejecutor de endpoint | Pase un `ExecutorService` a la sobrecarga de ruta. | El trabajo coincidente para ese endpoint se ejecuta en el ejecutor proporcionado en cualquiera de los modos de aplicación. |
+
+Jetty mantiene su pool de hilos de plataforma para el trabajo de transporte en ambos modos de aplicación. Los callbacks nativos pueden sobrescribir la elección inicial a través de [la configuración del pool de Jetty](../../application/native-configuration/).
+
+Mida su carga de trabajo antes de cambiar los modos de ejecución. Los hilos virtuales pueden ayudar cuando las tareas pasan tiempo esperando recursos con capacidad disponible. CPU, conexiones a base de datos y servicios downstream aún tienen sus propios límites. Consulte [el análisis de carga de Webtide](https://webtide.com/if-virtual-threads-are-the-solution-what-is-the-problem/) y [la guía de hilos de Jetty](https://jetty.org/docs/jetty/12.1/programming-guide/arch/threads.html).
+
+Con un ejecutor de endpoints, Shoostr ejecuta los ganchos de encabezado de solicitud y busca la ruta antes de enviar el trabajo. Los ganchos coincidentes, la admisión y el manejador se ejecutan en el trabajador seleccionado. Utilice un ejecutor que despache de forma asíncrona o rechace explícitamente una solicitud de envío. Shoostr rechaza la ejecución en el hilo de envío. Mantenga el ejecutor disponible hasta que la aplicación se haya cerrado y sus manejadores en ejecución hayan finalizado.
+
+Un traspaso transfiere el acceso exclusivo a la solicitud y respuesta en vivo. Un `RequestObservation` puede transportar el contexto de instrumentación a través de ese traspaso y posteriormente recibir un `RequestOutcome` desvinculado al completar la terminalidad.
+
+- Acceda a `Request` y `Response` únicamente en su hilo de propietario actual durante el manejo de la solicitud. Capture valores desvinculados para trabajos fuera de ese ámbito.
+- Cada hilo mantiene sus propios valores locales al hilo. Utilice `RequestObservation.attach()` para instalar el contexto capturado en el trabajador. Shoostr cierra la vinculación en ese mismo hilo para poder restaurar el valor anterior.
+
+## Ejemplo
+
+`/default` informa si su manejador se ejecuta en un hilo virtual. `/selected` utiliza el ejecutor proporcionado en ambos modos de aplicación y lee el ID de solicitud del contexto adjunto. El ejemplo trata el ID proporcionado por el cliente como datos de diagnóstico.
+
+- Si el ejecutor rechaza una solicitud de envío, Shoostr vuelve a adjuntar el contexto de observación en el hilo de envío. El ejemplo devuelve `503` con el ID de solicitud, y el manejador del endpoint se omite.
+- El `close()` de Observación restaura el contexto de invocación original. `complete(...)` recibe el resultado terminal después de la limpieza de la aplicación y la terminación del transporte.
+- Una tarea en el grupo de hilos de quien llama puede seguir ejecutándose después de cerrar la aplicación. Coordina las tareas pendientes antes de liberar los recursos que aún usan. Consulta [el cierre de la aplicación](../shutdown/).
+
+<Code code={application} lang="java" title="ExecutorExample.java" />
+
+## Prueba
+
+`TestServer` inicia la aplicación creada con `ExecutorExample.application(...)` en un puerto libre de la interfaz de bucle local y se encarga de detenerla. Las pruebas comprueban la ejecución en hilos de plataforma y virtuales, y verifican que `/selected` se ejecuta en el hilo designado en ambos modos. Una segunda tarea confirma que se restauró el contexto anterior del hilo y que quien llama aún puede enviar tareas tras el cierre de la aplicación. Con el grupo de hilos detenido, `/selected` devuelve `503` con el ID de la solicitud y el resultado final registra el rechazo como un fallo de la aplicación.
+
+<Code code={test} lang="java" title="ExecutorExampleTest.java" />
+
+## Siguiente paso
+
+<span id="compose-stream-admission"></span>
+
+En seguida, [limite los flujos concurrentes](../stream-admission/) para controlar cuántos intercambios de larga duración permanecen abiertos.

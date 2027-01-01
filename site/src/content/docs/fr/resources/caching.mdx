@@ -1,0 +1,53 @@
+---
+title: "Gérer les plages d’octets et les requêtes conditionnelles"
+description: "Servez une seule plage d’octets d’un fichier, vérifiez If-None-Match et utilisez un identifiant de version fort pour If-Range. Distinguez les validateurs HTTP du cache applicatif."
+next:
+  label: "Servir des fichiers statiques et des ressources du classpath"
+  link: ../static/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/09-resources/src/main/java/io/github/suppierk/shoostr/example/resources/FileCachingExample.java?raw';
+import test from '../../../../../../examples/09-resources/src/test/java/io/github/suppierk/shoostr/example/resources/FileCachingExampleTest.java?raw';
+
+## Description
+
+Laisser les clients réutiliser un fichier qu'ils possèdent déjà ou reprendre un téléchargement interrompu. Servir le fichier sélectionné par l'application via `response.file(...)`. Shoostr fournit des validateurs de fichiers, évalue les en-têtes conditionnels et peut servir un à un les octets d'une plage. Le client gère ses copies stockées.
+
+Pour l'endpoint `GET` ci-dessous, Shoostr vérifie les préconditions avant de considérer une plage. Une precondition échouée empêche une réponse partielle. `If-Match` a la priorité sur `If-Unmodified-Since`, et `If-None-Match` a la priorité sur `If-Modified-Since`.
+
+| Condition de la requête | Réponse |
+|--------------------------------------------------------------------|---------------------------------------------------|
+| `If-None-Match` correspondant, ou une date inchangée éligible | `304` sans corps ni `Content-Type` |
+| Une precondition `If-Match` ou `If-Unmodified-Since` éligible échoue | `412` sans corps |
+| Une plage d'octets satisfaisable | `206` avec `Content-Range` et les octets sélectionnés |
+| Une plage valide mais insatisfaisable | `416` avec `Content-Range: bytes */length` |
+| Plages non prises en charge, multiples ou malformées | La représentation complète `200` |
+
+Shoostr considère `Range` uniquement pour les requêtes `GET` dont la réponse aurait autrement le statut `200`.
+
+Une [ETag fort](https://www.rfc-editor.org/rfc/rfc9110.html#section-8.8.1) identifie une révision exacte et doit changer à chaque fois que les octets du fichier changent. Lorsqu'une requête inclut `If-Range`, Shoostr honore la plage uniquement si l'en-tête correspond à la strong ETag actuelle du fichier. Une balise faible, une balise non correspondante ou une date dans `If-Range` entraîne la fourniture du fichier complet.
+
+Gardez le fichier sélectionné disponible et stable jusqu'à la fin du transfert. Voir [téléchargements de fichiers](../downloads/).
+
+## Exemple
+
+L'exemple sert une révision de fichier fixe. Il définit l'ETag fort `"revision-1"` avant de sélectionner le fichier afin qu'un client puisse envoyer cet étiquette dans `If-Range`.
+
+Utillisez cette littérale uniquement pour la révision fixe dans cet exemple. Pour un fichier changeant, fournissez une étiquette forte liée à la révision ou laissez Shoostr générer les validateurs.
+
+Les réponses de fichiers et les [montages statiques](../static/) gèrent tous les deux les requêtes conditionnelles. Vérifiez l'autorisation avant de sélectionner un fichier privé, y compris pour les requêtes conditionnelles et de plage.
+
+<Code code={application} lang="java" title="FileCachingExample.java" />
+
+## Test
+
+`TestServer` démarre l'application depuis `FileCachingExample.application(file)` sur un port de boucle disponible et l'arrête lorsque le fixture se ferme.
+
+Les tests utilisent un fichier de dix octets pour vérifier les octets exacts retournés pour une plage sélectionnée ou une réponse complète. Ils vérifient que les conditions ETag prennent la priorité sur les conditions de date et qu'une précondition échouée retourne `412` avant la sélection de plage.
+
+<Code code={test} lang="java" title="FileCachingExampleTest.java" />
+
+## Étape suivante
+
+Ensuite, [servez des ressources statiques](../static/) pour monter un répertoire ou une collection de ressources de classpath.

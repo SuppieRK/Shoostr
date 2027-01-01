@@ -1,0 +1,45 @@
+---
+title: "Darstellungsform der Antwort wählen"
+description: "Wähle per Inhaltsaushandlung anhand des Accept-Headers zwischen JSON und Text. Behalte Vary bei und gib 406 zurück, wenn kein Format akzeptiert wird."
+next:
+  label: "Problem Details als JSON zurückgeben"
+  link: ../../errors/problem-details/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/07-json/src/main/java/io/github/suppierk/shoostr/example/json/NegotiationExample.java?raw';
+import test from '../../../../../../examples/07-json/src/test/java/io/github/suppierk/shoostr/example/json/NegotiationExampleTest.java?raw';
+
+## Beschreibung
+
+Wähle anhand des Anfrage-Headers `Accept`, in welcher Form du dasselbe Ergebnis sendest. In diesem Beispiel kann der Client eine Begrüßung als JSON oder als einfachen Text anfordern. Jede Darstellung umfasst die Bytes des Bodys und Angaben zum Medientyp.
+
+Übergib die angebotenen `MediaType`-Werte in der vom Server bevorzugten Reihenfolge an `response.negotiate(...)`. Shoostr prüft jedes Angebot anhand der Medientypen und Platzhalter in `Accept`. Der spezifischste Treffer bestimmt den Qualitätswert (`q`) des Angebots. Dein Handler erzeugt den Body im gewählten Format.
+
+| Anfrage | Ergebnis |
+| --------------------------------------- | -------------------------------------------------------------------- |
+| `Accept` erlaubt ein oder mehrere Angebote | Das Angebot mit der höchsten Qualität gewinnt. Bei Unentschieden folgt die Reihenfolge der Serverpräferenz. |
+| Kein `Accept`-Header | Shoostr wählt das erste Angebot aus. |
+| `Accept` ist vorhanden, hat aber einen leeren Wert | `406 Not Acceptable` |
+| `Accept` erlaubt keines der Angebote | `406 Not Acceptable` |
+| `Accept` hat eine fehlerhafte Syntax | `400 Bad Request` |
+
+Shoostr fügt `Accept` zu `Vary` hinzu, wenn dies erforderlich ist, damit Caches die Präferenzen des Clients berücksichtigen können. Es bewahrt vorhandene `Vary`-Einträge bei, auch auf einer `406`-Antwort. Ein fehlerhafter `Accept`-Header erzeugt `400`, bevor Shoostr `Accept` zu `Vary` hinzufügt. Für die zugrunde liegenden HTTP-Regeln siehe [Accept](https://www.rfc-editor.org/rfc/rfc9110.html#section-12.5.1) und [Vary](https://www.rfc-editor.org/rfc/rfc9110.html#section-12.5.5).
+
+## Beispiel
+
+Der Endpunkt `/greeting` bietet zuerst JSON an und antwortet daher bei fehlendem `Accept` mit JSON. Beide Zweige kodieren den Body in UTF-8 und übergeben die Bytes und den gewählten Medientyp an `response.body(...)`. Verwende zur Umwandlung von Objekten einen [expliziten JSON-Codec](../codec/). Die [Regeln für endliche Antworten](../../responses/bodies/) gelten für beide Formate.
+
+<Code code={application} lang="java" title="NegotiationExample.java" />
+
+## Test
+
+`TestServer` startet die Anwendung aus `NegotiationExample.application()` auf einem freien Loopback-Port und beendet sie beim Schließen der Testumgebung.
+
+Die Tests prüfen die genauen Bytes und den Medientyp für das Standardangebot, gewichtete Präferenzen, Platzhalter und gleiche Gewichtungen. Ein expliziter Ausschluss hat Vorrang vor einem Platzhalter. Fehlt ein akzeptables Angebot oder ist der Wert leer, lautet der Status `406`, bei Syntaxfehlern `400`. Die Tests stellen sicher, dass `Vary` bei Erfolg und bei `406` vorhandene Einträge behält und ein fehlerhafter Header abgelehnt wird, bevor die Aushandlung `Accept` hinzufügt.
+
+<Code code={test} lang="java" title="NegotiationExampleTest.java" />
+
+## Nächster Schritt
+
+[Gib als Nächstes Problem Details zurück](../../errors/problem-details/), um einen API-Fehler im dafür vorgesehenen Medientyp zu beschreiben.

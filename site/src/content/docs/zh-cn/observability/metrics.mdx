@@ -1,0 +1,70 @@
+---
+title: "使用 Micrometer 收集 HTTP 请求指标"
+description: "使用 Micrometer 监测 HTTP 请求。跟踪活跃请求，按路由模板记录请求次数和耗时，并自行管理指标注册表。"
+next:
+  label: "使用 OpenTelemetry 追踪 HTTP 请求"
+  link: ../tracing/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/15-observability/micrometer/src/main/java/io/github/suppierk/shoostr/example/metrics/RequestMetricsExample.java?raw';
+import test from '../../../../../../examples/15-observability/micrometer/src/test/java/io/github/suppierk/shoostr/example/metrics/RequestMetricsExampleTest.java?raw';
+
+## 说明
+
+在您拥有并配置的 `MeterRegistry` 中测量 HTTP 请求。Shoostr 的 `MicrometerMetrics` 扩展会观察每个选定的请求直至终端完成。本示例测量一个 API 组，并将其健康端点排除在选择之外。
+
+安装扩展并选择其运行位置。
+
+1. 从 `shoostr-micrometer` 将您的 `MeterRegistry` 传递给 `new MicrometerMetrics(registry)`。
+2. 在路由或组配置回调中，在提供的 `Lifecycle` 上调用 `lifecycle.withExtension(metrics)`。Shoostr 会自动设置共享扩展。
+3. 对于应用程序范围的默认设置，在注册路由之前调用 `app.withExtension(metrics)`。使用 `lifecycle.withoutExtension(metrics)` 进行局部排除。
+
+扩展会在每个选定端点上注册一个观察项。请求必须匹配选定的端点才能被测量。
+
+| 指标 | 类型 | 测量内容 |
+| --- | --- | --- |
+| `http.server.requests` | 计时器 | 已完成请求的计数和持续时间，带有 `method`、`route`、`status` 和 `error` 标签。 |
+| `http.server.requests.active` | 长任务计时器 | 从观察开始到应用程序清理和传输完成期间仍然活动的请求。 |
+
+已完成计时器使用这些标签值。
+
+- `method` 使用识别的 HTTP 方法名称，或对于未知方法使用 `OTHER`。
+- `route` 使用组合的路由模板，例如 `/api/items/{id}`。当其他标签匹配时，不同项目 ID 的请求共享同一个计时器。
+- `status` 使用最终提交的状态码。`0` 表示 Shoostr 未提交任何最终响应。
+- `error` 在传输失败时使用 `transport`，在应用失败时使用 `application`，在记录无失败的 5xx 状态时使用 `server`，否则使用 `none`。传输失败具有优先权。该标签排除异常文本。
+
+Micrometer 根据后端记录每个仪表可报告的统计信息。[Timer 参考](https://docs.micrometer.io/micrometer/reference/concepts/timers.html) · [长任务 Timer 参考](https://docs.micrometer.io/micrometer/reference/concepts/long-task-timers.html)
+
+使用 [Maven 和 Gradle 安装指南](../../start/libraries/) 获取发布的集成坐标。
+
+## 示例
+
+示例选择 `/api` 上的指标，因此对 `/api/items/{id}` 的请求会被测量。`/health` 位于该组之外，保持未测量状态。
+
+您的应用程序管理注册表。
+
+- 配置其过滤器、导出器和导出目的地。
+- 在 Shoostr 以及任何使用该注册表的调用者拥有任务完成之前，保持借用的注册表处于打开状态。自行关闭注册表。
+- 将用户标识符和凭据排除在指标标签之外。
+
+<Code code={application} lang="java" title="RequestMetricsExample.java" />
+
+## 测试
+
+测试通过 `TestServer` 启动 `RequestMetricsExample.application(registry)`，该服务器打开回环端口并拥有应用程序关闭权。它们通过 `afterRequest(...)` 收集分离的 `RequestOutcome` 摘要，并在检查仪表以确认请求完成之前等待这些摘要。
+
+测试在进程内检查 Micrometer 的 `SimpleMeterRegistry`。
+
+- 对项 `41` 和 `42` 的请求增加相同的计时器。对 `/health` 的请求不创建完成的计时器。
+- 暂停的请求持有一个活动样本。在完成时，活动计数返回零，完成的计时器记录一个请求。
+- 抛出的失败会记录 `status=500` 和 `error=application`，并将异常消息排除在度量 ID 之外。
+- 注册表会在服务器运行时记录应用程序 `application.work` 定时器的测量值。
+
+后端摄入不受这些检查约束。
+
+<Code code={test} lang="java" title="RequestMetricsExampleTest.java" />
+
+## 下一步
+
+接下来，[追踪请求操作](../tracing/) 以跨服务边界跟踪相关工作。

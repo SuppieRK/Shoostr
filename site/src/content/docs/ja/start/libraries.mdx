@@ -1,0 +1,106 @@
+---
+title: Maven または Gradle で Shoostr をインストールする
+description: Maven または Gradle を使う Java 21 プロジェクトに Shoostr を追加します。ライブラリのバージョンと BOM のインポート例を確認できます。
+---
+
+import { Code } from '@astrojs/starlight/components';
+
+export const { libraries, bom: bomVersion } = SHOOSTR_VERSIONS;
+export const coordinate = (module) => `io.github.suppierk:shoostr-${module}:${libraries[module]}`;
+export const bomCoordinate = `io.github.suppierk:shoostr-bom:${bomVersion}`;
+
+HTTP サービスを提供するには `shoostr-core` を、HTTP 経由でテストするには `shoostr-test` をインストールします。Shoostr には Java 21 以降が必要です。
+Shoostr の BOM（Bill of Materials）である [`shoostr-bom`](#bom) が、各ライブラリの互換性のあるバージョンを管理します。
+プロジェクトのログ設定をそのまま使い、テストには JUnit Jupiter などのフレームワークを使用してください。
+
+## ライブラリ
+
+グループ ID には `io.github.suppierk` を使用します。以下のバージョンは、このドキュメントのビルドに使った Gradle ファイルから取得しています。
+[Java API リファレンス](../api/)も同じビルドを対象としています。
+
+| ライブラリ | バージョン | 追加する場合 | ガイド |
+| --- | --- | --- | --- |
+| `shoostr-core` | <code>{libraries.core}</code> | HTTP リクエストをルーティングし、レスポンスを返す場合。 | [最初の HTTP リクエスト](../first-request/) |
+| `shoostr-http` | <code>{libraries.http}</code> | HTTP プロトコルの値だけを使う場合。コアに含まれているため、コアを使う場合は追加不要です。 | [HTTP メソッド](../../routing/methods/) |
+| `shoostr-test` | <code>{libraries.test}</code> | HTTP テスト用フィクスチャでテストする場合。テストスコープで追加します。 | [最初の HTTP リクエストのテスト](../first-request/#テスト) |
+| `shoostr-pac4j` | <code>{libraries.pac4j}</code> | 設定済みの pac4j ダイレクトクライアントで認証する場合。 | [pac4j による認証](../../security/pac4j/)、[OpenAPI UI の保護](../../openapi/ui/) |
+| `shoostr-micrometer` | <code>{libraries.micrometer}</code> | 利用中の Micrometer レジストリにリクエストのメトリクスを記録する場合。 | [Micrometer のメトリクス](../../observability/metrics/) |
+| `shoostr-opentelemetry` | <code>{libraries.opentelemetry}</code> | 利用中の OpenTelemetry SDK でリクエストをトレースする場合。 | [OpenTelemetry によるトレース](../../observability/tracing/) |
+| `shoostr-openapi` | <code>{libraries.openapi}</code> | 操作を記述する場合や、ローカルの Swagger UI の静的ファイルを配信する場合。 | [OpenAPI ドキュメント](../../openapi/documents/)、[OpenAPI UI](../../openapi/ui/) |
+| `shoostr-mcp` | <code>{libraries.mcp}</code> | Streamable HTTP 経由でネイティブ MCP サーバーをマウントする場合。 | [MCP サーバー](../../mcp/server/)、[セキュリティ](../../mcp/security/)、[クライアントとのやり取り](../../mcp/interactions/) |
+
+設定する予定の連携モジュールだけを追加してください。サードパーティ製の依存関係がほかにも必要な場合は、各ガイドの注記に記載しています。
+
+## 依存関係の設定例
+
+### Maven
+
+既存の POM に以下の依存関係を追加します。`shoostr-test` はテストスコープのままにしてください。
+
+<Code lang="xml" code={`<dependencies>
+    <dependency>
+        <groupId>io.github.suppierk</groupId>
+        <artifactId>shoostr-core</artifactId>
+        <version>${libraries.core}</version>
+    </dependency>
+    <dependency>
+        <groupId>io.github.suppierk</groupId>
+        <artifactId>shoostr-test</artifactId>
+        <version>${libraries.test}</version>
+        <scope>test</scope>
+    </dependency>
+</dependencies>`} />
+
+### Gradle (Groovy)
+
+<Code lang="groovy" code={`dependencies {
+    implementation '${coordinate('core')}'
+    testImplementation '${coordinate('test')}'
+}`} />
+
+### Gradle (Kotlin DSL)
+
+<Code lang="kotlin" code={`dependencies {
+    implementation("${coordinate('core')}")
+    testImplementation("${coordinate('test')}")
+}`} />
+
+## BOM
+
+`shoostr-bom` を一度インポートしたら、使用する各ライブラリをバージョン指定なしで宣言します。BOM が相互に互換性のあるバージョンを選択します。
+
+### Maven で BOM をインポートする
+
+次のインポート設定を POM に追加し、BOM が管理する Shoostr の各依存関係から version 要素を削除します。
+
+<Code lang="xml" code={`<dependencyManagement>
+    <dependencies>
+        <dependency>
+            <groupId>io.github.suppierk</groupId>
+            <artifactId>shoostr-bom</artifactId>
+            <version>${bomVersion}</version>
+            <type>pom</type>
+            <scope>import</scope>
+        </dependency>
+    </dependencies>
+</dependencyManagement>`} />
+
+### Gradle（Groovy）で BOM をインポートする
+
+<Code lang="groovy" code={`dependencies {
+    implementation platform('${bomCoordinate}')
+    implementation 'io.github.suppierk:shoostr-core'
+    testImplementation 'io.github.suppierk:shoostr-test'
+}`} />
+
+### Gradle（Kotlin DSL）で BOM をインポートする
+
+<Code lang="kotlin" code={`dependencies {
+    implementation(platform("${bomCoordinate}"))
+    implementation("io.github.suppierk:shoostr-core")
+    testImplementation("io.github.suppierk:shoostr-test")
+}`} />
+
+## 次のステップ
+
+コアモジュールと HTTP テスト用フィクスチャを使って、[最初の HTTP リクエストを処理します](../first-request/)。

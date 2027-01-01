@@ -1,0 +1,62 @@
+---
+title: "세션 쿠키로 로그인 및 로그아웃하기"
+description: "세션 쿠키로 로그인과 로그아웃을 구현합니다. 자격 증명을 검증하고 세션 ID를 갱신한 뒤 새 CSRF 토큰을 발급합니다. 로그아웃할 때는 세션을 무효화합니다."
+next:
+  label: "CORS로 교차 출처 요청 허용하기"
+  link: ../cors/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/14-security/src/main/java/io/github/suppierk/shoostr/example/authentication/LoginLogoutExample.java?raw';
+import test from '../../../../../../examples/14-security/src/test/java/io/github/suppierk/shoostr/example/authentication/LoginLogoutExampleTest.java?raw';
+
+## 설명
+
+세션 쿠키로 브라우저의 로그인 상태를 여러 요청에 걸쳐 유지합니다. 핸들러는 자격 증명을 검증하고 세션에 계정 정보를 설정하며 로그아웃 시 세션을 종료합니다. 예제에서는 Shoostr의 세 가지 기능을 사용합니다.
+
+- 네이티브 세션은 계정 상태와 환경 설정을 요청 간에 유지합니다. [세션](../sessions/)을 참고하세요.
+- `AuthenticationExtension`은 세션에서 계정을 읽어 요청의 주체를 설정합니다. [인증](../authentication/)을 참고하세요.
+- `Csrf` 확장 기능은 쓰기 작업 시 세션에 연결된 토큰과 요청 출처를 확인합니다. [CSRF 방어](../csrf/)를 참고하세요.
+
+예제는 `withExtension(...)`으로 인증과 CSRF 방어를 애플리케이션 기본값으로 설정합니다. 두 `/login` 라우트 모두 `Lifecycle` 설정에서 인증을 제외해 익명 상태의 브라우저가 로그인할 수 있습니다. 로그인 POST 요청에는 여전히 CSRF 검증이 필요합니다.
+
+`LoginLogoutExample.application(authenticate)`에 스레드 안전한 자격 증명 검증기를 전달합니다. 검증기는 자격 증명이 유효하면 정규 계정 ID를 반환합니다. 호출자가 검증기를 소유하고 수명 주기를 관리합니다. 예제는 반환된 계정 ID를 세션에 저장하며 제출된 자격 증명은 요청 범위 안에서만 사용합니다.
+
+| 예외 | 상태 코드 | 발생 조건 |
+| --- | --- | --- |
+| `BadRequestException` | `400` | 자격 증명 필드가 누락되거나 중복된 경우 또는 테마가 유효하지 않은 경우 |
+| `UnauthorizedException` | `401` | 자격 증명이 거부되거나 요청에 유효한 인증 세션이 필요한 경우 |
+| `ForbiddenException` | `403` | CSRF 검증에서 요청이 거부된 경우 |
+| `ConflictException` | `409` | 로그인 핸들러에서 세션에 이미 계정이 연결된 것을 확인한 경우 |
+
+응답을 확정하기 전에 각 세션 상태 전환을 완료하세요. HTTPS를 직접 사용하거나 [명시적으로 신뢰하도록 설정한 HTTPS 프록시](../proxies/)를 거쳐 사용하세요. 신뢰할 수 없는 실행 가능한 HTML과 JavaScript는 별도 호스트와 출처에서 제공하고 해당 호스트 전용 쿠키를 사용하세요. [브라우저 신뢰 경계에 관한 안내](../csrf/#설명)를 참고하세요.
+
+## 예제
+
+1. `GET /login`을 요청해 CSRF 토큰을 받습니다. 필요한 경우 익명 세션이 생성되며 세션에 테마가 없을 때만 기본 테마가 설정됩니다.
+2. `POST /login`을 보낼 때 폼 본문에 `username`과 `password`를 정확히 하나씩 포함합니다. 현재 세션 쿠키와 CSRF 토큰, 허용된 요청 출처도 포함합니다.
+3. CSRF 검증을 통과하면 핸들러가 자격 증명을 검증합니다. 그런 다음 세션 잠금을 획득하고 아직 익명 세션인지 확인합니다. 식별자를 갱신하고 새 식별자에 맞는 토큰을 만든 뒤 계정 ID를 저장하고 새 토큰을 반환합니다. 기존 테마는 유지됩니다.
+4. `POST /account/theme` 같은 쓰기 작업에는 교체된 쿠키와 토큰을 사용합니다. `GET /account/me`로 계정과 테마를 읽습니다.
+
+검증기는 세션 잠금을 보유하지 않은 상태로 실행됩니다. 검증 중 다른 로그인 요청이 계정을 연결하면 재확인 시 `409`를 반환합니다. 토큰 응답과 성공한 계정 응답에는 `Cache-Control: no-store`를 지정해 HTTP 캐시에 저장하지 않도록 합니다.
+
+로그아웃하려면 `POST /account/logout`에 현재 쿠키와 토큰, 허용된 요청 출처를 포함해 보냅니다. 핸들러는 대조용 CSRF 토큰을 포함해 세션을 무효화하고 만료된 세션 쿠키를 보냅니다. 다시 로그인하려면 `GET /login` 요청부터 새로 시작합니다.
+
+로그아웃 응답이 유실되어도 세션은 무효화됩니다. 브라우저에 이전 쿠키가 남을 수 있지만 서버는 이후 계정 라우트 요청에서 해당 쿠키와 토큰을 거부합니다. 갱신과 무효화는 이후의 요청 허용 검사에 적용됩니다. 이미 검사를 통과한 요청은 계속 처리될 수 있고 기존 WebSocket 연결에는 별도의 수명 주기가 있습니다.
+
+<Code code={application} lang="java" title="LoginLogoutExample.java" />
+
+## 테스트
+
+테스트는 `LoginLogoutExample.application(authenticate)`을 `TestServer`로 시작하고 루프백 인터페이스에서 HTTPS를 사용합니다. 테스트 픽스처는 임시 인증서를 사용하고 테스트용 자격 증명 검증기를 전달받으며 애플리케이션 종료도 담당합니다.
+
+- 로그인 시 세션 식별자가 갱신되고 토큰이 교체되며 테마는 유지됩니다.
+- 폼 필드가 누락되거나 중복되면 `400`을 반환합니다. 토큰이나 출처가 유효하지 않으면 검증기 실행 전에 `403`을 반환합니다. 자격 증명 검증에 실패해도 익명 세션의 쿠키와 토큰으로 재시도할 수 있습니다.
+- 동시성 테스트에서는 두 자격 증명 검사를 동시에 재개합니다. 한쪽은 로그인에 성공하고 다른 쪽은 `409`를 받습니다.
+- 계정을 반복해서 읽어도 응답에는 `Cache-Control: no-store`가 포함됩니다. 로그아웃하면 쿠키가 만료됩니다. 이전 쿠키를 사용한 요청은 `401`을 받으며 새 세션으로 다시 로그인할 수 있습니다.
+
+<Code code={test} lang="java" title="LoginLogoutExampleTest.java" />
+
+## 다음 단계
+
+다음으로 [선택한 교차 출처 요청을 허용](../cors/)해 서비스와 상호 작용할 수 있는 브라우저 출처를 지정합니다.

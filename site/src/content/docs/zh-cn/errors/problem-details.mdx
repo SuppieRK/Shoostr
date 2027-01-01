@@ -1,0 +1,48 @@
+---
+title: "以 JSON 格式返回 Problem Details"
+description: "以 application/problem+json 格式返回符合 RFC 9457 的 Problem Details，明确指定 HTTP 状态码，仅公开可安全披露的错误字段。"
+next:
+  label: "自定义自动生成的错误响应"
+  link: ../statuses/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/08-errors/src/main/java/io/github/suppierk/shoostr/example/errors/ProblemDetailsExample.java?raw';
+import test from '../../../../../../examples/08-errors/src/test/java/io/github/suppierk/shoostr/example/errors/ProblemDetailsExampleTest.java?raw';
+
+## 说明
+
+将 API 错误返回为 <a href="https://www.rfc-editor.org/rfc/rfc9457.html" target="_blank" rel="noopener noreferrer">问题详情</a>，即 RFC 9457 定义的格式。Shoostr 的 `ProblemDetails` 模型持有响应的公共字段。本示例使用 `app.codec(codec)` 注册 JSON 编解码器以编码它们。
+
+1. 构建包含您希望发送的字段 的 `ProblemDetails` 对象。
+2. 使用 `response.status(...)` 设置 HTTP 状态码。
+3. 将 `application/problem+json` 和 `toMap()` 返回的 Map 传递给类型化的 `response.body(...)` 辅助方法。编解码器将对该 Map 进行编码。
+
+如果在请求体中包含 `status` 成员，则 HTTP 响应中应使用相同的代码。
+
+- 标准成员是可选的。`toMap()` 会省略任何未设置的成员。
+- 扩展成员出现在顶层。构建器会拒绝任何保留给标准成员的名称。
+
+编写面向客户端的解释说明，并保留异常消息和内部诊断信息为私有。
+
+## 示例
+
+`/items/42` 的处理器抛出 `NotFoundException`。其路由作用域渲染器将 HTTP 状态码和 JSON `status` 均设置为 `404`。该问题还包含类型、标题、公共详情、实例 URI 引用以及数值 `itemId` 扩展。渲染器将 Map 传递给 `response.body(...)`，并由 Jackson 2 的 `jackson-databind` 通过 `JacksonCodec` 进行编码。
+
+选择您的 JSON 序列化器可编码的扩展值。`ProblemDetails` 会递归地将扩展映射和列表复制到不可变容器中。其他对象和映射键仍与调用方共享。`toMap()` 返回一个用于编码的新鲜可变顶层映射。
+
+参见 [异常处理](../exceptions/) 以选择渲染器。对于基于编解码器的对象转换，请参阅 [JSON 编解码器配方](../../json/codec/)。
+
+<Code code={application} lang="java" title="ProblemDetailsExample.java" />
+
+## 测试
+
+`TestServer` 从 `ProblemDetailsExample.application()` 在可用的回环端口上启动应用程序，并在夹具关闭时将其关闭。
+
+该测试检查 HTTP `404`、`application/problem+json` 媒体类型以及解析的标准和扩展成员。它验证 `42` 周围的引号在 JSON 编码和解析后得以保留，并且正文省略了私有的失败消息。
+
+<Code code={test} lang="java" title="ProblemDetailsExampleTest.java" />
+
+## 下一步
+
+接下来，[自定义生成的状态](../statuses/) 以赋予路由器故障其自身的表示。

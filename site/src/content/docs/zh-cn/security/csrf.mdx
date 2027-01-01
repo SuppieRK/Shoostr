@@ -1,0 +1,70 @@
+---
+title: "为基于 Cookie 的写操作启用 CSRF 防护"
+description: "使用与会话绑定的令牌保护浏览器发起的写操作，验证请求来源，并在原生会话续期或失效后拒绝旧令牌。"
+next:
+  label: "使用会话 Cookie 登录和退出"
+  link: ../login-logout/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/14-security/src/main/java/io/github/suppierk/shoostr/example/authentication/CsrfProtectionExample.java?raw';
+import test from '../../../../../../examples/14-security/src/test/java/io/github/suppierk/shoostr/example/authentication/CsrfProtectionExampleTest.java?raw';
+
+## 说明
+
+当浏览器自动发送身份验证 Cookie 时，应要求改变状态的请求携带与会话绑定的令牌。跨站请求伪造（CSRF）防护会在运行处理器之前检查该令牌和请求来源。本例用 `Csrf` 保护会话偏好设置的写入和会话标识符的更新。
+
+1. 启用[原生会话](../sessions/)。如果受保护的端点不支持会话，应用将无法启动。
+2. 创建一个 `Csrf` 实例。在路由或路由组的配置回调中，使用传入的 `Lifecycle`，调用 `lifecycle.withExtension(csrf)` 选中该实例。Shoostr 会在首次选用时完成共享初始化。
+3. 要默认保护注册的路由，请在注册前调用 `app.withExtension(csrf)`。对于要排除的路由或路由组，请调用 `lifecycle.withoutExtension(csrf)`。
+
+子路由会继承防护。重复选择同一实例仍然只检查一次。排除后，下级路由或路由组只能重新启用原实例。
+
+在响应体或页面中返回 `csrf.token(request)` 的值。使用非安全 HTTP 方法发送请求时，只发送一次该值，可放在 `X-CSRF-Token` 请求头或 `_csrf` 表单字段中。即使两个值相同，同时使用这两种方式的请求也会失败。Shoostr 在原生会话中保存预期令牌，并将其绑定到当前会话标识符。会话 Cookie 携带该标识符，请使用 HTTPS 和合适的 Cookie 属性加以保护。避免将令牌响应存入共享缓存，也不要在 URL 中包含令牌。参见 [OWASP 同步令牌指南](https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html#synchronizer-token-pattern)。
+
+受保护的非安全请求需要已有的会话、一个有效令牌和允许的来源。默认情况下，请求的源必须与实际目标源一致。Shoostr 会先检查 `Origin`。作为后备的 `Referer` 仅在缺少 `Origin` 时才会使用。若来源信息缺失、格式有误、存在歧义或不可信，Shoostr 会拒绝请求。
+
+如需允许更多浏览器来源，请使用 `Csrf.builder().trustedOrigins(...)` 指定精确的 HTTP(S) 源。可以提供第一个源，后接可选的可变参数，也可以传入一个集合。构建器在调用 `build()` 时进行验证。跨源运行的浏览器脚本还需要 [CORS 策略](../cors/)。
+
+| 操作 | 令牌行为 |
+| --- | --- |
+| `csrf.token(request)` | 按需创建会话，并返回一个与当前会话标识符对应的稳定且不可预测的令牌。 |
+| `request.renewSessionId()` | 保留会话属性并立即使旧令牌失效。下次调用 `token(request)` 时，会为新标识符创建令牌。 |
+| `session.invalidate()` | 删除会话及其预期令牌。下次执行受保护的写操作前，须获取新会话和新令牌。 |
+
+只要签发令牌时的会话标识符仍然有效，就可以复用该令牌。跨应用实例的持久性和一致性取决于配置的原生会话存储。
+
+为需要核实身份的路由添加身份验证。身份验证先于 CSRF 等局部准入钩子执行。公开的登录端点可以排除身份验证，同时仍在凭据处理器运行前验证 CSRF。关于凭据验证和会话状态转换，请参见[登录与退出示例](../login-logout/)。
+
+:::caution[将不可信的脚本部署在单独的主机上]
+
+只有在信任代码的情况下，才可通过应用的可信源提供可执行的 HTML 和 JavaScript。同源脚本能够获取令牌，并使用用户的 Cookie 发起请求，即使路由组、扩展实例或 Cookie 名称不同也一样。
+
+互不信任的应用应使用不同主机上的独立源，并使用仅限各自主机的 Cookie。Cookie 的作用域跨越端口。Cookie 的 `Path` 属性控制浏览器向哪些路径发送 Cookie，但同源脚本仍可向这些路径发送请求。参见 [RFC 6265](https://www.rfc-editor.org/rfc/rfc6265.html#section-8.5)。
+
+:::
+
+## 示例
+
+| 路由 | 行为 |
+| --- | --- |
+| `GET /csrf-token` | 返回会话令牌，响应带有 `Cache-Control: no-store`。 |
+| `GET /preferences` | 读取会话中的主题，若未设置则返回 `unset`。 |
+| `POST /preferences` | 验证 CSRF 后接受 `light` 或 `dark`。输入无效或缺失时，处理器抛出 `BadRequestException`，返回 `400`。 |
+| `POST /session/renew` | 根据当前会话验证 CSRF，更新会话标识符，并返回新令牌，响应带有 `Cache-Control: no-store`。 |
+
+仅使用非安全 HTTP 方法改变状态。CSRF 验证会直接放行 `GET`、`HEAD`、`OPTIONS` 和 `TRACE`，无需检查令牌。
+
+<Code code={application} lang="java" title="CsrfProtectionExample.java" />
+
+## 测试
+
+测试在环回接口的可用端口上启动 `CsrfProtectionExample.application()`，使用的测试工具 `TestServer` 也负责关闭应用。
+
+测试通过 HTTP 验证令牌复用、`Cache-Control: no-store` 以及两种令牌提交方式。若会话、令牌或来源缺失或无效，会在写入前返回 `403`。测试还覆盖回退到 `Referer` 的情况、未选用此扩展的路由，以及更新会话标识符后拒绝旧令牌的行为。
+
+<Code code={test} lang="java" title="CsrfProtectionExampleTest.java" />
+
+## 下一步
+
+接下来，[协调登录和退出流程](../login-logout/)，结合凭据验证、会话状态管理和写入防护。

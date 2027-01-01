@@ -1,0 +1,65 @@
+---
+title: "以文本或字节形式读取请求体"
+description: "按指定字符集读取请求文本，或读取请求体的原始字节。缓存读取结果并明确设置输入大小限制。"
+next:
+  label: "对路由分组并复用"
+  link: ../../routing/groups/
+prev:
+  label: "发送文本、字节或 HEAD 响应"
+  link: ../../responses/bodies/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/05-bodies/src/main/java/io/github/suppierk/shoostr/example/bodies/BufferedBodyExample.java?raw';
+import test from '../../../../../../examples/05-bodies/src/test/java/io/github/suppierk/shoostr/example/bodies/BufferedBodyExampleTest.java?raw';
+
+## 说明
+
+以字节或文本形式读取相同的请求体。Shoostr 会根据 `Options` 中设置的字节限制对输入进行缓冲，并在同一请求中复用缓存的字节进行后续读取。
+
+每次读取时调用 `bodyBytes()` 获取独立的字节数组，或调用 `bodyText()` 获取 UTF-8 文本。
+
+使用 `bodyText(Charset)` 以其他字符集进行解码。缓存的字节和字节限制保持不变。文本方法不会从 `Content-Type` 中选择字符集。
+
+文本解码会根据选定的字符集替换损坏的输入。URL 编码表单读取需要严格的 UTF-8。要将请求体读取为 Java 对象，请使用 [JSON 编解码器](../../json/codec/)。
+
+为每个请求选择一个体模式。
+
+| 模式 | 访问器 | 读取行为 |
+|-----------|---------------------------------------------------------------------------|---------------------------------------------------|
+| 缓冲 | `bodyText()`、`bodyText(Charset)`、`bodyBytes()`、URL 编码表单字段 | 缓存输入支持重复读取 |
+| 流式传输 | `input()` | 一个有界流会随着字节的消耗而前进 |
+| 多部分 | 多部分字段和文件访问器 | 解析后的部分保留在请求范围内 |
+
+URL 编码表单访问使用与文本和字节方法相同的缓冲体。在非多部分请求上查找文件将返回空，且不会占用其输入。
+
+## 示例
+
+`/text` 端点读取 UTF-8，`/latin1` 显式选择 ISO-8859-1，`/bytes` 端点返回输入字节。`/form` 端点从同一缓冲体中读取原始文本和解码后的表单字段。有关普通查询和表单访问，请参阅 [请求参数](../../request/parameters/)。
+
+本示例在 `Options` 中设置了 64 字节的请求限制和四对键值对限制。键值对限制分别应用于查询参数和 URL 编码表单。重复名称的每一次出现都计为独立的一对。
+
+| 情况 | 结果 |
+| --- | --- |
+| 声明的实体长度超过 64 字节 | Shoostr 在处理器运行之前以 `413` 拒绝该请求。 |
+| 实体长度未知且缓冲读取超过 64 字节 | 读取失败，Shoostr 返回 `413`。 |
+| 客户端在实体传输完成前停止发送 | 读取失败，Shoostr 返回 `400`。 |
+| 查询参数或 URL 编码表单包含超过四对键值对 | 当处理器读取参数时，Shoostr 返回 `400`。 |
+
+<Code code={application} lang="java" title="BufferedBodyExample.java" />
+
+## 测试
+
+HTTP 测试使用 `BufferedBodyExample.application()` 创建应用。`TestServer` 将其启动在可用的回环端口上，并在测试夹具关闭时停止它。
+
+测试验证二进制输入逐字节返回，文本默认使用 UTF-8 或显式的 ISO-8859-1 字符集，且每个返回的字节数组相互独立。它们从同一实体中读取原始文本和解码后的表单字段。文本读取会替换损坏的 UTF-8。表单读取则以 `400` 拒绝它。
+
+测试接受 64 字节并拒绝 65 字节（返回 `413`），即使是在一条留下未读声明实体的路由上。多字节输入确认该限制计算的是字节数。查询中的四对和表单中的四对可以一起通过。向任一源添加第五对键值对将返回 `400`。
+
+实体模式测试验证在缓冲后切换到流式或 multipart 访问会失败，并且对于非 multipart 请求的文件查找会保留实体可供读取。
+
+<Code code={test} lang="java" title="BufferedBodyExampleTest.java" />
+
+## 下一步
+
+接下来，[组合并复用路由](../../routing/groups/) 以在端点间共享前缀和本地行为。

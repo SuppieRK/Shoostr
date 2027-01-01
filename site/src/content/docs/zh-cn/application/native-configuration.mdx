@@ -1,0 +1,71 @@
+---
+title: "配置 Jetty 监听器和服务器"
+description: "通过 Jetty 钩子配置监听器、HTTP 解析、原生线程池和停机流程，明确启动顺序和资源管理职责。"
+next:
+  label: "配置应用选项和请求限制"
+  link: ../server-options/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/02-application/src/main/java/io/github/suppierk/shoostr/example/application/NativeConfigurationExample.java?raw';
+import test from '../../../../../../examples/02-application/src/test/java/io/github/suppierk/shoostr/example/application/NativeConfigurationExampleTest.java?raw';
+
+## 说明
+
+在 Shoostr 启动监听器之前配置 Jetty 自身的服务器对象。对于常规设置，如监听器绑定、超时、请求和响应限制、执行、HTTP/2 和压缩，请使用 [`Options`](../server-options/)。本示例为普通 Shoostr 路由设置原生监听器、HTTP 解析器和线程池值。
+
+注册需要配置对象的回调。Shoostr 在启动期间将该对象传递给回调。使用 Jetty 提供的对象的 API。
+
+| 设置 | 原生钩子和引用 |
+|---------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| 绑定地址、端口和连接空闲超时 | 在 `modifyServer` 中设置默认 `ServerConnector`。参见 [连接池](https://jetty.org/docs/jetty/12.1/programming-guide/server/http.html#connector) 和 [连接器参考](https://javadoc.jetty.org/jetty-12.1/org/eclipse/jetty/server/ServerConnector.html)。 |
+| 请求头、HTTP 解析和原生缓冲区 | 在 `modifyHttpConfiguration` 中设置 `HttpConfiguration`。参见 [Jetty 的 HTTP 设置](https://javadoc.jetty.org/jetty-12.1/org/eclipse/jetty/server/HttpConfiguration.html)。 |
+| 原生平台池设置 | 在 `modifyServer` 中设置现有的 `QueuedThreadPool`。参见 [线程指南](https://jetty.org/docs/jetty/12.1/programming-guide/arch/threads.html)。 |
+| 原生关闭超时 | 在 `modifyServer` 中设置 `Server` 和现有的 `QueuedThreadPool`。参见 [服务器](https://javadoc.jetty.org/jetty-12.1/org/eclipse/jetty/server/Server.html) 和 [池参考](https://javadoc.jetty.org/jetty-12.1/org/eclipse/jetty/util/thread/QueuedThreadPool.html)。 |
+
+为您的应用程序选择 [平台执行或虚拟线程选项](../../lifecycle/executors/)。原生池配置具有优先权。
+
+在调用 `app.start()` 之前注册回调。Shoostr 在启动期间持有它们，然后按此顺序运行它们。
+
+1. 按注册顺序应用 `modifyHttpConfiguration(...)` 回调。
+2. 安装默认连接器和应用程序处理器。
+3. 按注册顺序应用 `modifyServer(...)` 回调。
+
+原生设置可以覆盖 `Options` 中的初始传输值。Shoostr 的缓冲请求和分阶段响应限制仍然适用。Shoostr 在启动开始后或应用程序关闭时拒绝进一步的注册。
+
+如果连接突发填满了监听队列，请使用 `modifyServer` 调用 [`ServerConnector.setAcceptQueueSize(int)`](https://javadoc.jetty.org/jetty-12.1/org/eclipse/jetty/server/ServerConnector.html#setAcceptQueueSize(int)) 来设置受影响的监听器。除非您更改它，否则 Shoostr 会保留 Jetty 的默认值。操作系统可以限制队列大小。较大的队列允许更多连接等待接受。在选择大小之前，请在预期的负载下检查队列丢弃和响应时间。
+
+## 示例
+
+`NativeConfigurationExample.application(int port)` 绑定到回环地址并服务于 `GET /health` 的 `ready`。传递 `0` 让操作系统选择端口。启动后使用 `app.port()` 读取它。在此示例中，服务器回调在 `server.getConnectors()[0]` 找到默认连接器。
+
+Shoostr 通常绑定到 `0.0.0.0:8080`，连接空闲超时为 30 秒。此示例设置这些值以演示原生 API。
+
+- HTTP 回调设置 1,024 字节的请求头限制。
+- 服务器回调将平台池限制为 32 个线程，并设置 10 秒的连接空闲超时。
+- 服务器回调将服务器的停止超时时间设为一秒。
+
+连接空闲超时衡量不活动状态。服务器停止超时控制 Jetty 的排空，而平台池有自己的关闭超时。单独管理请求截止时间。根据您的工作负载选择池设置。参见 [Jetty 的线程指南](https://jetty.org/docs/jetty/12.1/programming-guide/arch/threads.html)。
+
+Shoostr 拥有原生的启动和关闭所有权。配置服务器时请保留该所有权。
+
+- 保留 Shoostr 的应用程序处理器和默认连接器。您可以包装处理器并添加连接器。`app.port()` 继续报告默认连接器的端口。
+- 在回调中保持 Jetty 未启动状态，并禁用其独立的 JVM 关闭钩子。将服务器停止操作留给 Shoostr。
+- 除非您通过 Jetty 注册其生命周期，否则保留通过原生设置器提供的执行器的所有权。Shoostr 在关闭时仍会取消该执行器上由其管理的 WebSocket 工作。参见 [受管理的 WebSocket](../../websockets/managed/)。
+- 即使从未启动它，也要关闭工厂返回的应用程序。
+
+<Code code={application} lang="java" title="NativeConfigurationExample.java" />
+
+## 测试
+
+测试调用 `NativeConfigurationExample.application(0)`，直接启动应用程序，并使用 Java 的 `HttpClient` 在分配的端口上进行通信。这将测试配置的监听器。`TestServer` 会覆盖其绑定。
+
+- 测试验证回调的时序和顺序、监听器和池设置，以及服务器停止超时。
+- 它检查来自 `/health` 的成功 HTTP/1.1 响应，以及针对过大报头的 `431` 响应。
+- 它检查两个回调在启动后和关闭后均拒绝进一步的注册。
+
+<Code code={test} lang="java" title="NativeConfigurationExampleTest.java" />
+
+## 下一步
+
+接下来，[配置应用程序设置](../server-options/) 以通过 `Options` 设置普通监听器选项和资源限制。

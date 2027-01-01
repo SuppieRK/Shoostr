@@ -1,0 +1,54 @@
+---
+title: "Choisir le mode d’exécution d’un point de terminaison"
+description: "Choisissez des threads de plateforme, des threads virtuels ou un exécuteur géré par l’appelant pour le point de terminaison. Transmettez le contexte d’observation lors du changement de thread."
+next:
+  label: "Limiter le nombre de flux simultanés"
+  link: ../stream-admission/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/12-lifecycle/src/main/java/io/github/suppierk/shoostr/example/lifecycle/ExecutorExample.java?raw';
+import test from '../../../../../../examples/12-lifecycle/src/test/java/io/github/suppierk/shoostr/example/lifecycle/ExecutorExampleTest.java?raw';
+
+## Description
+
+Choisissez où vos gestionnaires s'exécutent. Utilisez les threads de la plateforme de Jetty, optez pour les threads virtuels pour l'application, ou attribuez un exécuteur propre à un point de terminaison.
+
+| Choix | Comment le sélectionner | Quoi qui s'y exécute |
+| --- | --- | --- |
+| Threads de la plateforme | Utilisez les options par défaut. | Les gestionnaires ordinaires et les callbacks WebSocket gérés s'exécutent sur le pool de threads de la plateforme de Jetty. |
+| Threads virtuels | Appel `options.setVirtualThreads(true)` avant de passer les options au constructeur `Shoostr`. | Les gestionnaires ordinaires et les callbacks WebSocket gérés s'exécutent sur des threads virtuels. |
+| Exécuteur de point de terminaison | Passez un `ExecutorService` à la surcharge de route. | Le travail correspondant pour ce point de terminaison s'exécute sur l'exécuteur fourni, que ce soit en mode application. |
+
+Jetty conserve son pool de threads de la plateforme pour les travaux de transport dans les deux modes d'application. Les callbacks natifs peuvent surcharger le choix initial via [configuration du pool Jetty](../../application/native-configuration/).
+
+Mesurez votre charge de travail avant de changer les modes d'exécution. Les threads virtuels peuvent aider lorsque les tâches passent du temps en attente de ressources avec une capacité excédentaire. CPU, connexions de base de données et services en aval ont toujours leurs propres limites. Consultez [l'analyse de charge de Webtide](https://webtide.com/if-virtual-threads-are-the-solution-what-is-the-problem/) et [le guide de threading de Jetty](https://jetty.org/docs/jetty/12.1/programming-guide/arch/threads.html).
+
+Avec un exécuteur de point d'extrémité, Shoostr exécute les hooks d'en-tête de requête et recherche la route avant de soumettre le travail. Les hooks correspondants, l'admission et le gestionnaire s'exécutent sur le travailleur sélectionné. Utilisez un exécuteur qui dispatche de manière asynchrone ou rejetez explicitement une soumission. Shoostr rejette l'exécution sur le thread de soumission. Gardez l'exécuteur disponible jusqu'à ce que l'application soit fermée et que ses gestionnaires en cours d'exécution aient terminé.
+
+Une main-d'œuvre transfère l'accès exclusif à la requête et à la réponse en cours. Un `RequestObservation` peut transporter un contexte d'instrumentation à travers cette main-d'œuvre et recevoir plus tard un `RequestOutcome` détaché à la complétion terminale.
+
+- Accédez à `Request` et `Response` uniquement sur leur thread propriétaire actuel pendant le traitement de la requête. Capturez des valeurs détachées pour un travail en dehors de ce périmètre.
+- Chaque thread conserve ses propres valeurs thread-locales. Utilisez `RequestObservation.attach()` pour installer le contexte capturé sur le travailleur. Shoostr ferme l'attachement sur ce même thread afin de pouvoir restaurer la valeur précédente.
+
+## Exemple
+
+`/default` signale si son gestionnaire s'exécute sur un thread virtuel. `/selected` utilise l'exécuteur fourni dans les deux modes d'application et lit l'ID de la requête à partir du contexte attaché. L'exemple traite l'ID fourni par le client comme des données de diagnostic.
+
+- Si l'exécuteur rejette une soumission, Shoostr réattache le contexte d'observation sur le thread de soumission. L'exemple retourne `503` avec l'ID de la requête, et le gestionnaire de point d'extrémité est ignoré.
+- `close()` de l'observation restaure le contexte d'invocation original. `complete(...)` reçoit le résultat terminal après le nettoyage de l'application et la terminaison du transport.
+- Une tâche en cours d'exécution sur le pool de l'appelant peut survivre à la fermeture de l'application. Coordonnez les tâches en cours avant de libérer les ressources qu'elles utilisent encore. Voir [arrêt de l'application](../shutdown/).
+
+<Code code={application} lang="java" title="ExecutorExample.java" />
+
+## Test
+
+`TestServer` démarre l'application depuis `ExecutorExample.application(...)` sur un port de boucle locale disponible et en gère l'arrêt. Les tests vérifient l'exécution sur la plateforme et en mode virtuel, puis confirment que `/selected` s'exécute sur le travailleur nommé dans les deux modes. Une seconde tâche vérifie que le contexte précédent du travailleur a été restauré et que l'appelant peut soumettre du travail après la fermeture de l'application. Avec le pool arrêté, `/selected` retourne `503` avec l'ID de la requête et l'enregistrement du résultat terminal note le rejet comme une échec de l'application.
+
+<Code code={test} lang="java" title="ExecutorExampleTest.java" />
+
+## Étape suivante
+
+<span id="compose-stream-admission"></span>
+
+Ensuite, [limitez les flux concurrents](../stream-admission/) pour contrôler le nombre d'échanges de longue durée qui restent ouverts.

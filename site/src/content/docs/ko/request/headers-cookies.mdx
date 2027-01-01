@@ -1,0 +1,52 @@
+---
+title: "요청 쿠키와 헤더 값 읽기"
+description: "요청 헤더와 쿠키의 이름 및 디코딩 규칙을 각각 지키면서 단일 값이나 같은 이름으로 반복된 값을 읽습니다."
+next:
+  label: "응답에서 쿠키 설정 또는 삭제하기"
+  link: ../../responses/cookies/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/04-request/src/main/java/io/github/suppierk/shoostr/example/request/HeadersCookiesExample.java?raw';
+import test from '../../../../../../examples/04-request/src/test/java/io/github/suppierk/shoostr/example/request/HeadersCookiesExampleTest.java?raw';
+
+## 설명
+
+헤더 이름은 대소문자를 구분하지 않지만 쿠키 이름은 대소문자를 구분하며 Shoostr는 쿠키 값을 URL 디코딩 없이 읽습니다. 클라이언트는 쿠키를 `Cookie` 헤더에 보냅니다. 요청의 신원을 신뢰하기 전에 헤더 또는 쿠키에서 자격 증명을 확인하기 위해 [인증](../../security/authentication/)을 사용하세요.
+
+Preferences 예제는 핸들러의 `Request`에서 헤더와 쿠키를 읽어 각 액세스서가 반환하는 내용을 보여줍니다.
+
+| 소스 | 이름에 따른 첫 번째 값 | 하나의 이름에 대한 모든 값, 도착 순서대로 | 모든 항목 |
+|--------|---------------------|-------------------------------------------|---------------|
+| 헤더 | `header(...)` | `headers(...)` | `headerMap()` |
+| 쿠키 | `cookie(...)` | `cookies(...)` | `cookieMap()` |
+
+대소문자를 구분하지 않는 헤더 조회는 `headerMap()`에도 적용됩니다. 반복 헤더 필드 줄은 순서를 유지하며 필드 내의 쉼표는 값의 일부로 유지됩니다. 예를 들어 `first,second`는 단일 값으로 유지됩니다.
+
+쿠키 액세스기는 `theme`와 `Theme`를 별도의 이름으로 취급합니다. `a+b%2F`와 같은 값은 해당 철자를 유지합니다. 중복 값을 확인하려면 `cookies(...)` 또는 `cookieMap()`을 사용하세요. HTTP/2 클라이언트는 쿠키를 여러 `Cookie` 필드에 분산시킬 수 있습니다. Shoostr는 이를 하나의 필드로 결합하므로 `header("Cookie")`는 모든 쿠키를 반환합니다.
+
+보안 결정에 영향을 미치는 쿠키 값의 모호한 중복을 거부하세요.
+
+## 예제
+
+`/preferences` 엔드포인트는 `X-Label`과 비보안 `theme` 선호도에 대한 세 가지 액세스기 형태를 모두 보여줍니다. 헤더 맵에서 `X-Label`을 조회하려면 `x-LaBeL`을 사용합니다. 쿠키를 설정하거나 삭제하려면 [응답 쿠키 API](../../responses/cookies/)를 사용하세요.
+
+헤더 컬렉션은 네이티브 커스터마이징 후 생성 시점의 필드를 포착하며 쿠키 파싱은 구성된 전송 정책에 따릅니다.
+
+기본 쿠키 정책은 잘못된 조각이나 인용부호 없는 값을 버릴 수 있으므로, 모든 잘못된 쿠키가 거부되도록 의존하지 마십시오. 요청 처리가 끝난 후 값을 필요로 한다면 [스냅샷](../state/)을 유지하십시오.
+
+<Code code={application} lang="java" title="HeadersCookiesExample.java" />
+
+## 테스트
+
+HTTP 테스트는 `HeadersCookiesExample.application()`을 사용하여 애플리케이션을 생성합니다. `TestServer`는 사용 가능한 루프백 포트에서 애플리케이션을 시작하고, 고정물이 닫힐 때 이를 종료합니다.
+
+테스트는 빈 헤더 및 쿠키 값을 누락된 값과 구별합니다. 대소문자 불감 헤더 조회, 포함 맵 액세스를 검증하며, 반복된 필드 줄이 순서를 유지하고 쉼표로 구분된 텍스트가 하나의 값으로 유지되는지 확인합니다. 쿠키 확인은 정확한 이름 매칭, 중복 이름, 및 퍼센트 인코딩된 텍스트를 다룹니다.
+
+두 맵과 그 값 목록은 불변입니다. 테스트는 또한 `headers(...)` 및 `cookies(...)`에서 반환된 목록도 확인합니다.
+
+<Code code={test} lang="java" title="HeadersCookiesExampleTest.java" />
+
+## 다음 단계
+
+다음으로, 클라이언트가 나중에 반환할 상태를 관리하기 위해 [응답 쿠키를 설정하거나 삭제](../../responses/cookies/)하는 방법을 배우십시오.

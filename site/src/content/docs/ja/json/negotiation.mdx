@@ -1,0 +1,45 @@
+---
+title: "レスポンスの表現形式を選択する"
+description: "コンテンツネゴシエーションで Accept ヘッダーに従って JSON またはテキストを選び、Vary を保持します。どちらも受け入れられない場合は 406 を返します。"
+next:
+  label: "Problem Details を JSON で返す"
+  link: ../../errors/problem-details/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/07-json/src/main/java/io/github/suppierk/shoostr/example/json/NegotiationExample.java?raw';
+import test from '../../../../../../examples/07-json/src/test/java/io/github/suppierk/shoostr/example/json/NegotiationExampleTest.java?raw';
+
+## 説明
+
+リクエストの `Accept` ヘッダーを使用して、同じ結果を送信する方法を選択する。この例では、クライアントは JSON またはプレーンテキストとして挨拶を要求できる。各表現は、ボディバイトとメディアメタデータを組み合わせている。
+
+提供された `MediaType` 値をサーバーの優先順で `response.negotiate(...)` に渡す。Shoostr は各オファーを `Accept` のメディアタイプとワイルドカードと照合する。最も具体的な一致がオファーの品質値 (`q`) を設定する。ハンドラーは選択された形式でボディを生成する。
+
+| リクエスト | 結果 |
+| --------------------------------------- | -------------------------------------------------------------------- |
+| `Accept` は 1 つ以上のオファーを許可する | 最も高品質なオファーが優先される。同点の場合はサーバーの優先順に従う。 |
+| `Accept` ヘッダーがない場合 | Shoostr は最初のオファーを選択する。 |
+| `Accept` が存在するが値が空の場合 | `406 Not Acceptable` |
+| `Accept` が提供されたオファーのいずれも許可しない場合 | `406 Not Acceptable` |
+| `Accept` が不正な構文を持つ場合 | `400 Bad Request` |
+
+Shoostr は必要に応じて `Accept` を `Vary` に追加し、キャッシュがクライアントの優先事項を考慮できるようにする。既存の `Vary` エントリ、`406` レスポンス上のものであっても保持する。不正な `Accept` ヘッダーは Shoostr が `Accept` を `Vary` に追加する前に `400` を生成する。底層の HTTP ルールについては [Accept](https://www.rfc-editor.org/rfc/rfc9110.html#section-12.5.1) および [Vary](https://www.rfc-editor.org/rfc/rfc9110.html#section-12.5.5) を参照。
+
+## 実装例
+
+`/greeting` エンドポイントは JSON を最初におよび、`Accept` が指定されていないリクエストは JSON を取得する。両方の分岐はボディを UTF-8 でエンコードし、バイトと選択されたメディアタイプを `response.body(...)` に渡す。オブジェクト変換には [明示的な JSON コーデック](../codec/) を使用する。[有限レスポンスのルール](../../responses/bodies/) は両方の形式に適用される。
+
+<Code code={application} lang="java" title="NegotiationExample.java" />
+
+## テスト
+
+`TestServer` は利用可能なループバックポートで `NegotiationExample.application()` からアプリを起動し、フィクスチャが閉じるとシャットダウンします。
+
+テストはデフォルトのオファー、重み付きの優先順位、ワイルドカード、および同点の正確なバイトとメディアタイプを確認します。明示的な除外はワイルドカードよりも優先されることを検証します。受け入れられないまたは空の優先順位は `406` を生成し、不正な構文は `400` を生成します。テストはまた、成功時と `406` 時に `Vary` が既存のエントリを維持し、不正なヘッダーはネゴシエーションが `Accept` を追加する前に失敗することを検証します。
+
+<Code code={test} lang="java" title="NegotiationExampleTest.java" />
+
+## 次のステップ
+
+次に、[Problem Details を返す](../../errors/problem-details/)ことで、標準的なメディアタイプを使用して API の失敗を記述します。

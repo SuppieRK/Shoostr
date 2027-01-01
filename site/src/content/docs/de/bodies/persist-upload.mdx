@@ -1,0 +1,50 @@
+---
+title: "Hochgeladene Datei speichern"
+description: "Speichere eine hochgeladene Datei unter einem generierten Namen, damit sie nach der Freigabe der Anfrageressourcen erhalten bleibt."
+next:
+  label: "Dateien zum Download anbieten"
+  link: ../../resources/downloads/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/05-bodies/src/main/java/io/github/suppierk/shoostr/example/bodies/PersistUploadExample.java?raw';
+import test from '../../../../../../examples/05-bodies/src/test/java/io/github/suppierk/shoostr/example/bodies/PersistUploadExampleTest.java?raw';
+
+## Beschreibung
+
+Speichere die hochgeladene Datei unter einem von deiner Anwendung gewählten Pfad, damit sie nach Abschluss der Anfrage erhalten bleibt. Rufe dazu im Handler `persistTo(Path)` am `Upload`-Objekt mit diesem Ziel auf.
+
+Nach dem Speichern entscheidet deine Anwendung, ob sie die Datei behält oder löscht. Bewahre den zurückgegebenen `Path` für spätere Aufgaben auf. Verwende das `Upload`-Objekt und seine Eingabestreams nur während der Ausführung des Handlers.
+
+Wähle ein Verzeichnis, das deine Anwendung kontrolliert, und erzeuge dort die Zieldateinamen. Verwende für den Zielpfad niemals einen vom Client übermittelten Dateinamen. Er kann Pfadbestandteile enthalten, mit denen sich das Zielverzeichnis verlassen lässt. Siehe [Multipart-Felder und Dateien](../multipart/) für den Zugriff auf Teile, die Parsergrenzen und den Umgang mit temporären Dateien.
+
+## Beispiel
+
+Der Handler für `/documents` speichert einen Upload in dieser Reihenfolge.
+
+1. Lies den Dateiteil `document`. Wirf eine `BadRequestException`, wenn er fehlt.
+2. Reserviere mit `Files.createTempFile()` einen eindeutigen Zielpfad.
+3. Rufe `persistTo(...)` mit diesem Pfad auf. Tritt dabei eine `IOException` oder ein Laufzeitfehler auf, versuche, nur die reservierte Zieldatei zu löschen, und wirf die Ausnahme erneut.
+4. Gib den erzeugten Dateinamen mit dem Status `201` zurück.
+
+Sobald die Persistierung erfolgreich ist, bleibt der gespeicherte Inhalt verfügbar, selbst wenn das Senden der Antwort fehlschlägt.
+
+Das Beispiel erstellt das Speicherverzeichnis vor dem Start und verwendet es für temporäre Uploads und gespeicherte Dateien. Es behält die Multipart-Standardgrenzen bei, einschließlich der Schwelle von 16.384 Byte für Dateiteile im Arbeitsspeicher. Das [Multipart-Beispiel](../multipart/) senkt diese Schwelle auf 128 Byte, um die Auslagerung an kleinen Dateien zu zeigen.
+
+`persistTo(...)` funktioniert sowohl für Uploads im Arbeitsspeicher als auch für ausgelagerte Dateien. Gehe bei Übertragungen zwischen Dateisystemen nicht von einer atomaren Ausführung aus.
+
+<Code code={application} lang="java" title="PersistUploadExample.java" />
+
+## Test
+
+Die HTTP-Tests erstellen die Anwendung mit `PersistUploadExample.application(directory)`. `TestServer` startet sie auf einem freien Loopback-Port und beendet sie beim Schließen der Testumgebung.
+
+Die Tests lesen nach dem Schließen der Anwendung einen 4-Byte-Upload und einen 20.000-Byte-Upload zurück. Zwei Uploads mit dem gleichen übermittelten Dateinamen, der Pfadtraversierungstext enthält, erhalten unterschiedliche generierte Namen, und eine existierende Datei behält ihren Inhalt. Die Tests verwenden Awaitility, eine zusätzliche Testbibliothek, um zu warten, bis die Bereinigung nur die erwarteten Dateien hinterlässt.
+
+Ein fehlender Upload gibt `400` zurück und erstellt kein Ziel. Vor dem Start erstellt das Beispiel einen fehlenden Speicherordner und lehnt eine reguläre Datei oder `null` als Zielordner ab.
+
+<Code code={test} lang="java" title="PersistUploadExampleTest.java" />
+
+## Nächster Schritt
+
+[Biete als Nächstes eine Datei zum Download an](../../resources/downloads/), die dein Anwendungscode aus den gespeicherten Dateien auswählt.

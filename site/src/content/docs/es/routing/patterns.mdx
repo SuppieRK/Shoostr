@@ -1,0 +1,59 @@
+---
+title: "Comparar rutas de URL y extraer parámetros"
+description: "Aplica un orden de prioridad predecible al buscar coincidencias con rutas literales, parámetros restringidos y comodines que capturan el resto de la ruta."
+next:
+  label: "Leer los parámetros de la solicitud"
+  link: ../../request/parameters/
+prev:
+  label: "Registrar métodos HTTP"
+  link: ../methods/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/03-routing/src/main/java/io/github/suppierk/shoostr/example/routing/PathPatternsExample.java?raw';
+import test from '../../../../../../examples/03-routing/src/test/java/io/github/suppierk/shoostr/example/routing/PathPatternsExampleTest.java?raw';
+
+## Descripción
+
+En cada segmento, un literal tiene prioridad sobre los parámetros con o sin restricciones y sobre el comodín final. El enrutador busca una ruta que coincida con el método solicitado y la ruta completa de la URL en el orden siguiente.
+
+| Patrón | Coincidencia |
+|----------------------|--------------------------------|
+| `/items/latest` | La ruta literal |
+| `/items/{id:[0-9]+}` | Un segmento que contiene dígitos |
+| `/items/{name}` | Un único segmento no vacío |
+| `/items/{*tail}` | Uno o más segmentos restantes |
+
+Si dos restricciones del mismo segmento se solapan, decide el orden de registro. Ambas rutas deben coincidir con el método solicitado y la ruta completa. `/codes/7` cumple ambas restricciones, así que se elige la ruta de un solo dígito, registrada primero. `/codes/12` solo cumple la restricción de uno a tres dígitos.
+
+Un parámetro con nombre captura un segmento para el manejador. La solicitud expone las capturas de la ruta seleccionada.
+
+Si un patrón más específico no coincide con el método o el final de la ruta, el enrutador puede probar una ruta menos específica. Si la ruta seleccionada incumple una [condición de disponibilidad](../conditions/), la selección termina con `404`.
+
+Las capturas deben ocupar segmentos completos. Coloca el comodín al final y asegúrate de que tenga al menos un segmento que capturar. Cada restricción admite una clase de caracteres ASCII con repetición limitada.
+
+Shoostr rechaza patrones inválidos y formas equivalentes para el mismo método cuando se registran. Por ejemplo, renombrar `{name}` a `{other}` no hace que `/items/{name}` sea una forma diferente.
+
+## Ejemplo
+
+El ejemplo registra los patrones generales de `/items` antes de la ruta literal `/items/latest`. Aun así, `GET /items/latest` selecciona la ruta literal. Se distinguen las mayúsculas de las minúsculas y se tiene en cuenta la barra final. `/status`, `/Status` y `/status/` son rutas distintas.
+
+El enrutador compara la ruta canónica de Jetty con los patrones registrados. `pathParam(...)` devuelve la captura decodificada y conserva el signo `+` literal. El transporte puede rechazar barras codificadas antes del enrutamiento. Consulta [parámetros de solicitud](../../request/parameters/) para conocer los métodos de acceso y las diferencias de decodificación entre rutas, consultas y formularios.
+
+Trata el valor capturado por un comodín como un dato de la solicitud. Valídalo antes de usarlo como ruta del sistema de archivos.
+
+<Code code={application} lang="java" title="PathPatternsExample.java" />
+
+## Prueba
+
+Las pruebas de HTTP crean la aplicación con `PathPatternsExample.application()`. `TestServer` la inicia en un puerto libre de la interfaz de bucle local y la detiene al cerrar el entorno de prueba.
+
+Las pruebas cubren la precedencia, el orden de registro para restricciones superpuestas y la recuperación tras una discrepancia de método o sufijo. `DELETE /items/latest` devuelve `405` con tanto `GET` como `POST` en `Allow`.
+
+Las pruebas también verifican capturas decodificadas, mayúsculas y barras inclinadas finales, y el rechazo de barras inclinadas codificadas. Las pruebas de registro separadas verifican que los patrones inválidos y las formas equivalentes sean rechazados.
+
+<Code code={test} lang="java" title="PathPatternsExampleTest.java" />
+
+## Siguiente paso
+
+A continuación, [lea los parámetros de solicitud](../../request/parameters/) para utilizar los valores proporcionados por una solicitud coincidente.

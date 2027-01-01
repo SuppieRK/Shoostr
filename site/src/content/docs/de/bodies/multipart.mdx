@@ -1,0 +1,82 @@
+---
+title: "Felder und Dateien aus Multipart-Formularen lesen"
+description: "Lies Multipart-Formularfelder und mehrere Dateien desselben Felds ein. Lege explizite Grenzen fest und nutze temporären Speicher."
+next:
+  label: "Hochgeladene Datei speichern"
+  link: ../persist-upload/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/05-bodies/src/main/java/io/github/suppierk/shoostr/example/bodies/MultipartExample.java?raw';
+import test from '../../../../../../examples/05-bodies/src/test/java/io/github/suppierk/shoostr/example/bodies/MultipartExampleTest.java?raw';
+
+## Beschreibung
+
+Lies Textfelder und hochgeladene Dateien aus derselben Multipart-Anfrage. Shoostr stellt jeden Dateiteil als `Upload` bereit, der zur aktuellen Anfrage gehört.
+
+In diesem Beispiel liest der Handler Felder und Dateien. Mit `MultipartOptions` legst du die Grenzen beim Einlesen und den temporären Speicher fest. Deine Anwendung entscheidet, wo sie akzeptierte Dateien speichert.
+
+Erstelle und konfiguriere ein `MultipartOptions`-Objekt und übergib es an `Options.setMultipart(...)`, bevor du `Shoostr` erstellst. Die Obergrenze pro Datei darf die Gesamtgrenze nicht überschreiten. Soll die neue Gesamtgrenze darunter liegen, senke zuerst die Grenze pro Datei. Soll die neue Grenze pro Datei darüber liegen, erhöhe zuerst die Gesamtgrenze. Ungültige Setter-Aufrufe lassen den bisherigen Wert unverändert. Mit `null` stellst du den Standardwert einer Eigenschaft wieder her, sofern er die übrigen Grenzen einhält.
+
+`Shoostr` kopiert die Einstellungen im Konstruktor. Ändere sie währenddessen nicht. Spätere Änderungen gelten nur für danach erstellte Anwendungen.
+
+| Gewünschter Wert | Methode |
+| --- | --- |
+| Den ersten Textwert unter einem Namen | `formParam(name)` |
+| Den ersten Upload unter einem Namen | `file(name)` |
+| Jeden Upload unter einem Namen, in Ankunftsreihenfolge | `files(name)` |
+| Alle Uploads, gruppiert nach Namen | `files()` |
+| Den ersten Header-Wert eines Datei-Teils | `upload.header(name)` |
+| Wiederholte Werte für einen Datei-Teil-Header, in Ankunftsreihenfolge | `upload.headers(name)` |
+| Alle Header, die für einen Datei-Teil gespeichert sind | `upload.headerMap()` |
+
+Lies mit `upload.header("Content-Type")` den vom Client angegebenen Typ des Dateiteils einschließlich aller Parameter aus. Fehlt der Header, ist das Ergebnis leer. `request.header("Content-Type")` liefert den Multipart-Typ und die Trennzeichenfolge für die gesamte Anfrage. Vertraue der Typangabe des Clients nicht. Prüfe den tatsächlichen Typ anhand der Dateibytes.
+
+Auch ein leerer Dateiname kennzeichnet einen Dateiteil. Bei Anfragen ohne Multipart-Daten liefern die Dateizugriffsmethoden leere Ergebnisse. Siehe [Anfrageparameter](../../request/parameters/) für Abfragen und URL-kodierte Formulardaten.
+
+Shoostr liest den gesamten Multipart-Body und prüft die erforderlichen Metadaten jedes Teils, bevor Felder oder Uploads verfügbar sind. Der Wechsel zwischen Multipart-Verarbeitung und [gepufferter oder gestreamter Eingabe](../buffered/) löst eine `IllegalStateException` aus.
+
+Bei Textfeldern darf der Header `Content-Type` fehlen oder `text/plain` angeben. Falls du einen Zeichensatz angibst, verwende UTF-8. Shoostr dekodiert Text als UTF-8 und lässt wörtliche `+`-Zeichen unverändert.
+
+| Problem | Antwortstatus |
+| --- | --- |
+| Nicht unterstützter Medientyp oder Zeichensatz eines Textfelds | `415` |
+| Fehlerhafte Multipart-Eingabe | `400` |
+| Konfigurierte Größenbegrenzung oder Höchstzahl der Teile überschritten | `413` |
+
+Ein Upload und seine Eingabestreams sind nur während der Ausführung des Handlers verfügbar. Lies die Daten dort oder [speichere den Upload](../persist-upload/), bevor du seinen Inhalt an weitere Aufgaben übergibst. Shoostr löscht nicht gespeicherte temporäre Dateien beim Abschluss des Austauschs. Das kann geschehen, nachdem der Client die Antwort bereits erhalten hat. Während der Handler läuft, liefern gültige Leseaufrufe der Länge null auch am Ende des Streams `0`.
+
+## Beispiel
+
+Der Endpunkt liest einen Titel und fasst die Uploads im Feld `document` einschließlich ihrer exakten Bytes in Hexadezimalschreibweise zusammen. Die Grenze pro Teil beschränkt jeden binären Lesevorgang. Mit [gestreamter Eingabe](../streaming-input/) kannst du den unverarbeiteten Anfragebody ohne Pufferung prüfen.
+
+Behandle übermittelte Dateinamen als Metadaten. Wähle den Speicherpfad im Anwendungscode.
+
+Das Beispiel legt die folgenden Parsing-Grenzen fest.
+
+| Grenze | Wert |
+| --- | --- |
+| Gesamter Multipart-Body | 8.192 Bytes |
+| Jeder Datei- oder Textteil | 1.024 Bytes |
+| Anzahl der Teile | 8 |
+| Header pro Teil | 1.024 Bytes |
+
+Die Gesamtgrenze umfasst auch die Multipart-Trennzeichen und Header. Die Zahl der Teile wird mit `maxParts` begrenzt. Für Abfragen und URL-kodierte Formulare gilt `maxParameters`. Die Gesamtgrenze für Multipart ist unabhängig von `maxRequestBytes`.
+
+Die Anwendung erstellt das temporäre Verzeichnis vor dem Start. Dateiteile über 128 Byte werden dorthin ausgelagert. Dieser Schwellenwert bestimmt für jeden Dateiteil den Speicherort. Ob eine Anfrage abgelehnt wird, entscheidet der Parser anhand der Grenzwerte in der Tabelle.
+
+<Code code={application} lang="java" title="MultipartExample.java" />
+
+## Test
+
+Die HTTP-Tests erstellen die Anwendung mit `MultipartExample.application(directory)`. `TestServer` startet sie auf einem freien Loopback-Port und beendet sie beim Schließen der Testumgebung.
+
+Die Tests senden echte multipart-Bodies mit Textfeldern, wiederholten Dateien, binären Inhalten und einem leeren Dateinamen. Sie testen alle vier Parsing-Grenzen, prüfen `400` für fehlerhafte Teil-Metadaten und `415` für nicht unterstützte Textfeld-Darstellungen und verifizieren, dass das Multipart-Parsing gepufferte und gestreamte Lesevorgänge blockiert.
+
+Der Test zur Auslagerung zählt die temporären Dateien im Handler. Bei 128 Byte entsteht keine temporäre Datei, bei 129 Byte genau eine. Mit der zusätzlichen Testbibliothek Awaitility wartet der Test darauf, dass die temporären Dateien nach der Antwort verschwinden. Ein weiterer Test prüft, ob der Konstruktor einen Dateipfad oder `null` als Speicherverzeichnis ablehnt.
+
+<Code code={test} lang="java" title="MultipartExampleTest.java" />
+
+## Nächster Schritt
+
+[Speichere als Nächstes eine hochgeladene Datei dauerhaft](../persist-upload/), damit deine Anwendung die Verwaltung der akzeptierten Dateiinhalte übernimmt.

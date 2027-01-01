@@ -1,0 +1,54 @@
+---
+title: "Enviar texto, bytes o una respuesta a HEAD"
+description: "Establece el estado de la respuesta, codifica texto con el juego de caracteres elegido o envía bytes existentes y devuelve respuestas vacías o a solicitudes HEAD."
+next:
+  label: "Leer el cuerpo de la solicitud como texto o bytes"
+  link: ../../bodies/buffered/
+prev:
+  label: "Leer los parámetros de la solicitud"
+  link: ../../request/parameters/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/06-responses/src/main/java/io/github/suppierk/shoostr/example/responses/ResponseBodyExample.java?raw';
+import test from '../../../../../../examples/06-responses/src/test/java/io/github/suppierk/shoostr/example/responses/ResponseBodyExampleTest.java?raw';
+
+## Descripción
+
+Elija cómo enviar el cuerpo de la respuesta. Utilice `text(value)` para UTF-8, `text(value, charset)` para una codificación diferente, o `body(...)` para bytes que su aplicación ya ha codificado. Establezca el estado con `status(...)`, por ejemplo `status(HttpStatusCodes.CREATED.value())` para `201`.
+
+Los helpers de texto establecen `Content-Type` con el conjunto de caracteres que utilizan para codificar el cuerpo. La codificación sigue `String.getBytes(Charset)`, que sustituye bytes de reemplazo para entradas malformadas o no mapeables. Para objetos Java, utilice un [codificador JSON explícito](../../json/codec/).
+
+Para bytes codificados, pase un `MediaType` que describa el cuerpo. `MediaType.of(...)` normaliza un `type/subtype` desnudo y rechaza parámetros, rangos, comodines y espacios en blanco circundantes. `withCharset(...)` etiqueta los bytes con un conjunto de caracteres. Codifique los bytes en ese conjunto de caracteres antes de pasarlos a `body(...)`. Utilice la sobrecarga de contenido de tipo `String` para parámetros arbitrarios. `body(...)` copia el array de bytes, por lo que los cambios posteriores al array dejan la respuesta intacta.
+
+[Registre la ruta `HEAD` explícitamente](../../routing/methods/). Shoostr envía metadatos de representación y suprime los bytes del cuerpo.
+
+Deje el cuerpo sin establecer para `204`, `205` y `304`. Para solicitudes distintas de `HEAD`, Shoostr rechaza un cuerpo no vacío en fase al completar y devuelve `500` bajo el manejo de errores predeterminado. Utilice [`304 Not Modified`](https://www.rfc-editor.org/rfc/rfc9110.html#section-15.4.5) para un `GET` o `HEAD` condicional cuando el cliente pueda reutilizar su representación existente.
+
+## Ejemplo
+
+El endpoint de mensajes devuelve `201` con texto UTF-8, mientras que `/bytes` envía datos binarios y `/latin1` utiliza el helper de texto para seleccionar ISO-8859-1. El manejador DELETE devuelve `204`; los manejadores coincidentes `GET` y `HEAD` para `/message` seleccionan la misma representación, con HEAD suprimiendo los bytes transmitidos.
+
+Este ejemplo limita los cuerpos de respuesta finitos a 64 bytes con `maxResponseBytes`. Si el array de bytes supera ese límite, `body(...)` lanza `IllegalArgumentException` antes de reemplazar cualquier salida en espera.
+
+La salida finita permanece en espera hasta que el manejador retorna con éxito. Seleccionar otro cuerpo reemplaza al anterior. Una vez que la respuesta se confirma, su estado, encabezados y cualquier byte ya enviado no pueden ser reemplazados. Consulte [recuperación de excepciones](../../errors/exceptions/) para ver lo que Shoostr puede enviar si ocurre un error.
+
+Usa `Response` solo en el hilo que la gestiona y mientras se procesa la solicitud. Shoostr se encarga de finalizarla y cerrarla.
+
+Para salida de archivos y su ciclo de vida de transferencia más largo, utilice la [receta de descarga](../../resources/downloads/). Para salida incremental mientras el manejador se ejecuta, utilice [transmisión de respuesta](../../streaming/output/).
+
+<Code code={application} lang="java" title="ResponseBodyExample.java" />
+
+## Prueba
+
+Las pruebas HTTP crean la aplicación con `ResponseBodyExample.application()`. `TestServer` la inicia en un puerto libre de la interfaz de bucle local y la detiene al cerrar el entorno de prueba.
+
+Las pruebas comparan los bytes exactos y `Content-Type` para texto UTF-8, texto ISO-8859-1 y salida binaria. Verifican que `204`, `205` y `304` no envíen contenido cuando el cuerpo no está definido y produzcan `500` cuando el manejador programa un cuerpo no vacío. La prueba `HEAD` verifica que `Content-Length` y `Content-Type` describan la representación de `GET` mientras el cuerpo de la respuesta está vacío.
+
+La prueba de límite de tamaño acepta 0 y 64 bytes. Un cuerpo rechazado de 65 bytes deja el contenido en fase y `Content-Type` intactos. Otra prueba verifica que `body(...)` deje la respuesta sin comprometer y que los cambios al array de origen dejen los bytes en fase intactos.
+
+<Code code={test} lang="java" title="ResponseBodyExampleTest.java" />
+
+## Siguiente paso
+
+En seguida, [leer texto y bytes del cuerpo de la solicitud](../../bodies/buffered/) para aceptar una carga útil acotada.

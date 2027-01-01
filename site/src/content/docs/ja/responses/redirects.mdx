@@ -1,0 +1,49 @@
+---
+title: "リクエストをリダイレクトする"
+description: "リダイレクトを返し、次のリクエストでも POST を維持するかを選びます。ハンドラー内の残りの処理も制御します。"
+next:
+  label: "クライアントのアドレスとリクエストのメタデータを確認する"
+  link: ../../request/metadata/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/06-responses/src/main/java/io/github/suppierk/shoostr/example/responses/RedirectExample.java?raw';
+import test from '../../../../../../examples/06-responses/src/test/java/io/github/suppierk/shoostr/example/responses/RedirectExampleTest.java?raw';
+
+## 説明
+
+宛先が受け取るべきものに基づいてリダイレクトステータスを選択する。Shoostr は `Location` レスポンスヘッダーに宛先を送信する。クライアントがリダイレクトに従った場合、ステータスが次のリクエストを導く。
+
+| ステータス | 呼び出し | クライアントがリダイレクトに従った場合 |
+| --- | --- | --- |
+| `302 Found` | `redirect(location)` | クライアントは `POST` を `GET` に変更できる可能性がある。 |
+| `303 See Other` | `redirect(location, HttpStatusCodes.SEE_OTHER)` | クライアントは `GET` または `HEAD` で宛先を取得できる。これを使用して、`POST` の後にクライアントをレシートへ誘導する。 |
+| `307 Temporary Redirect` | `redirect(location, HttpStatusCodes.TEMPORARY_REDIRECT)` | クライアントは元のメソッドとボディを伴ってリクエストを繰り返す。 |
+
+完全なステータスルールについては [HTTP リダイレクトセマンティクス](https://www.rfc-editor.org/rfc/rfc9110.html#section-15.4) を参照する。
+
+許可するリダイレクト先はアプリケーションのコードで決めてください。`redirect(...)` は相対参照や HTTP 以外のスキームも受け付けます。クエリパラメーターで宛先の候補を受け取る場合は、`redirect(...)` を呼び出す前に、その値をアプリケーションが許可した宛先に対応付けてください。
+
+## 実装例
+
+`/old` エンドポイントは `/current` にリダイレクトする。`POST /submit` の後、クライアントは `GET` で `/receipt` を取得する。`POST /forward` の後、元の `POST` ボディを `/receiver` に送信する。この例では、すべての宛先に定数の相対パスを使用している。クエリに宛先を追加すると `/old` が `/current` を指し示すことを確認するテストが存在する。
+
+`redirect(...)` 以降のコードは引き続き実行される。リダイレクトは `Content-Type` などのステージされたボディとヘッダーをクリアし、無関係なヘッダーは保持する。レスポンスはコミットされていないため、後続のコードが引き続き変更できる。ハンドラーから返ってそこで動作を停止する。リクエストがハンドラー実行前に拒否するには、[リクエストライフサイクルフック](../../lifecycle/hooks/) を参照する。
+
+ハンドラがリクエストボディを読み取る前に応答した場合、HTTP/1 接続は閉じられます。その後のリダイレクトには別の接続が必要です。`307` を追跡するクライアントは、元のメソッドとボディを依然として送信します。
+
+<Code code={application} lang="java" title="RedirectExample.java" />
+
+## テスト
+
+HTTP テストでは、`RedirectExample.application()` を使用してアプリケーションを作成します。`TestServer` は利用可能なループバックポートで起動し、フィクスチャが閉じられたときにシャットダウンします。
+
+自動追跡が無効化されている場合、テストは各ステータスと `Location` ヘッダーを確認します。テストクライアントが `303` を追跡すると、受信側は `GET` を確認します。`307` を追跡すると、受信側は `POST` と元のボディを確認し、複数の入力バッファにまたがるペイロードも含まれます。
+
+宛先テストでは、クエリパラメータが `Location` を `/current` に残すことを確認します。テスト専用ハンドラは `redirect(...)` を呼び出した後にヘッダーを追加します。最終的な応答にはそのヘッダーと、以前に設定された無関係なヘッダーが含まれ、ボディは空で、以前にステージされたテキストからの `Content-Type` は含まれません。
+
+<Code code={test} lang="java" title="RedirectExampleTest.java" />
+
+## 次のステップ
+
+次に、[クライアントアドレスとリクエストのメタデータを確認](../../request/metadata/)し、リダイレクト先の判断に使える URL とホスト・ポートの情報を把握します。

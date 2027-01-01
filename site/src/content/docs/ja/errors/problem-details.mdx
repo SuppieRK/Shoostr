@@ -1,0 +1,48 @@
+---
+title: "Problem Details を JSON で返す"
+description: "RFC 9457 の Problem Details を application/problem+json で返します。HTTP ステータスを明示し、公開しても安全なエラー項目だけを含めます。"
+next:
+  label: "自動生成されるエラーレスポンスをカスタマイズする"
+  link: ../statuses/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/08-errors/src/main/java/io/github/suppierk/shoostr/example/errors/ProblemDetailsExample.java?raw';
+import test from '../../../../../../examples/08-errors/src/test/java/io/github/suppierk/shoostr/example/errors/ProblemDetailsExampleTest.java?raw';
+
+## 説明
+
+<a href="https://www.rfc-editor.org/rfc/rfc9457.html" target="_blank" rel="noopener noreferrer">Problem Details</a>（RFC 9457 で定義された形式）として API エラーを返す。Shoostr の `ProblemDetails` モデルは、レスポンス用の公開フィールドを保持する。この例では、それらをエンコードするために `app.codec(codec)` で JSON コーデックを登録する。
+
+1. 送信したいフィールドを含む `ProblemDetails` を構築する。
+2. `response.status(...)` で HTTP ステータスを設定する。
+3. `application/problem+json` と `toMap()` が返すマップを、型付き `response.body(...)` ヘルパーに渡す。コーデックがマップをエンコードする。
+
+ボディに `status` メンバーを含める場合は、HTTP レスポンスと同じコードを使用する。
+
+- 標準メンバーはオプションである。`toMap()` は未設定のものをおろそかにする。
+- 拡張メンバーはトップレベルに現れる。ビルダーは標準メンバーに予約されている名前を拒否する。
+
+クライアント向けの説明を書き、例外メッセージと内部診断情報を非公開にする。
+
+## 実装例
+
+`/items/42` のハンドラは `NotFoundException` をスローする。そのルートスコープのレンダラーは、HTTP ステータスと JSON `status` をともに `404` に設定する。問題には、タイプ、タイトル、公開詳細、インスタンス URI リファレンス、数値 `itemId` 拡張が含まれる。レンダラーはマップを `response.body(...)` に渡す、そして `JacksonCodec` は Jackson 2 の `jackson-databind` でそれをエンコードする。
+
+JSON シリアライザーがエンコードできる拡張値を選択します。`ProblemDetails` は、拡張マップとリストを不変コンテナに再帰的にコピーします。他のオブジェクトとマップキーは、呼び出し元と共有されたままです。`toMap()` は、エンコーディング用の新しい変更可能なトップレベルマップを返します。
+
+レンダラーの選択については [例外処理](../exceptions/) を参照してください。コーデックバックドのオブジェクト変換については [JSON コーデックレシピ](../../json/codec/) を参照してください。
+
+<Code code={application} lang="java" title="ProblemDetailsExample.java" />
+
+## テスト
+
+`TestServer` は、利用可能なループバックポートで `ProblemDetailsExample.application()` からアプリケーションを起動し、フィクスチャが閉じるとシャットダウンします。
+
+テストは HTTP `404`、`application/problem+json` メディアタイプ、および解析された標準メンバーと拡張メンバーを確認します。`42` 周りの引用符が JSON エンコーディングと解析で生存すること、およびボディがプライベートな失敗メッセージを省略することを検証します。
+
+<Code code={test} lang="java" title="ProblemDetailsExampleTest.java" />
+
+## 次のステップ
+
+次に、[生成されたステータスをカスタマイズ](../statuses/) して、ルーターの失敗に独自の表現を与えます。

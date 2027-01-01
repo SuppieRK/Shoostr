@@ -1,0 +1,61 @@
+---
+title: "查看客户端地址和请求元数据"
+description: "区分原始 URL、请求指定的逻辑主机和端口、直连信息、实际生效的客户端地址及应用分配的身份。"
+next:
+  label: "信任代理请求头并解析转发的元数据"
+  link: ../../security/proxies/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/04-request/src/main/java/io/github/suppierk/shoostr/example/request/MetadataExample.java?raw';
+import test from '../../../../../../examples/04-request/src/test/java/io/github/suppierk/shoostr/example/request/MetadataExampleTest.java?raw';
+
+## 说明
+
+请求指定的协议、主机和端口可能与实际连接不同。Shoostr 分别提供请求 URI、直连信息和应用分配的身份。
+
+此示例在处理器内部读取请求元数据。根据您需要了解的内容选择相应的访问器。
+
+| 问题 | 访问器 | 您获得的内容 |
+| --- | --- | --- |
+| 到达的方法是什么？HTTP 版本是什么？ | `method()`, `protocol()` | 诸如 `GET` 和 `HTTP/1.1` 之类的值。 |
+| 哪个路由匹配了？ | `routePattern()` | 带有其占位符保持完整的已注册路由模板。 |
+| 路由器使用了什么路径？ | `path()` | Jetty 的正则路由路径。其拼写可能与编码的 URL 路径不同。 |
+| 传输层暴露了什么 URL？ | `url()`, `fullUrl()`, `queryString()` | `url()` 省略查询和片段。`fullUrl()` 保留原始查询。`queryString()` 仅返回原始查询，不带 `?`。 |
+| 请求命名了什么逻辑目标？ | `scheme()`, `authority()`, `serverName()`, `serverPort()` | URI 方案（scheme）、规范化后的 authority以及逻辑主机和端口，在适用时使用传输默认值或回退值。 |
+| 直接连接报告了什么？ | `localAddress()`, `remoteAddress()`, `isSecure()` | 本地和对等套接字地址，以及直接连接是否使用 TLS。 |
+| 有效客户端地址是什么？ | `clientAddress()` | 当可用时，有效的 IP 套接字地址。 |
+| Shoostr 是否应用了可信转发？ | `effectiveUrl()`, `isForwarded()` | 有效完整 URL 以及 Shoostr 是否应用了可信转发元数据。 |
+| 应用程序分配了什么标识？ | `principal()` | 当存在时，由应用程序的认证逻辑分配的主体。 |
+
+对于 `/inspect/caf%C3%A9`，`routePattern()` 返回 `/inspect/{name}`，`path()` 返回 `/inspect/café`，而 `pathParam("name")` 返回 `café`。URL 访问器保留了编码路径的拼写。
+
+检查 `isSecure()` 以确定直接连接是否使用 TLS。请求中的 authority或有效 URL（effective URL）均不建立受信任的应用程序来源。
+
+Shoostr 在运行任何处理器之前，针对在普通连接上命名 `https` 或 `wss` URL 的请求返回 `421`，这符合 [RFC 9110](https://www.rfc-editor.org/rfc/rfc9110.html#section-7.4) 的要求。Shoostr 有两个默认关闭的例外情况：它接受来自您的应用程序配置为 [受信任代理](../../security/proxies/) 的直接对等方的这些请求；或者当您启用 [`allowSchemeMismatch`](../../application/server-options/) 时，接受来自所有对等方的这些请求。
+
+## 示例
+
+此检查端点会报告元数据，而不会消耗正文或解码查询。如果您在输出中添加敏感的应用程序数据，请保持诊断端点受限。
+
+受信任转发默认处于禁用状态。在此示例中，`effectiveUrl()` 等于 `fullUrl()`，`isForwarded()` 返回 `false`，且 `clientAddress()` 报告直接 IP 对等方。当您的应用程序需要使用代理的转发头字段时，请配置 [受信任代理元数据](../../security/proxies/)。
+
+使用 [认证逻辑](../../security/authentication/) 验证凭据并分配身份。当未分配任何主体时，端点会报告 `anonymous`。
+
+<Code code={application} lang="java" title="MetadataExample.java" />
+
+## 测试
+
+HTTP 测试使用 `MetadataExample.application()` 创建应用程序。`TestServer` 将其启动在可用的回环端口上，并在夹具关闭时将其关闭。
+
+原始套接字测试发送以 `http://docs.example:8443` 开头的绝对请求目标。Shoostr 将 `docs.example:8443` 作为 authority 返回。本地和远程地址仍描述套接字连接，且 `isSecure()` 返回 `false`。第二个原始套接字测试在相同类型的连接上命名一个 `https` URL 并接收 `421`。
+
+另一个测试发送 `Forwarded`、`X-Forwarded-For`、`X-Forwarded-Proto` 和 `X-User`。有效 URL 和客户端地址仍反映直接请求，且端点报告匿名调用者。其余测试比较原始 URL 拼写与解码捕获，检查缺失的查询保持缺失，并将格式错误的查询读取为原始文本。URL 测试在断言协议名称之前显式选择 HTTP/1.1。
+
+在请求处理生命周期结束前，复制所需值或 [快照](../state/)。
+
+<Code code={test} lang="java" title="MetadataExampleTest.java" />
+
+## 下一步
+
+接下来，[信任代理头并解析转发元数据](../../security/proxies/) 以处理来自选定代理的请求。

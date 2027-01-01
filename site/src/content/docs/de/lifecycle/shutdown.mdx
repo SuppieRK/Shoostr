@@ -1,0 +1,69 @@
+---
+title: "Anwendung starten und sicher beenden"
+description: "Starte Shoostr, benachrichtige wartende Handler vor dem geordneten Herunterfahren und gib eigene Ressourcen beim Beenden oder nach einem fehlgeschlagenen Start frei."
+next:
+  label: "Jetty-Listener und Server konfigurieren"
+  link: ../../application/native-configuration/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/12-lifecycle/src/main/java/io/github/suppierk/shoostr/example/lifecycle/ShutdownExample.java?raw';
+import test from '../../../../../../examples/12-lifecycle/src/test/java/io/github/suppierk/shoostr/example/lifecycle/ShutdownExampleTest.java?raw';
+
+## Beschreibung
+
+Schließe die konfigurierte Shoostr-Anwendung auch dann, wenn du sie nie gestartet hast. Bei laufendem Server gibt das geordnete Herunterfahren aktiven Anfragen Zeit zum Abschluss. Shoostr gibt seine eigenen Ressourcen frei. Für geliehene Komponenten bleiben deren Eigentümer verantwortlich.
+
+Registriere die Shutdown-Callbacks vor dem Start. Im Beispiel weckt ein Callback wartende Handler. Ein weiterer gibt nach der Bereinigung durch das Framework eine Ressource der Anwendung frei.
+
+| Methode | Zeitpunkt |
+|---------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `start` | Wird vom Eigentümer aufgerufen, um Routen zu kompilieren und den Listener zu starten. Ein erfolgreicher Start friert die Registrierung ein. |
+| `close` | Wird explizit oder durch den Shutdown-Hook der JVM aufgerufen. Auch ein Startfehler nach der Routenkompilierung löst den Aufruf aus. Weitere Aufrufe bleiben wirkungslos. |
+| `beforeClose` | Beim ersten Schließen laufen die Callbacks vor dem geordneten Herunterfahren von Jetty in der Reihenfolge ihrer Registrierung. Signalisiere damit länger laufenden Aufgaben, dass sie sich beenden sollen. |
+| `afterClose` | Nach der Bereinigung durch Framework und Erweiterungen laufen die Callbacks in umgekehrter Registrierungsreihenfolge. Gib damit anwendungseigene Ressourcen endgültig frei. |
+
+- Der Konstruktor registriert einen Shutdown-Hook bei der JVM. Explizites Schließen entfernt ihn, sofern die JVM dies zulässt. `start()` registriert keinen weiteren Hook.
+- `Shoostr` implementiert weder `Closeable` noch `AutoCloseable`. Der Eigentümer verwaltet seine Lebensdauer. Bei HTTP-Tests kann die schließbare `TestServer`-Fixture das Herunterfahren übernehmen.
+- Beide Callback-Listen werden synchron auf dem Thread ausgeführt, der die Anwendung schließt. Das gilt auch, wenn die Anwendung nie gestartet wurde.
+- Erstelle für einen Neustart nach dem Schließen eine neue Anwendung.
+
+Callbacks zum Signalisieren sollten schnell zurückkehren, damit Jetty das geordnete Herunterfahren beginnen kann. Wecke wartende Handler, damit sie ihre Arbeit in dieser Phase abschließen können. Wer für den Executor zuständig ist, entscheidet auch darüber, wer den Pool stoppt und laufende Aufgaben koordiniert.
+
+| Executor oder Aufgabe | Verantwortlich für die Aufräumarbeiten |
+|----------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Jettys Plattform-Thread-Pool | Jetty stoppt diesen gemeinsam mit dem Server. |
+| Der von Shoostr erstellte dedizierte Executor für virtuelle Threads | Shoostr schließt diesen. |
+| Ein über die native Konfiguration bereitgestellter Executor | Der Aufrufende besitzt ihn, es sei denn, sein Lebenszyklus wurde explizit bei Jetty registriert. |
+| Aufgaben auf einem vom Aufrufer verwalteten Executor | Der Aufrufer koordiniert sie, bevor er noch benötigte Ressourcen freigibt. Aufgaben können auch nach Jettys Wartephase weiterlaufen. Siehe [Endpunkt-Executoren](../executors/). |
+
+Die Möglichkeit, den Startvorgang zu wiederholen, hängt davon ab, wann dieser fehlgeschlagen ist. Während des Shutdowns bestimmt die Art des Callback-Fehlers, ob die verbleibenden Callbacks in dieser Phase ausgeführt werden.
+
+| Fehler | Was passiert |
+|-------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Die Kompilierung der Route wird abgelehnt | Die Registrierung bleibt offen, damit der Besitzer die Routen korrigieren und den Vorgang erneut versuchen kann. |
+| Der Startvorgang schlägt nach der Kompilierung der Route fehl | Shoostr gibt übernommene Ressourcen frei und lässt keinen weiteren Startversuch zu. |
+| Ein Shutdown-Callback wirft eine `RuntimeException` | Shoostr sammelt den Fehler, führt nachfolgende Callbacks aus und versucht dennoch die Aufräumarbeiten. |
+| Ein Shutdown-Callback wirft einen `Error` | Shoostr überspringt die verbleibenden Callbacks dieser Phase. Nach einem Fehler in `beforeClose` versucht Shoostr dennoch, die Framework-Ressourcen freizugeben, und führt danach die separate Phase `afterClose` aus. |
+
+Nach dem Aufräumen wirft Shoostr den ersten `Error` erneut und hängt andere Fehler als unterdrückte Ausnahmen an. Tritt kein `Error` auf, meldet `close()` Fehler beim Herunterfahren über eine `IOException`.
+
+## Beispiel
+
+`/wait-for-shutdown` gibt `200` mit `stopping` zurück, wenn es das Shutdown-Signal empfängt. Nach 30 Sekunden ohne Signal gibt es `204` zurück. Der `beforeClose`-Callback weckt wartende Handler auf, solange deren Ressourcen noch verfügbar sind. Das Beispiel registriert den `dispose`-Callback des Aufrufers mit `afterClose` für die finale Bereinigung.
+
+<Code code={application} lang="java" title="ShutdownExample.java" />
+
+## Test
+
+- `TestServer` startet die Anwendung von `ShutdownExample.application(...)` auf einem verfügbaren Loopback-Port. `/ready` antwortet vor der Bereinigung, und das Schließen des Fixtures führt `dispose` einmal aus.
+- Während ein Handler wartet, schließt der Test die Anwendung und prüft, ob sie mit `200` und `stopping` im Body antwortet. Er prüft auch die abschließende Bereinigung.
+- Auch wenn eine nie gestartete Anwendung zweimal geschlossen wird, läuft jeder Callback nur einmal in der dokumentierten Reihenfolge. Ein späterer Startversuch schlägt fehl.
+- Eine `ApplicationExtension<Object>` löst in `beforeStart()` eine Ausnahme aus. So kann der Test die Bereinigung prüfen und sicherstellen, dass ein zweiter Startversuch fehlschlägt.
+- Löst ein Signal-Callback einen `Error` aus, läuft der abschließende Bereinigungs-Callback, bevor `close()` den Fehler erneut auslöst.
+
+<Code code={test} lang="java" title="ShutdownExampleTest.java" />
+
+## Nächster Schritt
+
+[Passe als Nächstes die nativen Jetty-Einstellungen an](../../application/native-configuration/), um Listener und Transport vor dem Start zu konfigurieren.

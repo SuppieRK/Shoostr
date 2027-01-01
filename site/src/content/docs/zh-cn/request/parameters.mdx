@@ -1,0 +1,54 @@
+---
+title: "读取请求参数"
+description: "分别读取路径捕获值、查询参数和 URL 编码的表单字段，保留各自的来源。"
+next:
+  label: "发送文本、字节或 HEAD 响应"
+  link: ../../responses/bodies/
+prev:
+  label: "匹配路径并提取参数"
+  link: ../../routing/patterns/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/04-request/src/main/java/io/github/suppierk/shoostr/example/request/ParametersExample.java?raw';
+import test from '../../../../../../examples/04-request/src/test/java/io/github/suppierk/shoostr/example/request/ParametersExampleTest.java?raw';
+
+## 说明
+
+Shoostr 保持路径捕获、查询值和 URL 编码表单字段分离，即使它们共享名称也是如此。
+
+本示例从处理器的 `Request` 读取每个来源。根据值的来源位置以及需要的值数量选择合适的访问器。
+
+| 源码 | 按名称获取第一个值 | 按名称获取所有值，保持到达顺序 | 所有条目 |
+|--------|---------------------|-------------------------------------------|-------------------|
+| 路径 | `pathParam(...)` | 每个名称对应一个捕获 | `pathParamMap()` |
+| 查询 | `queryParam(...)` | `queryParams(...)` | `queryParamMap()` |
+| 表单 | `formParam(...)` | `formParams(...)` | `formParamMap()` |
+
+名称区分大小写。提交的空值被视为存在。查找不存在的名称会返回空的 `Optional` 或列表。
+
+查询和 URL 编码表单使用 UTF-8 并将 `+` 解码为空格。路径捕获保留字面 `+`。解码仅发生一次。查询值 `%2520` 变为字面文本 `%20`。默认传输拒绝路径中的这种双重编码写法。
+
+查看 [路径匹配](../../routing/patterns/) 了解模式语法和路由选择。对于原始文本或字节，请查看 [请求体](../../bodies/buffered/)；对于文件上传，请使用 [多部分字段和文件](../../bodies/multipart/)。
+
+## 示例
+
+`GET` 处理器读取类别和搜索标签，而 `POST` 处理器从 URL 编码体中读取标签并单独报告查询标签。将表单输入发送为 `application/x-www-form-urlencoded`，不带字符集参数或带有支持的 UTF-8 声明。
+
+查询值或 URL 编码表单字段的初次访问会验证整个查询或表单。一个格式错误的值会拒绝整个集合，即使您请求的是不同的名称。Shoostr 对格式错误的编码或过多的键值对返回 `400`，当表单正文超过大小限制时返回 `413`。缺失或不支持的媒体类型或不支持的字符集会导致 `415`。传输层可以在这些访问器运行之前拒绝无效请求。
+
+<Code code={application} lang="java" title="ParametersExample.java" />
+
+## 测试
+
+HTTP 测试使用 `ParametersExample.application()` 创建应用。`TestServer` 在可用的回环端口上启动它，并在夹具关闭时将其关闭。
+
+测试检查像 `/search/caf%C3%A9+books` 这样的路径会生成 `café+books`，并且重复的值保持其顺序。它们涵盖了解码后的名称、区分大小写的查找、空值与缺失值之间的区别，以及表单值与查询值之间的分离。单次解码测试检查查询中的 `%2520` 以及默认传输层在路径中对其的拒绝。
+
+无效输入测试检查格式错误的值会拒绝整个查询或表单。它们还检查缺失媒体类型、不支持的媒体类型或不支持的字符集时的 `415` 响应。另一个测试检查参数映射以及查询和表单值列表是不可变的快照。有关快照生命周期以及属性快照的区别，请参阅 [请求本地状态](../state/)。
+
+<Code code={test} lang="java" title="ParametersExampleTest.java" />
+
+## 下一步
+
+接下来，学习如何从处理器 [发送文本、字节或 HEAD 响应](../../responses/bodies/)。

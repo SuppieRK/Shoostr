@@ -1,0 +1,110 @@
+---
+title: "Erweiterung erstellen"
+description: "Ergänze mit einer Erweiterung wiederverwendbare Anfragelogik, typisierte Routeneinstellungen und Lebenszyklus-Callbacks. Als Beispiel dient ein Katalog mit Routenbeschreibungen."
+next:
+  label: "HTTP-Anfragen mit Micrometer messen"
+  link: ../../observability/metrics/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/13-extensions/src/main/java/io/github/suppierk/shoostr/example/extensions/RouteCatalogExample.java?raw';
+import test from '../../../../../../examples/13-extensions/src/test/java/io/github/suppierk/shoostr/example/extensions/RouteCatalogExampleTest.java?raw';
+
+## Beschreibung
+
+Erstelle eine Erweiterung, wenn wiederverwendbare Logik eigene Einstellungen oder einen eigenen Lebenszyklus braucht. Für einzelne Callbacks in bestimmten Phasen einer Anfrage kannst du direkt [Anfrage-Hooks](../../lifecycle/hooks/) registrieren.
+
+Eine Erweiterung implementiert eine oder beide Schnittstellen. Verwende für beide denselben Einstellungstyp `C`.
+
+- `ApplicationExtension<C>` stellt anwendungsweite Standardeinstellungen bereit.
+- `RouteExtension<C>` unterstützt die Auswahl auf Routen und Gruppen.
+
+Beide Schnittstellen übernehmen die Methoden für Zuständigkeit, Einrichtung, Start und Abschaltung von der versiegelten Schnittstelle `Extension`. Die Konfigurations-Callbacks für Routen und Gruppen erhalten ein `Lifecycle`-Objekt. Damit wählst du Erweiterungen aus, registrierst lokale Anfrage-Hooks und sammelst Routenmetadaten. Innerhalb von `install(...)` registrierst du anwendungsweites Verhalten über `ApplicationCallbacks`.
+
+In diesem Beispiel entsteht ein Routenkatalog aus Beschreibungen, die bei der Registrierung erfasst werden. Vor der ersten Anfrage fasst die Erweiterung sie zu einer unveränderlichen Momentaufnahme zusammen.
+
+### Eine Provider-Instanz auswählen
+
+Übergib die gewünschte Instanz an wiederverwendbare Methoden zur Routenregistrierung. Shoostr erkennt die Auswahl anhand der Objektidentität. Verschiedene Instanzen derselben Klasse haben daher jeweils eigene Einstellungen und Beiträge.
+
+- Wähle die Instanz in einem Routen- oder Gruppen-Callback mit `lifecycle.withExtension(instance)` aus. Bei der ersten Auswahl übernimmt die Anwendung die Verantwortung für die Instanz und ruft einmal `install(...)` auf. Der Aufruf aktiviert die Erweiterung für diesen Bereich und gibt dessen typisierte Einstellungen zurück. Eine erneute Auswahl derselben Instanz im selben Bereich liefert dieselben Einstellungen, ohne das Verhalten doppelt zu registrieren.
+- Verwende für eine `ApplicationExtension` vor der Routenregistrierung `app.withExtension(instance)`. Mit `app.withExtension(instance, settings -> ...)` passt du die Standardwerte an. Registrierte Endpunkte übernehmen die Auswahl. Shoostr lehnt eine erneute Auswahl derselben Instanz auf Anwendungsebene ab.
+- Schließe die Erweiterung mit `lifecycle.withoutExtension(instance)` für diesen Bereich aus. Die Anwendung bleibt für die bei der Installation registrierten Callbacks und die übernommenen Ressourcen verantwortlich. In einem untergeordneten Bereich kannst du mit `withExtension(instance)` denselben Provider mit seinen bisherigen Einstellungen wieder einbinden.
+
+### Lebenszyklus des Providers
+
+Shoostr ruft die Erweiterungsmethoden an diesen Punkten auf.
+
+| Methode | Zweck und Zeitpunkt |
+|--------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `claimOwnership()` | Übernimm vor der Installation die Verantwortung für die Instanz. Überschreibe diese Methode, um die Wiederverwendung anwendungsspezifischer Zustände oder Ressourcen abzulehnen. Nach erfolgreicher Übernahme muss die Anwendung die Ressourcen auch dann freigeben, wenn die weitere Einrichtung fehlschlägt. |
+| `install(callbacks)` | Richte bei der ersten Auswahl die gemeinsame Infrastruktur ein. Hier registrierte Callbacks können auch Anfragen sehen, für die die Erweiterung nicht ausgewählt wurde. Registriere auswahlabhängiges Verhalten in `configure(...)`. Nach der Rückkehr dieser Methode nimmt der Collector keine Änderungen mehr an. |
+| `configure(endpoint, inherited)` | Erstelle die typisierten Einstellungen der Erweiterung und registriere das Verhalten für eine ausgewählte Route oder Gruppe. Shoostr ruft diese Methode auch auf, wenn ein untergeordneter Bereich die Auswahl erbt. |
+| `beforeStart()` | Schließe nach Eingang der Routenmetadaten die Verarbeitung der gesammelten Routeninformationen ab und bereite die eigenen Ressourcen vor, bevor der Listener Anfragen annimmt. |
+| `beforeStop()` | Gib den eigenen Aufgaben vor dem geordneten Herunterfahren von Jetty umgehend das Signal zum Beenden. Das gilt auch beim Aufräumen nach einer unvollständigen Installation oder einem abgebrochenen Start. Gib die Ressourcen erst in `close()` endgültig frei. |
+| `close()` | Gib alle übernommenen Ressourcen frei, auch wenn Installation oder Start fehlgeschlagen sind. Schließe keine geliehenen Abhängigkeiten. |
+
+### Konfiguriere vererbte Einstellungen
+
+Beide Schnittstellen verlangen `configure(...)`. Registriere damit das Verhalten für den übergebenen Bereich und gib dessen Einstellungen zurück. Der Katalog liefert eine `Description`, sodass `lifecycle.withExtension(catalog).summary(...)` die Beschreibung für diesen Bereich festlegt.
+
+- Lies die Einstellungen des übergeordneten Bereichs aus `inherited`. Wenn keine Einstellungen vererbt wurden, ist das Argument `null`.
+- Gib jedem Bereich eigene veränderbare Einstellungen. Bei geerbter Auswahl ruft Shoostr `configure(...)` auf, ohne den Gruppen-Callback zu wiederholen. So kann jeder untergeordnete Bereich seine Werte unabhängig ändern. Ein Provider ohne bereichsspezifische Einstellungen kann sich selbst zurückgeben.
+- Registriere das Verhalten der Erweiterung über das bereitgestellte `Lifecycle`-Objekt. Wähle weitere beteiligte Erweiterungen separat im Konfigurations-Callback der Anwendung für die Route oder Gruppe aus.
+
+Bei Authentifizierung, CSRF und CORS bleibt die ausgewählte Instanz auch bei Vererbung und Ausschluss zuständig. Beim erneuten Einbinden kommt dieselbe Instanz zum Einsatz. Bei CORS kann ein untergeordneter Bereich die geerbte Richtlinie mit `lifecycle.withExtension(cors).policy(replacement)` vollständig ersetzen. Die Richtlinien des übergeordneten Bereichs und der anderen Bereiche auf derselben Ebene bleiben unverändert. Siehe [CORS](../../security/cors/).
+
+HTTP-Sitzungen nutzen die anwendungsweite Jetty-Konfiguration und die reguläre Anfrage-API. Siehe [Sitzungen](../../security/sessions/).
+
+### Callbacks und Routenmetadaten registrieren
+
+Registriere in `configure(...)` über das bereitgestellte `Lifecycle`-Objekt das Verhalten für ausgewählte Routen und Gruppen. Mit `endpoint.onRoute(...)` erhältst du vor dem Start die Registrierungsmetadaten. Die Tabelle zeigt, welche Methoden anwendungsweit, lokal oder in beiden Bereichen verfügbar sind.
+
+| Registrierungsmethode | Was sie bereitstellt |
+|-----------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `onRequestHeaders(...)` | Nur anwendungsweit. Läuft vor der Verarbeitung der gewählten Route und auch bei Anfragen ohne passende Route. |
+| `onRouteMatched(...)` | Anwendungsweit oder lokal. Läuft nach der Routenauswahl, sobald das zusammengesetzte Routenmuster verfügbar ist. |
+| `beforeRouteHandler(...)` | Anwendungsweiter oder lokaler Zulassungs-Hook vor dem Handler. Wirf eine Ausnahme, um die Anfrage abzulehnen. Antwort-Streaming ist in dieser Phase nicht möglich. |
+| `afterRouteHandler(...)` | Anwendungsweit oder lokal. Läuft nach erfolgreicher Rückkehr des Handlers und entfällt bei einer Ausnahme. |
+| `beforeResponseFlush(...)` | Anwendungs- oder lokaler schreibgeschützter Hook vor jedem vom Framework gesteuerten Antwort-Flush. |
+| `afterResponseFlush(...)` | Anwendungs- oder lokaler schreibgeschützter Hook nach jedem vom Framework gesteuerten und bestätigten Antwort-Flush. |
+| `afterRequest(...)` | Anwendungsweiter oder lokaler Beobachter. Erhält nach Abschluss der Anwendungs- und Transportverarbeitung ein eigenständiges `RequestOutcome`. |
+| `observe(...)` | Anwendungsweite oder lokale Beobachtung mit Kontextübertragung und Bereinigung beim Wechsel des Executors. Die anwendungsweite Beobachtung erfasst auch Anfragen ohne passende Route. Die lokale beginnt erst nach erfolgreicher Routenauswahl. |
+| `onRoute(...)` | Lokale Registrierungsmetadaten für HTTP- und SSE-Routen mit Methode, zusammengesetzter Pfadvorlage und Angaben zur bedingten Verfügbarkeit. Läuft vor `beforeStart()`, ohne Handler aufzurufen oder Bedingungen auszuwerten. |
+| `status(...)` | Lokaler Renderer für einen vom Framework generierten Status. Ein übereinstimmender lokaler Renderer hat Vorrang vor dem Anwendungs-Renderer. |
+
+Die [Referenz zum Lebenszyklus einer Anfrage](../../lifecycle/hooks/) erläutert Reihenfolge und Abschluss der Callbacks. Unter [Endpunkt-Executoren](../../lifecycle/executors/) erfährst du, wie der Beobachtungskontext beim Threadwechsel erhalten bleibt.
+
+## Beispiel
+
+`RouteCatalogExample.application(BooleanSupplier previewAvailable)` wählt den Katalog vor der Routenregistrierung als anwendungsweiten Standard aus. `RouteCatalog` kopiert die Beschreibung für jeden Bereich und erhält über `onRoute(...)` die Methode, die zusammengesetzte Pfadvorlage und die Angabe, ob eine Bedingung vorliegt. `beforeStart()` erzeugt daraus eine Momentaufnahme in Textform. Anfragen an `/catalog` lesen sie direkt.
+
+| Route | Verhalten im Katalog |
+| --- | --- |
+| `/catalog` | Erbt die anwendungsweite Standardbeschreibung. |
+| `/health` | Schließt sowohl den Katalogeintrag als auch den Discovery-Header aus. |
+| `/api/status` | Überschreibt die eigene Beschreibung. `/api/items/{id}` behält die von `/api` geerbte Beschreibung. |
+| `/preview` | Erscheint auch bei Nichtverfügbarkeit mit einem Hinweis auf die Bedingung. |
+
+`onRoute(...)` meldet reguläre HTTP- und SSE-Zuordnungen. WebSocket-Handshakes und eingebundene statische Ressourcen sind davon ausgenommen. Das Kennzeichen zeigt an, dass eine Bedingung vorliegt. Die Anwendung wertet sie bei passenden Anfragen aus. Beschränke den Zugriff, wenn Routennamen interne Anwendungsstrukturen offenlegen. Siehe [Authentifizierung](../../security/authentication/).
+
+Der Katalog lehnt einen zweiten Eigentümer in einem atomaren Schritt ab und speichert nur unabhängige Registrierungsdaten. Beim Schließen der zuständigen Anwendung löscht der Katalog seinen Zustand. Nach der Übernahme ist die Anwendung auch bei späteren Einrichtungsfehlern für die Bereinigung verantwortlich. Bis zur Übernahme oder bei deren Ablehnung bleibt der ursprüngliche Eigentümer für den Provider zuständig.
+
+Signalisiere länger laufenden Aufgaben einer Erweiterung über `beforeStop()` frühzeitig das Ende. Gib ihre Ressourcen in `close()` endgültig frei. Shoostr führt jede Phase in umgekehrter Reihenfolge der Übernahme aus. Für geliehene Registrys, SDKs und Clients bleiben deren Eigentümer verantwortlich.
+
+<Code code={application} lang="java" title="RouteCatalogExample.java" />
+
+## Test
+
+`TestServer` startet die Anwendung aus `RouteCatalogExample.application(...)` auf einem freien Loopback-Port und übernimmt das Herunterfahren. Die Tests konfigurieren außerdem direkt einen Katalog, um die Zuständigkeiten und das Verhalten von Momentaufnahmen zu prüfen.
+
+- Die Katalogantwort enthält zusammengesetzte Routenvorlagen und die geerbten oder überschriebenen Beschreibungen jeder Route. `/health` erscheint weder im Katalog noch mit dem Discovery-Header.
+- Eine zweite Anwendung kann den Katalog nicht übernehmen. Die erste bedient weiterhin ihre Route und behält ihren Katalog bis zum Herunterfahren. Beim Schließen wird der Katalogzustand gelöscht.
+- Anfragen an `/preview` prüfen die Verfügbarkeit. Beim Start und bei Kataloganfragen wird die Bedingung nicht ausgewertet.
+- Das Beispiel lehnt leere Beschreibungen ab. Nachträgliche Änderungen an einer aufbewahrten Beschreibung beeinflussen die beim Start erstellte Momentaufnahme nicht.
+
+<Code code={test} lang="java" title="RouteCatalogExampleTest.java" />
+
+## Nächster Schritt
+
+[Verwende als Nächstes eine bestehende Metrikintegration](../../observability/metrics/), um die Implementierung eines Providers mit seiner Konfiguration in einer Anwendung zu vergleichen.

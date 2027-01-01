@@ -1,0 +1,79 @@
+---
+title: "Proteger identidades, permisos y sesiones de MCP"
+description: "Autentica las solicitudes MCP, exige los permisos y orígenes permitidos y vincula las sesiones a clientes verificados. Limita la capacidad, la inactividad y la vigencia de las credenciales."
+next:
+  label: "Pedir datos al cliente MCP y activar suscripciones a recursos"
+  link: ../interactions/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/17-mcp/src/main/java/io/github/suppierk/shoostr/example/mcp/McpSecurityExample.java?raw';
+import test from '../../../../../../examples/17-mcp/src/test/java/io/github/suppierk/shoostr/example/mcp/McpSecurityExampleTest.java?raw';
+
+## Descripción
+
+Verificar el llamante en cada solicitud a un endpoint de MCP protegido. Un ID de sesión identifica el estado del protocolo. La autenticación verifica las credenciales del llamante, y la autorización comprueba qué operaciones puede realizar esa identidad.
+
+:::note[Bibliotecas necesarias]
+- `io.github.suppierk:shoostr-mcp` proporciona la integración del servidor MCP y HTTP Streamable de Shoostr.
+
+Vea [Instalación de Maven y Gradle](../../start/libraries/) para las coordenadas publicadas de Shoostr.
+:::
+
+Este ejemplo añade política de identidad y sesión al [transporte MCP](../server/).
+
+| Rol | Proporcionado por |
+| --- | --- |
+| Autenticar solicitudes HTTP | Una `AuthenticationExtension` seleccionada en el grupo de rutas de MCP. |
+| Montar el servidor del SDK sobre HTTP | El proveedor `Mcp`. |
+| Admitir orígenes, extraer identidad y autorizar mensajes | `McpHttpSecurity`, que lleva una `McpIdentity` disociada al procesamiento de mensajes. |
+| Limitar la asignación de sesiones y la vida útil inactiva | `McpSessionLimits`. |
+
+Verificar credenciales en cada POST, GET y DELETE y vincular la sesión al propietario verificado.
+
+1. Implementar el autenticador. Su método `handle(request, response)` recibe la `Request` y `Response` en vivo. Para credenciales faltantes o inválidas, lanzar `AuthenticationRequiredException` para enviar un `401` con `WWW-Authenticate`.
+2. Seleccionarlo con `lifecycle.withExtension(authentication)` en el `Lifecycle` suministrado al callback del grupo.
+3. Configurar `McpHttpSecurity` con los orígenes permitidos exactos, un extractor de identidad que lee al principal autenticado y una política que comprueba los mensajes entrantes antes del despacho del SDK.
+
+El ejemplo solo sirve el endpoint MCP. Utiliza credenciales Bearer fijas de desarrollo y un registro local en lugar de la verificación de tokens criptográficos. La URL de metadatos HTTPS es un marcador de posición para el descubrimiento.
+
+Antes de usar datos privados, verifique el emisor, la audiencia prevista, la validez y los permisos de cada token. Para el despliegue de OAuth, configure los metadatos de descubrimiento y un servidor de autorización al que los clientes puedan acceder. [Especificación de autorización MCP](https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization) · [Guía de seguridad MCP](https://modelcontextprotocol.io/docs/2025-11-25/tutorials/security/security_best_practices)
+
+## Ejemplo
+
+El registro de credenciales establece la expiración de cada token una sola vez cuando se crea la aplicación.
+
+- El autenticador coloca las afirmaciones inmutables en el principal. El extractor de identidad pasa esas afirmaciones en el contexto de transporte desvinculado para que el callback del SDK pueda leerlas durante una llamada a herramienta.
+- La clave de propietario de sesión codifica el sujeto y el cliente por separado. Permanece igual cuando cambian los alcances o la expiración, por lo que una credencial renovada para ese propietario puede utilizar la sesión. Si acepta múltiples emisores, incluya el emisor verificado en la clave.
+
+La admisión de origen y las comprobaciones de alcance ocurren antes de que el SDK maneje un mensaje.
+
+- Shoostr comprueba `Origin` antes de la autenticación. Las solicitudes sin ese encabezado pasan la admisión de origen. Un valor presente debe coincidir con `https://client.example` en este ejemplo.
+- Cada método de transporte montado requiere `mcp:access`. La política de mensajes también comprueba el alcance `tools:read` del token actual para el descubrimiento de herramientas y las llamadas.
+- El alcance insuficiente devuelve HTTP `403` con un desafío `WWW-Authenticate` que nombra el alcance requerido y la URL de metadatos. Los errores de herramientas nativas provienen de los callbacks después del despacho.
+
+El ejemplo permite cuatro asignaciones de sesión en total, dos por propietario, y un tiempo de inactividad de diez segundos. Estos límites pequeños hacen que la capacidad y la expiración sean visibles en las pruebas.
+
+- La inicialización y la limpieza nativa cuentan contra la capacidad. Una sesión expirada puede volverse inaccesible antes de que la limpieza libere su reserva.
+- Un flujo abierto termina cuando su credencial alcanza su expiración fija. Las credenciales frescas para el mismo propietario aún pueden utilizar la sesión.
+- La expiración por inactividad y la eliminación explícita terminan la sesión. La capacidad se vuelve disponible cuando termina la limpieza nativa.
+
+Los límites de sesión gobiernan la asignación de sesión nativa. Establezca límites para el trabajo de devolución de llamada por separado en su aplicación.
+
+<Code code={application} lang="java" title="McpSecurityExample.java" />
+
+## Prueba
+
+Las pruebas inician `McpSecurityExample.application()` con `TestServer` en un puerto libre de la interfaz de bucle local. El entorno de prueba se encarga de detener la aplicación.
+
+- El cliente nativo del SDK llama a la herramienta `identity` y recibe el sujeto y el cliente de las reclamaciones disociadas.
+- Las comprobaciones HTTP cubren credenciales inválidas y duplicadas, admisión de origen exacto, alcances actuales y renovación de credenciales. Un sujeto o cliente diferente no puede utilizar ni eliminar la sesión.
+- La prueba de cuota llena los límites por propietario y totales, y luego verifica que la eliminación libere espacio para otra sesión.
+- La prueba de expiración de credencial mantiene la sesión activa con una credencial válida y espera a que el flujo original termine en su propio límite. La sesión permanece utilizable con la credencial válida.
+- La prueba de expiración por inactividad deja una sesión quieta hasta que su flujo se cierra, y luego usa Awaitility (`org.awaitility:awaitility`) para esperar a que la limpieza libere la reserva.
+
+<Code code={test} lang="java" title="McpSecurityExampleTest.java" />
+
+## Siguiente paso
+
+Después, [solicite entrada de cliente MCP](../interactions/) para utilizar capacidades de cliente negociadas.

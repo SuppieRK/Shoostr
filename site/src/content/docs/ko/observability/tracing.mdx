@@ -1,0 +1,73 @@
+---
+title: "OpenTelemetry로 HTTP 요청 추적하기"
+description: "OpenTelemetry로 HTTP 요청을 추적합니다. 엔드포인트 실행기 간에 컨텍스트를 전파하고 애플리케이션이 관리하는 SDK로 하위 스팬을 만듭니다."
+next:
+  label: "OpenAPI로 HTTP 작업 기술하기"
+  link: ../../openapi/documents/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/15-observability/opentelemetry/src/main/java/io/github/suppierk/shoostr/example/tracing/RequestTracingExample.java?raw';
+import test from '../../../../../../examples/15-observability/opentelemetry/src/test/java/io/github/suppierk/shoostr/example/tracing/RequestTracingExampleTest.java?raw';
+
+## 설명
+
+선택된 HTTP 엔드포인트를 추적하고 그 컨텍스트를 워커로 이어갑니다. 추적은 서비스 간 작업을 연결합니다. 서버 스팬은 이 애플리케이션의 요청 부분을 나타내며, 자식 스팬은 수행하는 작업을 나타냅니다. 예제는 애플리케이션이 소유하는 SDK와 함께 `OpenTelemetryTracing`를 사용합니다.
+
+추적을 구성하고 실행 위치를 선택합니다.
+
+1. 애플리케이션 코드에서 OpenTelemetry SDK의 전파자, 샘플러 및 수출기를 구성합니다.
+2. 그 SDK를 `shoostr-opentelemetry`의 `new OpenTelemetryTracing(telemetry)`에 전달합니다.
+3. 라우트 또는 그룹 구성 콜백에서 공급된 `Lifecycle`에 대해 `lifecycle.withExtension(tracing)`으로 제공자를 선택합니다. Shoostr은 공유 확장자를 자동으로 설정합니다.
+4. 애플리케이션 전체 기본값을 설정하려면 라우트를 등록하기 전에 `app.withExtension(tracing)`을 호출합니다. 로컬 제외에는 `lifecycle.withoutExtension(tracing)`을 사용합니다.
+
+확장자 선택은 선택된 엔드포인트에 대해서만 `SERVER` 스팬을 생성합니다. 일치하지 않는 요청은 확장자에서 스팬을 생성하지 않습니다.
+
+제공자는 요청 처리를 통해 추적 컨텍스트를 전달합니다.
+
+- SDK의 구성된 전파자를 사용하여 들어오는 컨텍스트를 추출합니다. `traceparent`와 `tracestate`를 읽으려면 W3C 전파자를 구성합니다. [W3C Trace Context](https://www.w3.org/TR/trace-context/)
+- 호출 중 서버 스팬을 현재 상태로 설정하고 선택된 워커에 첨부하며, 호출이 종료되면 워커의 이전 컨텍스트를 복원합니다. [엔드포인트 실행](../../lifecycle/executors/)을 참조하세요.
+- 비동기 작업을 직접 시작하고 SDK를 통해 컨텍스트를 전파하며, 디테치된 값을 작업에 전달합니다. 라이브 요청과 응답은 활성 요청 소유자에게 유지됩니다. [OpenTelemetry 컨텍스트 전파](https://opentelemetry.io/docs/concepts/context-propagation/)
+
+작업을 상관관계화하기 위해 트레이스 헤더를 사용하며, 호출자를 별도로 인증합니다.
+
+공개된 통합 좌표에 대한 [Maven과 Gradle 설치 가이드](../../start/libraries/)를 사용하세요.
+
+## 예제
+
+두 라우트는 모두 제공된 실행기에서 실행됩니다.
+
+| 라우트 | 동작 |
+| --- | --- |
+| `GET /api/items/{id}` | 트레이싱을 선택하고 현재 서버 스파너 아래에 `load-item` 하위 스파너를 생성합니다. |
+| `GET /health` | 유효한 스파너가 현재 있는지 보고합니다. 빈 어드미션 컨텍스트일 경우 `traced=false`를 반환합니다. |
+
+공유 설정은 요청 어드미션 중 캡처된 SDK 컨텍스트를 `/health` 작업자에게 전달합니다. 해당 라우트는 그 컨텍스트를 자체 스파너에 사용할 수 있습니다. 항목 라우트만 제공자에서 서버 스파너를 선택합니다.
+
+제공자는 요청이 종료될 때 서버 스파너를 완료합니다.
+
+- 스파너 이름은 HTTP 메서드와 조합된 라우트 템플릿을 결합하여 생성되며, 예로는 `GET /api/items/{id}`가 있습니다. 제공자는 가능한 경우 커밋된 HTTP 상태를 기록합니다. 원시 요청 경로, 자격 증명 및 예외 이벤트는 제외합니다.
+- 전송 실패, 5xx 응답 또는 커밋된 응답이 없는 애플리케이션 실패는 스파너 상태를 `ERROR`로 설정합니다. `error.type` 속성은 순서대로 `transport`, 5xx 상태 코드 또는 `application`을 사용합니다. 4xx 응답을 생성하는 처리된 예외는 전송도 실패하지 않는 한 스파너 상태를 설정하지 않습니다.
+
+샘플링 및 내보내기는 전달하는 SDK를 따릅니다. 전역 SDK는 별도로 구성합니다. 빌려온 SDK와 작업 풀은 애플리케이션 종료 후에도 해당 SDK를 사용하는 모든 미완료 작업이 완료될 때까지 유지됩니다. 직접 닫으세요.
+
+<Code code={application} lang="java" title="RequestTracingExample.java" />
+
+## 테스트
+
+테스트는 `TestServer`를 사용 가능한 루프백 포트에서 `RequestTracingExample.application(telemetry, workers, options)`를 시작합니다. 해당 테스트 픽스처는 애플리케이션 종료 소유권을 가지며, 테스트는 `afterRequest(...)`를 통해 분리된 `RequestOutcome` 요약 정보를 수집하고, 완료된 스팬을 확인하기 전에 이를 대기합니다.
+
+테스트는 `opentelemetry-sdk`와 테스트 스코프의 `opentelemetry-sdk-testing` 라이브러리에서 제공하는 인메모리 익스포터 (in-memory exporter)를 사용합니다. 이는 플랫폼 실행 모드와 가상 애플리케이션 실행 모드 모두를 다룹니다.
+
+- 서버 스팬은 들어오는 W3C 부모 스팬을 계속합니다. `load-item`은 해당 서버 스팬의 자식입니다. 요청 후 작업자 (worker)는 유효한 현재 스팬을 갖지 않습니다.
+- `/health`는 스팬을 내보내지 않습니다. Shoostr가 종료된 후에도 작업자는 여전히 작업을 수락하며, SDK는 새로운 애플리케이션 스팬을 내보냅니다.
+- 테스트 SDK의 기본 샘플러를 사용할 때, 샘플링되지 않은 원격 부모는 내보내지는 스팬을 생성하지 않습니다. 엔드포인트는 여전히 해당 항목을 반환합니다.
+- 실패한 요청은 상태 `500`을 가진 `ERROR` 서버 스팬을 내보내며, 비밀 속성이나 예외 이벤트는 포함하지 않습니다.
+
+백엔드 인gestion은 이러한 검사 범위를 벗어납니다.
+
+<Code code={test} lang="java" title="RequestTracingExampleTest.java" />
+
+## 다음 단계
+
+다음으로 [명시적인 작업 계약 (explicit operation contract)을 게시하는 HTTP API](../../openapi/documents/)를 설명합니다.

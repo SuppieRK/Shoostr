@@ -1,0 +1,41 @@
+---
+title: "条件に応じてルートの有効・無効を切り替える"
+description: "ルートの登録を変更せずに、実行中に切り替えられるフラグやリクエストの判定条件でルートの有効性を制御します。"
+next:
+  label: "リクエストのライフサイクルフックを実行し、完了を監視する"
+  link: ../../lifecycle/hooks/
+---
+
+import { Code } from '@astrojs/starlight/components';
+import application from '../../../../../../examples/03-routing/src/main/java/io/github/suppierk/shoostr/example/routing/ConditionalRoutesExample.java?raw';
+import test from '../../../../../../examples/03-routing/src/test/java/io/github/suppierk/shoostr/example/routing/ConditionalRoutesExampleTest.java?raw';
+
+## 説明
+
+アプリケーション実行中にルートをオンまたはオフに切り替える。一度ルートに登録し、その可用性を制御するためにライブフラグまたはリクエスト条件を使用する。認証と権限チェックについては、[ルートとグループに認証を要求する方法](../../security/authentication/)を参照してください。
+
+`when(...)` を使用して条件付きでルートを登録する。`BooleanSupplier` はアプリケーションフラグを読み取り、`Predicate<Request>` は現在のリクエストをチェックする。
+
+Shoostr はメソッドとパスでルートを選択します。必要な認証などの受け入れ条件を満たすと、選択したルートの条件を外側のスコープから内側へ順に評価します。最初に `false` となった時点で `Cache-Control: no-store` を付けた `404` を返し、ほかの一致するルートは試しません。
+
+メソッド発見は登録されたルートを使用する。利用できないルートでも、生成された `405` レスポンスの `Allow` ヘッダーにそのメソッドを貢献できる。
+
+## 実装例
+
+`application(...)` にライブフラグを渡します。このフラグが true を返し、クエリに `preview=true` が含まれている間のみ `/preview/latest` が利用可能です。キャッチオールは他のプレビューパスを処理しますが、選択されたエンドポイントの条件が失敗した場合は再試行されません。
+
+<Code code={application} lang="java" title="ConditionalRoutesExample.java" />
+
+## テスト
+
+HTTP テストは `ConditionalRoutesExample.application(...)` でアプリを作成する。`TestServer` は利用可能なループバックポートでそれを起動し、フィクスチャが閉じられたときにシャットダウンする。
+
+ライブフラグテストは、フラグをオンとオフに切り替える同じ実行中のアプリケーションから `404`、`200`、および `404` を取得します。フラグがオンの場合、ルートは依然として `preview=true` を必要とします。キャッチオールテストは、`/preview/latest` が `404` を返す一方で `/preview/other` が依然としてフォールバックに到達することを確認します。条件付きルートが利用できない場合でも、`GET` および `POST` の `Allow` に `PUT /preview/latest` が `405` を取得します。別のテストは、例のファクトリが null フラグを拒否することを確認します。
+
+評価順序のテストは `preview=%FF` を送信します。フラグがオフの場合、リクエストは内側の条件がクエリを読み取る前に `404` を受信します。フラグがオンの場合、内側の条件は値をデコードしようとしますが `400` を生成します。
+
+<Code code={test} lang="java" title="ConditionalRoutesExampleTest.java" />
+
+## 次のステップ
+
+次に、[リクエストライフサイクルフックを実行し完了を観測](../../lifecycle/hooks/) して、各フックがアクセスできる内容を確認します。

@@ -1,0 +1,54 @@
+---
+title: "Objekte als Server-Sent Events senden"
+description: "Sende per Codec umgewandelte Objekte als UTF-8-Ereignisdaten über SSE. Gewöhnliche Ereignisse, Kommentare und Heartbeats bleiben verfügbar."
+next:
+  label: "WebSocket-Nachrichten verarbeiten"
+  link: ../../websockets/managed/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/10-streaming/sse/src/main/java/io/github/suppierk/shoostr/example/sse/TypedSseExample.java?raw';
+import test from '../../../../../../examples/10-streaming/sse/src/test/java/io/github/suppierk/shoostr/example/sse/TypedSseExampleTest.java?raw';
+
+## Beschreibung
+
+Sende einen Java-Wert als SSE-Daten. Dein `Codec` kodiert den Wert als Bytes. Der Writer liest diese Bytes als UTF-8 und formatiert den Text als SSE-Ereignis. Das Beispiel sendet Fortschrittsmeldungen als JSON.
+
+1. Rufe vor dem Start `app.codec(codec)` auf. Über die zurückgegebene Ansicht vom Typ `Shoostr.Typed` registrierst du Routen, die den Codec verwenden. Siehe [Codec konfigurieren](../../json/codec/).
+2. Registriere im Callback von `.routes(...)` auf dieser Ansicht den GET-Endpunkt mit `routes.sse(...)`. Der Handler erhält ein Objekt vom Typ `Response.Typed`.
+3. Mit `response.startEventStream()` erhältst du einen Stream vom Typ `Response.EventStream.Typed`.
+4. Rufe `sendObject(value)` auf, um den Wert zu kodieren, die Datenfelder zu schreiben und das Ereignis sofort zu senden.
+
+Derselbe Writer akzeptiert Strings, Werte vom Typ `SseEvent`, Kommentare und Heartbeats. Diese Aufrufe umgehen den Codec. Deine Anwendung verwaltet weiterhin den Ereignisverlauf und die erneute Übertragung. Die [SSE-Anleitung](../sse/) erläutert Namen, IDs und die Wiederaufnahme der Übertragung.
+
+:::note[Objekt-Ereignisse erfordern UTF-8-Text]
+Verwende einen Codec, der Text wie JSON erzeugt. Kodiere Binärwerte vor dem Versand als Ereignisse als UTF-8-Text. Der Client liest diese Darstellung aus den Ereignisdaten.
+:::
+
+- `sendObject(...)` schreibt das Ereignis erst, wenn der Codec den Wert erfolgreich kodiert hat und die UTF-8-Prüfung bestanden ist.
+- `startEventStream()` hat bereits die HTTP-Header festgelegt. Jegliche Ereignisse, die vor einem Kodierungsfehler gesendet werden, bleiben gesendet.
+
+Nutze den Writer nur auf dem Thread des Handlers, solange dieser aktiv ist. Siehe [Lebensdauer von Streams und Rückstau](../output/).
+
+## Beispiel
+
+Der Endpunkt `/progress` sendet vier Frames in der folgenden Reihenfolge.
+
+1. Der Kommentar `ready`.
+2. `Progress(10)` als JSON-Daten.
+3. Ein Heartbeat.
+4. `Progress(100)` als JSON-Daten.
+
+`ProgressCodec` kodiert nur `Progress`-Werte, weil dieser Endpunkt nur eine Art von Aktualisierung sendet. Der Record akzeptiert Prozentwerte von `0` bis `100`.
+
+<Code code={application} lang="java" title="TypedSseExample.java" />
+
+## Test
+
+`TestServer` startet die von `TypedSseExample.application()` erstellte Anwendung auf einem freien Loopback-Port und übernimmt das Herunterfahren. Der Test prüft den Status `200`, den Inhaltstyp `text/event-stream; charset=utf-8` und die exakte Übertragung des Kommentars, beider JSON-Ereignisse und des Heartbeats.
+
+<Code code={test} lang="java" title="TypedSseExampleTest.java" />
+
+## Nächster Schritt
+
+[Verarbeite als Nächstes WebSocket-Nachrichten](../../websockets/managed/), um Nachrichten in beide Richtungen zu übertragen.

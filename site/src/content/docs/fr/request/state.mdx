@@ -1,0 +1,43 @@
+---
+title: "Partager un état au sein d’une requête"
+description: "Partagez des attributs pendant le traitement et conservez des instantanés sans garder l’objet de requête actif."
+next:
+  label: "Conserver l’état de la session et renouveler son identifiant"
+  link: ../../security/sessions/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/04-request/src/main/java/io/github/suppierk/shoostr/example/request/RequestStateExample.java?raw';
+import test from '../../../../../../examples/04-request/src/test/java/io/github/suppierk/shoostr/example/request/RequestStateExampleTest.java?raw';
+
+## Description
+
+Passer des valeurs d'un hook vers le gestionnaire de point de terminaison sans les placer dans l'état global ou de session. Un [hook de requête](../../lifecycle/hooks/) s'exécute à une phase nommée du traitement de la requête. Les attributs qu'il définit appartiennent à cet échange.
+
+Définir un attribut avec `attribute(name, value)` et le lire avec `attribute(name)`. Les clés sont sensibles à la casse. Définir la même clé à nouveau remplace sa valeur. L'assignation de `null` supprime la clé.
+
+Conserver la requête `Request` en cours sur son thread propriétaire et au cours de la durée de vie du traitement de la requête. Shoostr lance une exception `IllegalStateException` si vous y accédez depuis un autre thread ou après la fin de cette durée de vie. Capturez les valeurs ou les instantanés dont vous avez besoin pendant le traitement de la requête afin de pouvoir les utiliser plus tard.
+
+Les collections de paramètres, d'en-têtes et de cookies sont des instantanés profondément immuables que vous pouvez conserver après l'échange. `attributeMap()` retourne une copie immuable des liaisons. Les valeurs sont les objets d'application originaux, de sorte que les modifications d'une valeur mutable sont visibles à travers l'instantané. Si vous partagez une valeur mutable entre des threads, coordonnez vous-même l'accès.
+
+Après une mise à niveau WebSocket, lire les valeurs détachées depuis [`WebSocketConnection`](../../websockets/managed/).
+
+## Exemple
+
+Le hook attribue un ID de requête et une localisation avant que le gestionnaire de salutation ne s'exécute. Le gestionnaire lit un attribut individuel pour l'en-tête de réponse, puis passe un instantané d'attribut à `greeting(...)`, de sorte que cette méthode n'a besoin d'aucune requête en cours.
+
+<Code code={application} lang="java" title="RequestStateExample.java" />
+
+## Test
+
+Les tests HTTP créent l’application avec `RequestStateExample.application()`. L’utilitaire `TestServer` la démarre sur un port libre de l’interface de bouclage et l’arrête à sa fermeture.
+
+Deux requêtes à `/greeting` reçoivent des identifiants de requête différents. La première sélectionne le français et la seconde reçoit le message d’accueil par défaut en anglais. Le test des attributs remplace une association et en supprime une autre. L’instantané conserve les deux associations d’origine et reflète les modifications apportées à la liste initiale. Toute tentative de modification de la table des associations de l’instantané lui-même échoue.
+
+Un thread de travail reçoit une exception `IllegalStateException` s’il tente de lire les attributs ou les en-têtes de la requête sous forme de tables associatives ou de définir un attribut. L’instantané des en-têtes pris sur le thread propriétaire conserve sa valeur initiale après la réponse et une autre requête.
+
+<Code code={test} lang="java" title="RequestStateExampleTest.java" />
+
+## Étape suivante
+
+Si un seul échange ne suffit pas, découvrez comment [conserver l’état de la session et renouveler les identifiants de session](../../security/sessions/).

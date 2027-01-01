@@ -1,0 +1,65 @@
+---
+title: "pac4j 직접 클라이언트로 인증하기"
+description: "pac4j 직접 클라이언트로 HTTP Basic 자격 증명을 검증하고 세션을 만들지 않고도 선택한 라우트에서 검증된 프로필에 권한을 부여합니다."
+next:
+  label: "세션 상태 유지 및 세션 ID 갱신하기"
+  link: ../sessions/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/14-security/src/main/java/io/github/suppierk/shoostr/example/authentication/Pac4jAuthenticationExample.java?raw';
+import test from '../../../../../../examples/14-security/src/test/java/io/github/suppierk/shoostr/example/authentication/Pac4jAuthenticationExampleTest.java?raw';
+
+## 설명
+
+각 보호된 요청이 자체 인증 정보를 포함할 때 Shoostr의 `Pac4j` 어댑터를 사용합니다. pac4j `DirectClient`는 해당 인증 정보를 현재 요청에서 읽어와서 사용자 프로필을 얻기 위해 검증합니다. 리디렉션과 콜백을 사용하는 브라우저 로그인 흐름은 간접 클라이언트를 사용하며 별도의 통합이 필요합니다.
+
+:::note[필요한 라이브러리]
+- `io.github.suppierk:shoostr-pac4j` — Shoostr의 pac4j 어댑터입니다.
+- `org.pac4j:pac4j-http` — 이 예제에서 사용되는 `DirectBasicAuthClient`입니다.
+
+출시된 Shoostr 좌표를 위한 [Maven과 Gradle 설치](../../start/libraries/)를 참조하세요.
+:::
+
+1. 직접 클라이언트의 인증기를 구성합니다. 클라이언트 유형과 인증 정보 형식에 대해서는 [pac4j 6.6 HTTP 클라이언트 참조](https://www.pac4j.org/6.6.x/docs/clients/http.html)를 참조하세요.
+2. 구성된 클라이언트와 `WWW-Authenticate` 챌린지를 사용하여 `Pac4j`를 생성합니다. 이 예제에서는 역할 확인을 위해 승인자(authorizer)도 전달합니다. 애플리케이션이 요청을 처리하는 동안 클라이언트 구성은 고정된 상태를 유지합니다.
+3. 라우트 또는 그룹 구성 콜백에 전달된 `Lifecycle`에서 `lifecycle.withExtension(authentication)`을 호출합니다. Shoostr는 첫 번째 선택 시 어댑터를 설정합니다. 상속 및 제외 사항에 대해서는 [라우트 인증](../authentication/)을 참조하세요.
+
+어댑터는 클라이언트를 호출하기 전에 중복된 `Authorization` 필드를 거부합니다. 해당 검사를 통과한 요청에 대해서는 다음 단계를 순서대로 수행합니다.
+
+1. 직접 클라이언트를 호출하여 인증 정보를 추출하고 검증합니다.
+2. 검증된 인증 정보에서 프로필을 얻고 만료되지 않았는지 확인합니다.
+3. 프로필의 주체를 요청에 첨부합니다.
+4. 프로필을 구성된 승인자에 전달합니다.
+
+자격 증명이 없거나 거부된 경우, 또는 프로필이 없거나 만료된 경우에는 설정한 인증 챌린지와 함께 `401`을 반환합니다. 인가 검사에서 검증된 프로필의 접근을 거부하면 `403`을 반환합니다.
+
+## 예제
+
+예시는 `/accounts` 그룹에 대한 하나의 어댑터를 선택합니다. 인증기는 로컬 계정을 확인하고 `admin` 사용자에게 `administrator` 역할을 부여합니다.
+
+| 라우트 | 결과 |
+| --- | --- |
+| `/accounts/me` | 인증된 호출자의 이름을 반환합니다. |
+| `/accounts/admin` | `administrator` 역할을 가진 호출자에 대해 `permitted`를 반환합니다. |
+
+고정 비밀번호는 로컬 테스트용입니다. 실제 애플리케이션에서는 테스트 픽스처를 자체 자격 증명 검증 로직으로 교체하세요. 통제된 로컬 테스트 환경 밖에서 HTTP Basic 자격 증명을 보낼 때는 HTTPS를 사용하세요. [HTTP Basic 보안 고려 사항](https://www.rfc-editor.org/rfc/rfc7617.html#section-4)을 참고하세요.
+
+세션 및 프록시 설정은 애플리케이션에 속합니다.
+
+- 어댑터는 세션을 생성하거나 프로필을 세션에 저장하지 않고도 각 보호된 요청을 인증합니다. 애플리케이션이 세션을 활성화한 경우에도 마찬가지입니다.
+- pac4j 보안 컨텍스트는 `request.isEffectivelySecure()`를 사용합니다. 신뢰하는 프록시가 전달한 프로토콜이 있으면 이를 사용하고, 없으면 직접 연결의 TLS 사용 여부를 확인합니다. 프록시가 TLS를 종료하는 환경에서는 전달받은 스킴을 사용하기 전에 신뢰할 프록시를 명시적으로 설정하세요. [프록시 신뢰 설정](../proxies/)을 참고하세요.
+
+<Code code={application} lang="java" title="Pac4jAuthenticationExample.java" />
+
+## 테스트
+
+테스트에서는 `Pac4jAuthenticationExample.application()`으로 만든 애플리케이션을 `TestServer`로 루프백 주소의 빈 포트에서 시작합니다. 테스트 픽스처가 종료를 담당합니다.
+
+테스트는 HTTP Basic 인증 정보를 보내고 결과 주체 및 역할 결정을 확인합니다. 결측되거나 거부되거나 중복된 인증 정보를 가진 요청은 `401`을 받습니다. 인증된 리더는 `/accounts/admin`에서 `403`을 받으며, 인증된 관리자는 성공합니다. 세션이 활성화된 경우, 테스트는 인증이 세션 쿠키를 설정하지 않고 후속 요청에도 세션이 없음을 확인합니다.
+
+<Code code={test} lang="java" title="Pac4jAuthenticationExampleTest.java" />
+
+## 다음 단계
+
+다음으로 [네이티브 HTTP 세션](../sessions/)을 사용하여 브라우저 요청 간에 애플리케이션 상태를 유지합니다.

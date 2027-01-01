@@ -1,0 +1,54 @@
+---
+title: "发送文本、字节或 HEAD 响应"
+description: "设置响应状态码，按指定字符集编码文本或发送已有字节，并返回空响应或 HEAD 响应。"
+next:
+  label: "以文本或字节形式读取请求体"
+  link: ../../bodies/buffered/
+prev:
+  label: "读取请求参数"
+  link: ../../request/parameters/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/06-responses/src/main/java/io/github/suppierk/shoostr/example/responses/ResponseBodyExample.java?raw';
+import test from '../../../../../../examples/06-responses/src/test/java/io/github/suppierk/shoostr/example/responses/ResponseBodyExampleTest.java?raw';
+
+## 说明
+
+选择如何发送响应体。使用 `text(value)` 发送 UTF-8 编码，使用 `text(value, charset)` 发送其他编码，或使用 `body(...)` 发送应用程序已编码的字节。使用 `status(...)` 设置状态，例如 `status(HttpStatusCodes.CREATED.value())` 用于 `201`。
+
+文本辅助方法会设置 `Content-Type` 及其用于编码体的字符集。编码遵循 `String.getBytes(Charset)`，该方式会将替换字节用于畸形或无法映射的输入。对于 Java 对象，请使用 [显式 JSON 编码器](../../json/codec/)。
+
+对于编码字节，传递描述该体的 `MediaType`。`MediaType.of(...)` 会规范化裸 `type/subtype` 并拒绝参数、范围、通配符和周围空白。`withCharset(...)` 为字节标记字符集。在传递给 `body(...)` 之前，使用该字符集对字节进行编码。对于任意参数，使用 `String` 内容类型重载。`body(...)` 会复制字节数组，因此后续对数组的更改不会影响响应。
+
+[显式注册 `HEAD` 路由](../../routing/methods/)。Shoostr 会发送表示元数据并抑制体字节。
+
+对于 `204`、`205` 和 `304` 状态码，请保持响应体未设置。除 `HEAD` 请求外，Shoostr 会在完成时拒绝已准备的非空响应体，并在默认错误处理下返回 `500`。对于客户端可以复用其现有表示的 `GET` 或 `HEAD` 条件请求，请使用 [`304 Not Modified`](https://www.rfc-editor.org/rfc/rfc9110.html#section-15.4.5)。
+
+## 示例
+
+消息端点返回 `201` 和 UTF-8 文本，`/bytes` 发送二进制数据，`/latin1` 则通过文本辅助方法选择 ISO-8859-1 编码。DELETE 处理器返回 `204`。对于 `/message`，`GET` 和 `HEAD` 处理器选择相同的表示，但 HEAD 不发送正文。
+
+本示例通过 `maxResponseBytes` 将有限响应体限制为 64 字节。如果字节数组超过该限制，`body(...)` 会在替换任何暂存输出之前抛出 `IllegalArgumentException`。
+
+有限输出在处理器成功返回前保持暂存状态。选择另一个体将替换之前的体。一旦响应提交，其状态、头字段以及已发送的任何字节均无法替换。有关 Shoostr 在发生错误时可发送的内容，请参阅 [异常恢复](../../errors/exceptions/)。
+
+请在其所属线程及请求处理生命周期内使用 `Response`。Shoostr 拥有完成和关闭操作。
+
+对于文件输出及其较长的传输生命周期，请使用 [下载配方](../../resources/downloads/)。对于处理器运行期间的增量输出，请使用 [响应流式传输](../../streaming/output/)。
+
+<Code code={application} lang="java" title="ResponseBodyExample.java" />
+
+## 测试
+
+HTTP 测试通过 `ResponseBodyExample.application()` 创建应用。`TestServer` 将其启动在可用的回环端口上，并在夹具关闭时将其关闭。
+
+测试逐字节比对 UTF-8 文本、ISO-8859-1 文本和二进制输出，并检查 `Content-Type`。对于 `204`、`205` 和 `304`，未设置正文时不会发送内容；如果处理器准备了非空正文，则返回 `500`。`HEAD` 测试确认响应正文为空，同时 `Content-Length` 和 `Content-Type` 描述的是 `GET` 选定的表示。
+
+大小限制测试接受 0 和 64 字节。被拒绝的 65 字节正文保留暂存的内容和 `Content-Type`。另一个测试检查 `body(...)` 使响应保持未提交状态，且对源数组的修改保留暂存的字节。
+
+<Code code={test} lang="java" title="ResponseBodyExampleTest.java" />
+
+## 下一步
+
+接下来，[读取请求体文本和字节](../../bodies/buffered/) 以接受有界负载。

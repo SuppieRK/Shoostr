@@ -1,0 +1,65 @@
+---
+title: "Lire le corps de la requête sous forme de texte ou d’octets"
+description: "Lisez le corps de la requête avec le jeu de caractères choisi ou récupérez les octets d’origine. Réutilisez les données en cache et fixez des limites d’entrée explicites."
+next:
+  label: "Regrouper et réutiliser des routes"
+  link: ../../routing/groups/
+prev:
+  label: "Envoyer du texte, des octets ou une réponse à HEAD"
+  link: ../../responses/bodies/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/05-bodies/src/main/java/io/github/suppierk/shoostr/example/bodies/BufferedBodyExample.java?raw';
+import test from '../../../../../../examples/05-bodies/src/test/java/io/github/suppierk/shoostr/example/bodies/BufferedBodyExampleTest.java?raw';
+
+## Description
+
+Lisez le même corps de requête sous forme d’octets ou de texte. Shoostr met les données en mémoire tampon jusqu’à la limite en octets définie dans `Options` et les réutilise pour les lectures suivantes de la même requête.
+
+Appelez `bodyBytes()` pour obtenir un tableau d’octets indépendant à chaque lecture ou `bodyText()` pour obtenir du texte en UTF-8.
+
+Utilisez `bodyText(Charset)` pour décoder le texte avec un autre jeu de caractères. Les octets en mémoire et la limite en octets restent inchangés. Les méthodes de lecture de texte ne déduisent pas le jeu de caractères de l’en-tête `Content-Type`.
+
+Lors du décodage du texte, les séquences incorrectes sont remplacées selon le jeu de caractères choisi. La lecture des formulaires encodés en URL exige un encodage UTF-8 strictement valide. Pour convertir le corps en objet Java, utilisez un [codec JSON](../../json/codec/).
+
+Choisissez un seul mode de lecture du corps par requête.
+
+| Mode | Accesseurs | Comportement de lecture |
+|-----------|---------------------------------------------------------------------------|---------------------------------------------------|
+| En mémoire tampon | `bodyText()`, `bodyText(Charset)`, `bodyBytes()`, champs de formulaire encodés en URL | Les données mises en mémoire peuvent être relues plusieurs fois |
+| En continu | `input()` | Un seul flux de taille limitée avance au fil de la lecture des octets |
+| Multipart | Accesseurs de champs et de fichiers multipart | Les parties analysées ne sont accessibles que pendant la requête |
+
+La lecture d’un formulaire encodé en URL utilise le même corps en mémoire tampon que la lecture du texte ou des octets. Chercher un fichier dans une requête qui n’est pas multipart renvoie un résultat vide sans réserver le corps à un mode de lecture.
+
+## Exemple
+
+Le point de terminaison `/text` lit le texte en UTF-8, `/latin1` choisit explicitement ISO-8859-1 et `/bytes` renvoie les octets reçus. Le point de terminaison `/form` lit le texte d’origine et les champs décodés du formulaire à partir du même corps en mémoire tampon. Consultez les [paramètres de requête](../../request/parameters/) pour accéder à la chaîne de requête et aux champs de formulaire.
+
+Cet exemple fixe dans `Options` une limite de 64 octets par requête et une limite de quatre paires nom-valeur. Cette dernière s’applique séparément à la chaîne de requête et au formulaire encodé en URL. Chaque occurrence d’un même nom compte pour une paire.
+
+| Situation | Résultat |
+| --- | --- |
+| La longueur déclarée du corps dépasse 64 octets | Shoostr rejette la requête avec `413` avant l'exécution du gestionnaire. |
+| La longueur du corps est inconnue et une lecture tamponnée dépasse 64 octets | La lecture échoue et Shoostr renvoie `413`. |
+| Le client arrête l'envoi avant la fin du corps | La lecture échoue et Shoostr renvoie `400`. |
+| La chaîne de requête ou le formulaire encodé en URL contient plus de quatre paires | Shoostr renvoie `400` lorsque le gestionnaire lit les paramètres. |
+
+<Code code={application} lang="java" title="BufferedBodyExample.java" />
+
+## Test
+
+Les tests HTTP créent l’application avec `BufferedBodyExample.application()`. L’utilitaire `TestServer` la démarre sur un port libre de l’interface de bouclage et l’arrête à sa fermeture.
+
+Les tests vérifient que le contenu binaire est renvoyé à l’octet près, que le texte utilise UTF-8 par défaut ou ISO-8859-1 si ce jeu de caractères est indiqué explicitement, et que chaque tableau d’octets renvoyé est indépendant. Ils lisent le texte brut et les champs décodés du formulaire à partir du même corps. La lecture du texte remplace les séquences UTF-8 mal formées. La lecture du formulaire les rejette avec le code `400`.
+
+Les tests vérifient que 64 octets sont acceptés et que 65 entraînent une réponse `413`, même si le gestionnaire ne lit pas le corps dont la taille est déclarée. Un caractère codé sur plusieurs octets confirme que la limite porte sur les octets. Une même requête peut contenir quatre paires dans la chaîne de requête et quatre dans le formulaire. L’ajout d’une cinquième paire à l’une des deux sources entraîne une réponse `400`.
+
+Les tests des modes de lecture vérifient qu’après la mise en mémoire tampon, toute tentative de lecture en continu ou d’analyse multipart échoue. Ils confirment aussi que la recherche d’un fichier dans une requête qui n’est pas multipart laisse le corps accessible en lecture.
+
+<Code code={test} lang="java" title="BufferedBodyExampleTest.java" />
+
+## Étape suivante
+
+Ensuite, [regroupez et réutilisez les routes](../../routing/groups/) pour partager un préfixe et un comportement local entre plusieurs points de terminaison.

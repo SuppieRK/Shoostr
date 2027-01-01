@@ -1,0 +1,73 @@
+---
+title: "HTTP-Anfragen mit OpenTelemetry verfolgen"
+description: "Verfolge HTTP-Anfragen mit OpenTelemetry. Gib den Kontext zwischen den Executoren der Endpunkte weiter und erstelle untergeordnete Spans mit einem von deiner Anwendung verwalteten SDK."
+next:
+  label: "HTTP-Operationen mit OpenAPI beschreiben"
+  link: ../../openapi/documents/
+---
+
+import {Code} from '@astrojs/starlight/components';
+import application from '../../../../../../examples/15-observability/opentelemetry/src/main/java/io/github/suppierk/shoostr/example/tracing/RequestTracingExample.java?raw';
+import test from '../../../../../../examples/15-observability/opentelemetry/src/test/java/io/github/suppierk/shoostr/example/tracing/RequestTracingExampleTest.java?raw';
+
+## Beschreibung
+
+Verfolge einen HTTP-Endpunkt und übertrage seinen Kontext auf einen Arbeitsthread. Ein Trace verbindet Vorgänge über Dienstgrenzen hinweg. Ein Server-Span bildet den Anteil dieser Anwendung an der Anfrage ab. Untergeordnete Spans erfassen die einzelnen Arbeitsschritte. Das Beispiel verwendet `OpenTelemetryTracing` mit einem SDK, das deine Anwendung verwaltet.
+
+Tracing konfigurieren und auswählen, wo es ausgeführt wird.
+
+1. Konfiguriere Propagatoren, Sampler und Exporter deines OpenTelemetry-SDKs im Anwendungscode.
+2. Übergib das SDK an `new OpenTelemetryTracing(telemetry)` aus `shoostr-opentelemetry`.
+3. Wähle im Konfigurations-Callback für die Route oder Gruppe den Provider mit `lifecycle.withExtension(tracing)` am bereitgestellten `Lifecycle`-Objekt aus. Shoostr richtet die gemeinsame Erweiterung automatisch ein.
+4. Für anwendungsweite Standards rufst du vor der Routenregistrierung `app.withExtension(tracing)` auf. Nutze `lifecycle.withoutExtension(tracing)` für lokale Ausnahmen.
+
+Die Erweiterung erstellt `SERVER`-Spans nur für ausgewählte Endpunkte. Für Anfragen ohne passende Route erzeugt sie keine Spans.
+
+Der Provider trägt den Trace-Kontext durch die Anforderungsbehandlung.
+
+- Er liest den eingehenden Kontext mit dem im SDK konfigurierten Propagator aus. Richte zum Lesen von `traceparent` und `tracestate` den W3C-Propagator ein. Siehe [W3C Trace Context](https://www.w3.org/TR/trace-context/).
+- Er macht den Server-Span während der Aufrufzeit aktuell, hängt ihn am ausgewählten Worker an und stellt den vorherigen Kontext des Workers wieder her, wenn der Aufruf endet. Siehe [Endpunkt-Ausführung](../../lifecycle/executors/).
+- Wenn du selbst asynchrone Aufgaben startest, übertrage den Kontext mit dem SDK und übergib unabhängige Werte an die Aufgabe. Der Zugriff auf die aktive Anfrage und Antwort bleibt dem zuständigen Thread vorbehalten. Siehe [Kontextweitergabe mit OpenTelemetry](https://opentelemetry.io/docs/concepts/context-propagation/).
+
+Nutze Trace-Header, um Vorgänge miteinander zu verknüpfen. Authentifiziere den Aufrufer separat.
+
+Die veröffentlichten Koordinaten der Integration findest du in der [Installationsanleitung für Maven und Gradle](../../start/libraries/).
+
+## Beispiel
+
+Beide Routen laufen auf dem bereitgestellten Executor.
+
+| Route | Verhalten |
+| --- | --- |
+| `GET /api/items/{id}` | Wählt das Tracing und erstellt einen `load-item`-Kind-Span unter dem aktuellen Server-Span. |
+| `GET /health` | Meldet, ob ein gültiger Span aktuell ist. Mit leerem Zulassungskontext gibt er `traced=false` zurück. |
+
+Die gemeinsame Einrichtung überträgt den bei der Zulassung der Anfrage erfassten SDK-Kontext auch auf den Arbeitsthread für `/health`. Die Route kann diesen Kontext für eigene Spans verwenden. Nur die Item-Route fordert vom Provider einen Server-Span an.
+
+Der Provider beendet die Server-Spans beim Abschluss der Anfrage.
+
+- Der Spanname kombiniert HTTP-Methode und zusammengesetzte Routenvorlage, etwa `GET /api/items/{id}`. Der Provider erfasst den festgeschriebenen HTTP-Status, sofern er verfügbar ist. Unverarbeitete Anfragepfade, Zugangsdaten und Ausnahmeereignisse lässt er aus.
+- Ein Transportfehler, eine 5xx-Antwort oder ein Anwendungsfehler ohne festgeschriebene Antwort setzen den Span-Status auf `ERROR`. Das Attribut `error.type` erhält in dieser Rangfolge den Wert `transport`, den 5xx-Statuscode oder `application`. Bei einer behandelten Ausnahme mit 4xx-Antwort bleibt der Span-Status ungesetzt, sofern nicht auch die Übertragung fehlschlägt.
+
+Das übergebene SDK steuert Sampling und Export. Konfiguriere ein globales SDK separat. Halte das geliehene SDK und den Threadpool beim Herunterfahren verfügbar, bis alle Aufgaben abgeschlossen sind, die sie noch verwenden. Schließe beide selbst.
+
+<Code code={application} lang="java" title="RequestTracingExample.java" />
+
+## Test
+
+Die Tests starten `RequestTracingExample.application(telemetry, workers, options)` mit `TestServer` auf einem freien Loopback-Port. Die Testumgebung übernimmt das Herunterfahren der Anwendung. Die Tests erfassen über `afterRequest(...)` eigenständige Zusammenfassungen vom Typ `RequestOutcome` und warten auf diese, bevor sie die abgeschlossenen Spans prüfen.
+
+Die Tests verwenden `opentelemetry-sdk` und den In-Memory-Exporter aus der nur für Tests eingebundenen Bibliothek `opentelemetry-sdk-testing`. Sie prüfen die Ausführung mit Plattformthreads und mit virtuellen Threads.
+
+- Der Server-Span setzt den eingehenden W3C-Vorgänger fort. `load-item` ist ein Kind dieses Server-Spans. Der Worker hat nach der Anfrage keinen gültigen aktuellen Span.
+- `/health` exportiert keine Spans. Nach dem Schließen von Shoostr akzeptiert der Worker weiterhin Aufgaben und das SDK exportiert einen neuen Anwendungsspan.
+- Beim Standard-Sampler des Test-SDKs werden für einen nicht zur Aufzeichnung ausgewählten übergeordneten Remote-Span keine Spans exportiert. Der Endpunkt liefert das angeforderte Element dennoch zurück.
+- Bei einer fehlgeschlagenen Anfrage wird ein Server-Span mit `ERROR` und Status `500` exportiert. Er enthält weder vertrauliche Attribute noch Ausnahmeereignisse.
+
+Die Datenübernahme im Backend ist nicht Teil dieser Tests.
+
+<Code code={test} lang="java" title="RequestTracingExampleTest.java" />
+
+## Nächster Schritt
+
+[Beschreibe als Nächstes die HTTP-API](../../openapi/documents/), um den Vertrag für ihre Operationen ausdrücklich festzulegen und zu veröffentlichen.
