@@ -28,7 +28,7 @@ import test from '../../../../../../examples/06-responses/src/test/java/io/githu
 
 Сначала создайте cookie с помощью `Cookie.secure(...)` и только потом вызовите `withSameSite(Cookie.SameSite.NONE)`. Shoostr сразу проверяет каждую неизменяемую копию и отклоняет `SameSite.NONE`, если атрибут `Secure` ещё не установлен.
 
-Если заданы и `Max-Age`, и `Expires`, клиенты с поддержкой `Max-Age` определяют срок действия по этому атрибуту. Политику кэширования ответа настройте отдельно.
+Если заданы и `Max-Age`, и `Expires`, клиенты с поддержкой `Max-Age` определяют срок действия по этому атрибуту. Политику кеширования ответа настройте отдельно.
 
 <Code code={application} lang="java" title="ResponseCookiesExample.java" />
 

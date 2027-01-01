@@ -63,7 +63,7 @@ Dans `configure(...)`, utilisez le `Lifecycle` fourni pour enregistrer le traite
 | Méthode d’enregistrement | Ce qu’elle fournit |
 |-----------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | `onRequestHeaders(...)` | Hook réservé à l’application, exécuté avant le traitement de la route correspondante, y compris pour les requêtes sans route correspondante. |
-| `onRouteMatched(...)` | Hook de l’application ou local, exécuté après la correspondance d’une route, lorsque son modèle composé est disponible. |
+| `onRouteMatched(...)` | Hook de l’application ou local, exécuté après la correspondance d’une route, lorsque son motif composé est disponible. |
 | `beforeRouteHandler(...)` | Hook d’admission de l’application ou local, exécuté avant le gestionnaire. Levez une exception pour rejeter la requête. La diffusion de la réponse en continu n’est pas disponible à cette phase. |
 | `afterRouteHandler(...)` | Hook de l’application ou local, exécuté après le retour normal du gestionnaire. Il est ignoré si celui-ci lève une exception. |
 | `beforeResponseFlush(...)` | Hook en lecture seule de l’application ou local, exécuté avant chaque vidage de la réponse effectué par le framework. |

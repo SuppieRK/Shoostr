@@ -1,6 +1,6 @@
 ---
 title: "使用 pac4j 直接客户端进行身份验证"
-description: "使用 pac4j 直接客户端验证 HTTP Basic 凭据，并在指定路由上为已验证的用户配置授权，无需创建会话。"
+description: "使用 pac4j 直接客户端验证 HTTP Basic 凭据，并根据已验证的用户资料判断是否允许访问指定路由，无需创建会话。"
 next:
   label: "保存会话状态并更新会话 ID"
   link: ../sessions/
@@ -12,7 +12,7 @@ import test from '../../../../../../examples/14-security/src/test/java/io/github
 
 ## 说明
 
-当每个受保护的请求都携带自己的凭据时，请使用 Shoostr 的 `Pac4j` 适配器。pac4j 的 `DirectClient` 从当前请求中读取凭据并进行验证，以获取用户配置文件。带有重定向和回调的浏览器登录流程使用间接客户端，需要单独集成。
+当每个受保护的请求都携带自己的凭据时，请使用 Shoostr 的 `Pac4j` 适配器。pac4j 的 `DirectClient` 从当前请求中读取凭据并进行验证，以获取用户资料。带有重定向和回调的浏览器登录流程使用间接客户端，需要单独集成。
 
 :::note[所需的库]
 - `io.github.suppierk:shoostr-pac4j` — Shoostr 的 pac4j 适配器。
@@ -23,16 +23,16 @@ import test from '../../../../../../examples/14-security/src/test/java/io/github
 
 1. 配置直接客户端的身份验证器。有关客户端类型和凭据格式，请参阅 [pac4j 6.6 HTTP 客户端参考](https://www.pac4j.org/6.6.x/docs/clients/http.html)。
 2. 使用配置好的客户端和 `WWW-Authenticate` 质询创建 `Pac4j`。本示例还传入一个用于角色检查的授权器。应用处理请求期间，请勿更改客户端配置。
-3. 在路由或路由组的配置函数中，对传入的 `Lifecycle` 调用 `lifecycle.withExtension(authentication)`。Shoostr 在首次选用时完成适配器的初始化。有关继承和排除，请参阅[路由身份验证](../authentication/)。
+3. 在路由或路由组的配置回调中，对传入的 `Lifecycle` 调用 `lifecycle.withExtension(authentication)`。Shoostr 在首次选用时完成适配器的初始化。有关继承和排除，请参阅[路由身份验证](../authentication/)。
 
 如果 `Authorization` 字段重复，适配器会在调用客户端之前拒绝请求。对于通过该检查的请求，它依次执行以下步骤。
 
 1. 让直接客户端提取并验证凭据。
-2. 根据已验证的凭据获取用户配置文件，并检查其是否过期。
-3. 将用户配置文件中的主体关联到请求。
-4. 将用户配置文件传给所配置的授权器。
+2. 根据已验证的凭据获取用户资料，并检查其是否过期。
+3. 将用户资料中的主体关联到请求。
+4. 将用户资料传给所配置的授权器。
 
-如果凭据缺失或被拒绝，或者用户配置文件缺失或过期，响应为 `401`，并带有配置的质询。如果授权器拒绝已验证的用户配置文件，则返回 `403`。
+如果凭据缺失或被拒绝，或者用户资料缺失或过期，响应为 `401`，并带有配置的质询。如果授权器根据用户资料判定该用户无权访问目标路由，则返回 `403`。
 
 ## 示例
 
@@ -47,7 +47,7 @@ import test from '../../../../../../examples/14-security/src/test/java/io/github
 
 会话和代理设置由应用负责。
 
-- 适配器对每个受保护的请求进行身份验证，既不创建会话，也不在会话中存储用户配置文件，即使应用启用了会话也是如此。
+- 适配器对每个受保护的请求进行身份验证，既不创建会话，也不在会话中存储用户资料，即使应用启用了会话也是如此。
 - pac4j 安全上下文使用 `request.isEffectivelySecure()`。如果有可信的转发协议信息，则以其为准，否则检查直接连接是否使用 TLS。如果由代理终止 TLS，请先显式配置信任，再依赖转发的 URL 方案。请参阅[代理信任](../proxies/)。
 
 <Code code={application} lang="java" title="Pac4jAuthenticationExample.java" />

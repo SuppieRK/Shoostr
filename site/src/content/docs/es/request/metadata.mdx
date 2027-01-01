@@ -40,7 +40,7 @@ Este endpoint de diagnóstico devuelve los metadatos sin consumir el cuerpo ni d
 
 De forma predeterminada, Shoostr no confía en las cabeceras de reenvío. En este ejemplo, `effectiveUrl()` coincide con `fullUrl()`, `isForwarded()` devuelve `false` y `clientAddress()` indica la dirección IP del par directo. Configura los [metadatos de proxies de confianza](../../security/proxies/) si la aplicación necesita usar las cabeceras de reenvío de un proxy.
 
-Usa la [lógica de autenticación](../../security/authentication/) para verificar las credenciales y asignar una identidad. El endpoint devuelve `anonymous` si no se ha asignado ningún principal.
+Usa la [lógica de autenticación](../../security/authentication/) para verificar las credenciales y asignar una identidad. El endpoint devuelve `anonymous` si no se ha asignado ningún sujeto.
 
 <Code code={application} lang="java" title="MetadataExample.java" />
 

@@ -47,7 +47,7 @@ Model Context Protocol（MCP）クライアントが検出して利用できる�
 
 ## テスト
 
-テストでは `TestServer` を使って、ループバックインターフェースの空きポートで `McpServerExample.application()` を起動します。アプリケーションの停止はフィクスチャが担当します。ネイティブ SDK クライアントはツールを検出して呼び出し、MCP URI でリソースを読み取り、プロンプトメッセージを取得します。別のテストでは `McpServerExample.asyncApplication()` を起動し、非同期サーバーでこれら三つの機能をすべて試します。テストでは各クライアントセッションを明示的に閉じます。
+テストでは `TestServer` を使って、ループバックインターフェースの空きポートで `McpServerExample.application()` を起動します。アプリケーションの停止はフィクスチャが担当します。ネイティブ SDK クライアントはツールを検出して呼び出し、MCP URI でリソースを読み取り、プロンプトメッセージを取得します。別のテストでは `McpServerExample.asyncApplication()` を起動し、非同期サーバーでこれら 3 つの機能をすべて試します。テストでは各クライアントセッションを明示的に閉じます。
 
 <Code code={test} lang="java" title="McpServerExampleTest.java" />
 

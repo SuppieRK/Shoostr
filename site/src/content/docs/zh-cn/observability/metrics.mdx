@@ -17,7 +17,7 @@ import test from '../../../../../../examples/15-observability/micrometer/src/tes
 安装扩展并选择其适用范围。
 
 1. 将你的 `MeterRegistry` 传给 `shoostr-micrometer` 中的 `new MicrometerMetrics(registry)`。
-2. 在路由或路由组的配置函数中，对传入的 `Lifecycle` 调用 `lifecycle.withExtension(metrics)`。Shoostr 会自动初始化共享的扩展。
+2. 在路由或路由组的配置回调中，对传入的 `Lifecycle` 调用 `lifecycle.withExtension(metrics)`。Shoostr 会自动初始化共享的扩展。
 3. 如需设为应用级默认配置，请在注册路由之前调用 `app.withExtension(metrics)`。使用 `lifecycle.withoutExtension(metrics)` 进行局部排除。
 
 扩展会在每个选定的端点上注册一个观察器。只有匹配选定端点的请求才会被测量。

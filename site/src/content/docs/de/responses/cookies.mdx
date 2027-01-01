@@ -20,7 +20,7 @@ Einzelheiten zu Geltungsbereich und Ablauf findest du in der [Cookie-Spezifikati
 
 ## Beispiel
 
-Die Handler für `/preferences/theme` setzen, lesen und löschen die Einstellung für das Erscheinungsbild. Das Cookie gilt nur auf diesem Host unter `/preferences` und höchstens eine Stunde lang. Behandle den Wert als Angabe des Clients. Verwende [serverseitige Sitzungen](../../security/sessions/) für Sitzungsdaten und [CSRF-Schutz](../../security/csrf/) für Schreibzugriffe mit Cookie-Authentifizierung.
+Die Handler für `/preferences/theme` setzen, lesen und löschen die Einstellung für das Farbschema. Das Cookie gilt nur auf diesem Host unter `/preferences` und höchstens eine Stunde lang. Behandle den Wert als Angabe des Clients. Verwende [serverseitige Sitzungen](../../security/sessions/) für Sitzungsdaten und [CSRF-Schutz](../../security/csrf/) für Schreibzugriffe mit Cookie-Authentifizierung.
 
 Ein weiteres Cookie mit demselben Namen, derselben Domain und demselben Pfad in derselben Antwort ersetzt das vorbereitete Feld für diesen Geltungsbereich. Andere Geltungsbereiche behalten ihre eigenen `Set-Cookie`-Felder.
 

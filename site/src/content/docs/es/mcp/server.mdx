@@ -26,7 +26,7 @@ Configura de forma explícita el servidor y su montaje HTTP.
 2. Pasa la política y una fábrica del servidor nativo a `Mcp.sync(security, factory)` o `Mcp.async(security, factory)`. Declara las capacidades y los callbacks dentro de la fábrica.
 3. Monta el proveedor una sola vez en una ruta de grupo literal con `routes.path("/mcp", mcp::routes)`. Este método auxiliar registra los manejadores del protocolo y activa el proveedor en esas rutas. La activación de las rutas configura el transporte compartido.
 
-Usa `McpSessionLimits` para cambiar la capacidad predeterminada de 1.024 sesiones en total y 32 por propietario, o el tiempo máximo de inactividad de 30 minutos. Pásalo a `Mcp.sync(security, limits, factory)` o `Mcp.async(security, limits, factory)`. El proveedor copia los límites antes de llamar a la fábrica. Los límites de sesión cuentan las asignaciones, incluidas las que están en inicialización o limpieza. Tu aplicación establece sus propios límites para el trabajo que realizan los callbacks.
+Usa `McpSessionLimits` para cambiar la capacidad predeterminada de 1024 sesiones en total y 32 por propietario, o el tiempo máximo de inactividad de 30 minutos. Pásalo a `Mcp.sync(security, limits, factory)` o `Mcp.async(security, limits, factory)`. El proveedor copia los límites antes de llamar a la fábrica. Los límites de sesión cuentan las asignaciones, incluidas las que están en inicialización o limpieza. Tu aplicación establece sus propios límites para el trabajo que realizan los callbacks.
 
 El adaptador admite Streamable HTTP con estado. Estos ejemplos están pensados para la revisión `2025-11-25` del protocolo. Los flujos SSE entregan eventos en vivo. No se admiten el reenvío de eventos SSE ni la recuperación con `Last-Event-ID`.
 

@@ -27,7 +27,7 @@ import test from '../../../../../../examples/06-responses/src/test/java/io/githu
 
 ## 示例
 
-消息端点返回 `201` 和 UTF-8 文本，`/bytes` 发送二进制数据，`/latin1` 则通过文本辅助方法选择 ISO-8859-1 编码。DELETE 处理器返回 `204`。对于 `/message`，`GET` 和 `HEAD` 处理器选择相同的表示，但 HEAD 不发送正文。
+消息端点返回 `201` 和 UTF-8 文本，`/bytes` 发送二进制数据，`/latin1` 则通过文本辅助方法选择 ISO-8859-1 编码。DELETE 处理器返回 `204`。对于 `/message`，`GET` 和 `HEAD` 处理器选择相同的表示，但 HEAD 不发送响应体。
 
 本示例使用 `maxResponseBytes` 将长度有限的响应体限制为 64 字节。如果字节数组超过该限制，`body(...)` 会抛出 `IllegalArgumentException`，此前准备好的输出不会被替换。
 

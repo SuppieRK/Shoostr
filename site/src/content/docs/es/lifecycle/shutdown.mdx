@@ -18,7 +18,7 @@ Registra los callbacks de cierre antes del arranque. Este ejemplo usa un callbac
 
 | Método | Cuándo se ejecuta |
 |---------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `start` | Quien gestiona la aplicación lo llama para compilar las rutas e iniciar el conector. En cuanto el arranque termina correctamente, se cierra el registro de rutas. |
+| `start` | Quien gestiona la aplicación lo llama para compilar las rutas e iniciar el conector. En cuanto el arranque termina correctamente, ya no se puede registrar nada más. |
 | `close` | Se llama de forma explícita o desde el gancho de apagado de la JVM. También se invoca si el arranque falla después de compilar las rutas. Las llamadas repetidas no hacen nada. |
 | `beforeClose` | Los callbacks se ejecutan en el orden de registro al comenzar el primer cierre, antes del cierre ordenado de Jetty. Úsalos para avisar a las tareas de larga duración. |
 | `afterClose` | Los callbacks se ejecutan en orden inverso al de registro después de que el framework y las extensiones liberen sus recursos. Úsalos para liberar los últimos recursos de la aplicación. |

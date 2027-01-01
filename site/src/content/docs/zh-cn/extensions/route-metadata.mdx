@@ -19,7 +19,7 @@ import test from '../../../../../../examples/13-extensions/src/test/java/io/gith
 - `ApplicationExtension<C>` 提供应用级默认值。
 - `RouteExtension<C>` 支持在路由和路由组上选用。
 
-两个接口共用密封接口 `Extension` 中有关所有权、设置、启动和关闭的方法。路由和路由组的配置函数接收 `Lifecycle`，用它可以选用扩展、注册局部请求钩子和收集路由元数据。在 `install(...)` 中，请使用 `ApplicationCallbacks` 注册应用级行为。
+两个接口共用密封接口 `Extension` 中有关所有权、设置、启动和关闭的方法。路由和路由组的配置回调接收 `Lifecycle`，用它可以选用扩展、注册局部请求钩子和收集路由元数据。在 `install(...)` 中，请使用 `ApplicationCallbacks` 注册应用级行为。
 
 本示例根据注册期间收集的说明构建路由目录。在应用开始处理请求之前，扩展会将这些说明汇编成固定的快照。
 
@@ -27,7 +27,7 @@ import test from '../../../../../../examples/13-extensions/src/test/java/io/gith
 
 请将目标实例传给可复用的路由注册方法。Shoostr 按对象标识查找所选用的扩展，因此同一个类的不同实例拥有各自的设置和行为。
 
-- 在路由或路由组的配置函数中，使用 `lifecycle.withExtension(instance)` 选用它。首次选用时，应用会接管其所有权并调用一次 `install(...)`。该调用还会启用扩展的行为，并返回当前作用域的类型化设置。在同一作用域中再次选用该实例会返回相同的设置，而不会重复添加其行为。
+- 在路由或路由组的配置回调中，使用 `lifecycle.withExtension(instance)` 选用它。首次选用时，应用会接管其所有权并调用一次 `install(...)`。该调用还会启用扩展的行为，并返回当前作用域的类型化设置。在同一作用域中再次选用该实例会返回相同的设置，而不会重复添加其行为。
 - 对于 `ApplicationExtension`，请在注册路由之前使用 `app.withExtension(instance)`。使用 `app.withExtension(instance, settings -> ...)` 可以自定义默认值。已注册的端点会继承该选择。Shoostr 拒绝在应用级别再次选用同一实例。
 - 使用 `lifecycle.withoutExtension(instance)` 可以在当前作用域中排除其行为。安装时注册的回调和自有资源仍归应用管理。在更深层的作用域中调用 `withExtension(instance)`，会重新启用同一提供者及其保留的设置。
 
@@ -49,8 +49,8 @@ Shoostr 在以下时机调用扩展方法。
 两个接口都要求实现 `configure(...)`。用它在传入的作用域上注册行为，并返回该作用域的设置。目录扩展返回 `Description`，因此 `lifecycle.withExtension(catalog).summary(...)` 会为该作用域设置说明。
 
 - 从 `inherited` 读取父级设置。没有继承的设置时，该参数为 `null`。
-- 为每个作用域提供各自的可变设置。对于继承的选择，Shoostr 会调用 `configure(...)`，但不会重新执行路由组的配置函数。设置相互独立，每个子级就可以更改自己的值。没有作用域局部设置的提供者可以返回自身。
-- 在传入的 `Lifecycle` 上注册扩展的行为。需要配合使用的其他扩展，请在应用的路由或路由组配置函数中单独选用。
+- 为每个作用域提供各自的可变设置。对于继承的选择，Shoostr 会调用 `configure(...)`，但不会重新执行路由组的配置回调。设置相互独立，每个子级就可以更改自己的值。没有作用域局部设置的提供者可以返回自身。
+- 在传入的 `Lifecycle` 上注册扩展的行为。需要配合使用的其他扩展，请在应用的路由或路由组配置回调中单独选用。
 
 身份验证、CSRF 和 CORS 在继承和排除过程中始终保留所选的实例。重新启用时使用的仍是同一实例。对于 CORS，子级可以用 `lifecycle.withExtension(cors).policy(replacement)` 替换继承的整个策略。父级和同级保留各自的策略。参见 [CORS](../../security/cors/)。
 

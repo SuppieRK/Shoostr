@@ -25,7 +25,7 @@ import test from '../../../../../../examples/03-routing/src/test/java/io/github/
 
 ## 示例
 
-示例使用 `notes(...)` 在 `/api/v1/notes` 和 `/api/v2/notes` 下注册相同的端点。两个路由组都继承了设置 `X-API` 的钩子。`/api/v2/notes` 组另外添加了一个设置 `X-Version` 的钩子。前缀为空的路由组为 `/status` 设置 `X-Group`。`/public` 路由属于根作用域。嵌套的账户路由从父级路径读取 `accountId`，从自身路径读取 `id`。
+示例使用 `notes(...)` 在 `/api/v1/notes` 和 `/api/v2/notes` 下注册相同的端点。两个路由组都继承了设置 `X-API` 的钩子。`/api/v2/notes` 组另外添加了一个设置 `X-Version` 的钩子。前缀为空的路由组为 `/status` 设置 `X-Group`。`/public` 路由属于根作用域。嵌套的账号路由从父级路径读取 `accountId`，从自身路径读取 `id`。
 
 对于每个路由组，Shoostr 先运行配置回调，再运行注册回调。两者都在应用启动前的设置阶段运行。它们注册的钩子则在处理请求时运行。
 
@@ -41,7 +41,7 @@ import test from '../../../../../../examples/03-routing/src/test/java/io/github/
 
 HTTP 测试使用 `RouteGroupsExample.application()` 创建应用。`TestServer` 在环回接口的可用端口上启动应用，并在自身关闭时停止应用。
 
-测试向两个版本的 `/notes` 发送请求，并检查 `/api/v1/notes/` 由单独的处理器处理。测试还确认路由组设置的响应头只在各自的作用域内生效，并且账户路由能读取两个路径参数。`/v1/notes` 等请求返回 `404`，说明 Shoostr 会相对于 `/api` 解析 `/v1`。
+测试向两个版本的 `/notes` 发送请求，并检查 `/api/v1/notes/` 由单独的处理器处理。测试还确认路由组设置的响应头只在各自的作用域内生效，并且账号路由能读取两个路径参数。`/v1/notes` 等请求返回 `404`，说明 Shoostr 会相对于 `/api` 解析 `/v1`。
 
 <Code code={test} lang="java" title="RouteGroupsExampleTest.java" />
 

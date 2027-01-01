@@ -26,7 +26,7 @@ import test from '../../../../../../examples/08-errors/src/test/java/io/github/s
 
 ## 示例
 
-`path(...)` 调用将端点归入 `/reports` 组。它的配置函数接收 `Lifecycle`，即 Shoostr 内置的路由和路由组配置对象。对该对象调用 `status(...)`，即可注册该组的 `404` 渲染器。
+`path(...)` 调用将端点归入 `/reports` 组。它的配置回调接收 `Lifecycle`，即 Shoostr 内置的路由和路由组配置对象。对该对象调用 `status(...)`，即可注册该组的 `404` 渲染器。
 
 `when(() -> false, ...)` 使 `/reports/daily` 在被选中后不可用。生成的 `404` 保留 `Cache-Control: no-store`。有关 Shoostr 何时计算这些条件，请参阅[条件路由指南](../../routing/conditions/)。
 

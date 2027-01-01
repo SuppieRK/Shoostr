@@ -16,7 +16,7 @@ import test from '../../../../../../examples/10-streaming/finite/src/test/java/i
 
 缓冲区容量限制了同一时间待发送的字节数。只要处理器和传输层保持流打开，大型传输就可以反复刷新并重用该缓冲区。
 
-- 缓冲区按需增长，默认容量上限为 8 KiB（8192 字节），填满时自动刷新。
+- 缓冲区按需增长，默认容量上限为 8 KiB（8,192 字节），填满时自动刷新。
 - 调用 `flush()`，可在缓冲区填满之前发送待发送的字节。无论哪种刷新，都会等到传输层用完缓冲区。这段等待会对处理器形成背压。字节可能稍后才到达客户端。
 - 处理器返回时，Shoostr 会发送所有剩余的字节。
 - 如需更改 Shoostr 的缓冲区容量，请在创建 `new Shoostr(options)` 之前调用 `options.setStreamBufferBytes(16_384)`。Jetty 的原生输出缓冲区设置作用于传输层。请参阅[应用设置](../../application/server-options/)。

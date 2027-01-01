@@ -24,7 +24,7 @@ import test from '../../../../../../examples/16-openapi/src/test/java/io/github/
 Shoostr 的 `OpenApi` 提供者从已注册的路由中收集显式的操作描述。本示例描述一个条目 API，除该 API 的文档外，还提供一份独立的运维文档。
 
 1. 创建 `OpenApi` 实例，并将可复用的模式注册为显式的 Swagger `Schema` 模型。
-2. 在路由或路由组的 `Lifecycle` 配置函数中，使用 `lifecycle.withExtension(docs)` 选用它。在返回的 `OpenApiOperation` 上设置操作元数据。首次选用时会自动安装该提供者。
+2. 在路由或路由组的 `Lifecycle` 配置回调中，使用 `lifecycle.withExtension(docs)` 选用它。在返回的 `OpenApiOperation` 上设置操作元数据。首次选用时会自动安装该提供者。
 3. 在单独的 GET 路由上注册 `docs.handler()`，以提供 JSON 文档。
 
 提供者根据已注册路由的元数据和你的显式模型构建文档。即使处理器使用编解码器，也请提供模式和媒体类型。

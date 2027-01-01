@@ -32,7 +32,7 @@ import test from '../../../../../../examples/17-mcp/src/test/java/io/github/supp
 在每个 POST、GET 和 DELETE 请求上检查凭据，并将会话绑定到已验证的所有者。
 
 1. 实现身份验证器。其 `handle(request, response)` 方法接收当前活动的 `Request` 和 `Response`。如果凭据缺失或无效，请抛出 `AuthenticationRequiredException`，以发送带有 `WWW-Authenticate` 的 `401` 响应。
-2. 在路由组的配置函数中，对传入的 `Lifecycle` 调用 `lifecycle.withExtension(authentication)` 来选用它。
+2. 在路由组的配置回调中，对传入的 `Lifecycle` 调用 `lifecycle.withExtension(authentication)` 来选用它。
 3. 配置 `McpHttpSecurity`：指定精确的允许来源列表、读取已验证主体的身份提取器，以及在 SDK 分派之前检查传入消息的策略。
 
 本示例仅提供 MCP 端点。它使用固定的开发用 Bearer 凭据和本地注册表，不对令牌进行密码学验证。HTTPS 元数据 URL 是用于服务发现的占位符。

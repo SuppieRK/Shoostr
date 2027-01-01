@@ -18,7 +18,7 @@ import test from '../../../../../../examples/15-observability/opentelemetry/src/
 
 1. 在应用代码中配置 OpenTelemetry SDK 的传播器、采样器和导出器。
 2. 将该 SDK 传给 `shoostr-opentelemetry` 中的 `new OpenTelemetryTracing(telemetry)`。
-3. 在路由或路由组的配置函数中，对传入的 `Lifecycle` 调用 `lifecycle.withExtension(tracing)` 来选用该提供者。Shoostr 会自动初始化共享的扩展。
+3. 在路由或路由组的配置回调中，对传入的 `Lifecycle` 调用 `lifecycle.withExtension(tracing)` 来选用该提供者。Shoostr 会自动初始化共享的扩展。
 4. 如需设为应用级默认配置，请在注册路由之前调用 `app.withExtension(tracing)`。使用 `lifecycle.withoutExtension(tracing)` 进行局部排除。
 
 选用扩展后，只会为选定的端点创建 `SERVER` Span。对于未匹配到路由的请求，扩展不会产生 Span。

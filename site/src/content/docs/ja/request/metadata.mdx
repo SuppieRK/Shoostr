@@ -22,7 +22,7 @@ import test from '../../../../../../examples/04-request/src/test/java/io/github/
 | どのルートに一致したか？ | `routePattern()` | 登録されたルートのテンプレート。プレースホルダーはそのまま残ります。 |
 | ルーターはどのパスを使ったか？ | `path()` | Jetty がルーティングに使う正規化されたパス。エンコードされた URL のパスとは表記が異なる場合があります。 |
 | トランスポート層が示す URL は？ | `url()`, `fullUrl()`, `queryString()` | `url()` にはクエリとフラグメントが含まれません。`fullUrl()` は元のクエリをそのまま保持します。`queryString()` は元のクエリだけを `?` なしで返します。 |
-| リクエストが指定する論理的な宛先は？ | `scheme()`, `authority()`, `serverName()`, `serverPort()` | URI スキーム、正規化された authority、論理的なホストとポート。必要に応じてトランスポートの既定値や代替値を使用します。 |
+| リクエストが指定する論理的な宛先は？ | `scheme()`, `authority()`, `serverName()`, `serverPort()` | URI スキーム、正規化された authority、論理的なホストとポート。必要に応じてトランスポートのデフォルト値や代替値を使用します。 |
 | 直接の接続について何がわかるか？ | `localAddress()`, `remoteAddress()`, `isSecure()` | ローカル側と相手側のソケットアドレス、および直接の接続が TLS を使っているかどうか。 |
 | 有効なクライアントアドレスは？ | `clientAddress()` | 有効な IP ソケットアドレス（取得できる場合）。 |
 | 信頼済みプロキシの転送情報が適用されたか？ | `effectiveUrl()`, `isForwarded()` | 有効な完全 URL と、Shoostr が信頼済みの転送メタデータを適用したかどうか。 |

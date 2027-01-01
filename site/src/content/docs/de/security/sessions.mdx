@@ -14,7 +14,7 @@ import test from '../../../../../../examples/14-security/src/test/java/io/github
 
 Mit einer HTTP-Sitzung kannst du den Anwendungszustand unter einer Sitzungs-ID über mehrere Anfragen hinweg speichern. Ein Anfrageattribut gilt nur für einen einzelnen Austausch von Anfrage und Antwort. Der Principal identifiziert den Aufrufer. Wenn die Sitzung Kontodaten enthält, prüfe die Identität des Aufrufers per [Authentifizierung](../authentication/).
 
-Das Beispiel speichert das bevorzugte Design in einer Jetty-Sitzung. Es legt die Sitzung bei Bedarf an, erneuert ihre ID und macht die Sitzung schließlich ungültig, wobei es den gespeicherten Zustand löscht.
+Das Beispiel speichert das bevorzugte Farbschema in einer Jetty-Sitzung. Es legt die Sitzung bei Bedarf an, erneuert ihre ID und macht die Sitzung schließlich ungültig, wobei es den gespeicherten Zustand löscht.
 
 - Rufe `app.sessions()` auf, um Sitzungen zu aktivieren, oder `app.sessions(handler -> ...)`, um den Jetty-Handler zu konfigurieren.
 - Für gewöhnliche Anfragen verwendet Shoostr einen gemeinsamen Sitzungs-Handler für die gesamte Anwendung. Eine Sitzung entsteht erst, wenn der Anwendungscode sie anfordert. Greife über die reguläre Anfrage-API darauf zu.
@@ -38,8 +38,8 @@ Das Beispiel setzt ein auf den ausstellenden Host beschränktes Cookie namens `P
 
 | Route | Verhalten |
 | --- | --- |
-| `GET /preferences/session` | Legt bei Bedarf eine Sitzung an und setzt das Design auf `dark`, wenn noch keines ausgewählt ist. |
-| `GET /preferences/state` | Liest mit `getSession()` das aktuelle Design oder gibt `absent` zurück. |
+| `GET /preferences/session` | Legt bei Bedarf eine Sitzung an und setzt das Farbschema auf `dark`, wenn noch keines ausgewählt ist. |
+| `GET /preferences/state` | Liest mit `getSession()` das aktuelle Farbschema oder gibt `absent` zurück. |
 | `POST /preferences/renew` | Ändert die ID und behält die Attribute bei. Ohne Sitzung führt eine `NotFoundException` zur Antwort `404`. |
 | `POST /preferences/reset` | Macht eine vorhandene Sitzung ungültig und gibt `cleared` zurück. |
 

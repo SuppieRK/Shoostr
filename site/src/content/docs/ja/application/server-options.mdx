@@ -27,7 +27,7 @@ Shoostr は、構築時に設定の内部コピーを作成します。その後
 | `host` | `0.0.0.0`（すべての IPv4 インターフェース） | `setHost` |
 | `port` | `8080` | `setPort` |
 | `maxRequestBytes` | 1,048,576 バイト（バッファリングするリクエスト） | `setMaxRequestBytes` |
-| `maxResponseBytes` | 1,048,576 バイト（ステージングした有限レスポンス） | `setMaxResponseBytes` |
+| `maxResponseBytes` | 1,048,576 バイト（準備済みの有限レスポンス） | `setMaxResponseBytes` |
 | `maxRequestHeaderBytes` | 8,192 バイト | `setMaxRequestHeaderBytes` |
 | `idleTimeout` | 30 秒 | `setIdleTimeout` |
 | `shutdownTimeout` | 5 秒 | `setShutdownTimeout` |
@@ -61,7 +61,7 @@ Shoostr は、構築時に設定の内部コピーを作成します。その後
 
 `Options` を外部設定から読み込み、起動前に Jetty をカスタマイズすることもできます。
 
-- [Jetty のコールバック](../native-configuration/)では、初期のトランスポート設定を上書きできます。バッファリングするリクエストボディとステージングしたレスポンスに対する Shoostr の上限は、引き続き適用されます。
+- [Jetty のコールバック](../native-configuration/)では、初期のトランスポート設定を上書きできます。バッファリングするリクエストボディと準備済みのレスポンスに対する Shoostr の上限は、引き続き適用されます。
 - 外部設定のパーサーは自由に選べます。パーサーが `Options` を作成し、指定されたプロパティのセッターだけを呼び出す場合、省略した設定はデフォルト値のままです。時間の変換や入れ子になったマルチパート設定の扱いは、パーサーとその設定によって変わります。
 
 ## 実装例
@@ -70,7 +70,7 @@ Shoostr は、構築時に設定の内部コピーを作成します。その後
 
 - `setMaxRequestHeaderBytes(1024)` は、リクエストヘッダーの上限を設定します。ヘッダーが大きすぎる場合、HTTP パーサーはエンドポイントのハンドラーが実行される前に `431` で拒否します。
 - `setMaxRequestBytes(1024)` は、バッファリングするリクエストボディの上限を設定します。大きすぎるボディには `413` が返ります。
-- このファクトリーは、ステージングしたレスポンスの上限を 2,048 バイトに、ストリーミングバッファーを 4,096 バイトに設定します。マルチパートの設定はデフォルト値のままです。
+- このファクトリーは、準備済みのレスポンスの上限を 2,048 バイトに、ストリーミングバッファーを 4,096 バイトに設定します。マルチパートの設定はデフォルト値のままです。
 
 <Code code={application} lang="java" title="ServerOptionsExample.java" />
 

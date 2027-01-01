@@ -88,5 +88,5 @@ modelos de configuración paralelos. La [guía para limitar los flujos simultán
 
 ## Cómo contribuir
 
-Lee la [guía de contribución](CONTRIBUTING.md) antes de abrir una solicitud de cambios.
+Lee la [guía de contribución](CONTRIBUTING.md) antes de abrir una pull request.
 Shoostr se distribuye bajo la [licencia Apache 2.0](LICENSE).

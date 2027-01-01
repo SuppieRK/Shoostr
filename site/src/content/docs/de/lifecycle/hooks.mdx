@@ -32,14 +32,14 @@ Das Beispiel verfolgt eine Anfrage vom Eingang der Header bis zum Abschluss.
 - Anwendungsweite Abschlussbeobachter erhalten auch Zusammenfassungen zu Anfragen ohne passende Route. Lokale Beobachter gelten nur für ausgewählte Endpunkte.
 - Eine Ausnahme unterbricht die normale Verarbeitung der Phase. Die [Ausnahmebehandlung](../../errors/exceptions/) bestimmt, wie ein Fehler vor dem Festschreiben der Antwort dargestellt wird.
 
-Wird die Antwort eines Handlers normal abgeschlossen, können beide Flush-Callbacks den Anfrage-Body lesen. Auch der erste Lesezugriff kann in `afterResponseFlush` stattfinden.
+Wird die Antwort eines Handlers normal abgeschlossen, können beide Flush-Callbacks den Anfragebody lesen. Auch der erste Lesezugriff kann in `afterResponseFlush` stattfinden.
 
 | Situation | Was passiert |
 | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Endliche Antwort ohne `afterResponseFlush` | Shoostr verwirft nach `beforeResponseFlush` und vor dem Festschreiben alle verfügbaren ungelesenen Eingaben. Stehen bei HTTP/1 weitere ungelesene Daten noch aus, kündigt die Antwort mit `Connection: close` das Schließen der Verbindung an. Anschließend wird die Verbindung geschlossen. |
 | Endliche Antwort mit `afterResponseFlush` | Shoostr hält die Eingabe für den Callback verfügbar. Sind bei HTTP/1 noch ungelesene Bytes eines Bodys bekannter Länge vorhanden, setzt Shoostr vor dem Festschreiben den Header `Connection: close`. Bei blockweiser Übertragung mit unbekannter Länge setzt Shoostr denselben Header auch dann, wenn der Handler bereits den gesamten Body gelesen hat. |
 | Anfrage ohne Body oder vollständig gelesener Body bekannter Länge | Die HTTP/1-Verbindung kann wiederverwendet werden. |
-| Streaming-Antwort | Der Anfrage-Body bleibt nach einem frühen Flush lesbar. |
+| Streaming-Antwort | Der Anfragebody bleibt nach einem frühen Flush lesbar. |
 | HTTP/2 | HTTP/2 verarbeitet Eingaben ohne `Connection`-Header. |
 
 Eine Antwort kann fertig sein, bevor der Client den gesamten Body gesendet hat. Nach einer solchen vorzeitigen HTTP/1-Antwort verwirft Shoostr später eintreffende Daten, bis der Client fertig ist oder etwa eine Sekunde pausiert oder bis [`earlyReplyTimeout`](../../application/server-options/) abläuft (standardmäßig 30 Sekunden). Das gilt auch für Streaming-Antworten. Die Verbindung bleibt währenddessen offen, `afterRequest` wartet aber nicht darauf.

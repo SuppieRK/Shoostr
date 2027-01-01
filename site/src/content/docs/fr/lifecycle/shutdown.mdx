@@ -20,7 +20,7 @@ Enregistrez les fonctions de rappel d’arrêt avant le démarrage. Cet exemple 
 |---------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------|
 | `start` | Appelé par le propriétaire pour compiler les routes et démarrer l’écoute. Une fois le démarrage réussi, plus aucun enregistrement n’est possible. |
 | `close` | Appelée explicitement ou par le crochet d’arrêt de la JVM. Également invoquée si le démarrage échoue après la compilation des routes. Les appels répétés sont sans effet. |
-| `beforeClose` | Les fonctions de rappel s’exécutent dans l’ordre d’enregistrement au début de la première fermeture, avant l’arrêt progressif natif. Utilisez-les pour prévenir les traitements de longue durée. |
+| `beforeClose` | Les fonctions de rappel s’exécutent dans l’ordre d’enregistrement au début de la première fermeture, avant l’arrêt progressif de Jetty. Utilisez-les pour prévenir les traitements de longue durée. |
 | `afterClose` | Les fonctions de rappel s’exécutent dans l’ordre inverse de leur enregistrement, après le nettoyage du framework et des extensions. Utilisez-les pour libérer définitivement les ressources de l’application. |
 
 - Le constructeur enregistre un crochet d’arrêt de la JVM. La fermeture explicite le retire lorsque la JVM l’autorise. `start()` n’en ajoute aucun.
@@ -46,7 +46,7 @@ La possibilité de retenter le démarrage dépend du moment de l’échec. Penda
 | Une fonction de rappel d’arrêt lève une `RuntimeException` | Shoostr retient l’échec, exécute les fonctions suivantes et tente tout de même le nettoyage. |
 | Une fonction de rappel d’arrêt lève une `Error` | Shoostr n’exécute pas les fonctions restantes de cette phase. Après une erreur dans `beforeClose`, Shoostr tente tout de même le nettoyage du framework, puis exécute la phase distincte `afterClose`. |
 
-Après le nettoyage, Shoostr relance la première `Error` et conserve les autres échecs sous forme d’exceptions supprimées. En l’absence d’`Error`, `close()` signale les échecs d’arrêt au moyen d’une `IOException`.
+Après le nettoyage, Shoostr relance la première `Error` et conserve les autres échecs sous forme d’exceptions secondaires (« suppressed »). En l’absence d’`Error`, `close()` signale les échecs d’arrêt au moyen d’une `IOException`.
 
 ## Exemple
 

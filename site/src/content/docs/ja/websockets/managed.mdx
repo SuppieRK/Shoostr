@@ -24,7 +24,7 @@ WebSocket は HTTP ハンドシェイクで始まり、その後は 1 つの接�
 通常の HTTP 例外処理でハンドシェイクを拒否するには、`beforeUpgrade(...)` を使います。この例では、`Origin` の値がちょうど 1 つで、`https://app.example` と一致する場合だけ受け入れます。それ以外の場合は `ForbiddenException` をスローし、Shoostr は接続を開く前に `403` を送信します。
 
 :::note[Origin の検証は CORS ではありません]
-- CORS は、ブラウザーのスクリプトが読み取れるクロスオリジンの HTTP レスポンスを制御します。プリフライトと `Access-Control-Allow-*` ヘッダーはこのフローに属します。WebSocket ハンドシェイクでは、サーバー側で `Origin` を検証します。[CORS](../../security/cors/) と [WebSocket ハンドシェイク](https://websockets.spec.whatwg.org/#opening-handshake) を参照してください。
+- CORS は、ブラウザーのスクリプトが読み取れるクロスオリジンの HTTP レスポンスを制御します。プリフライトと `Access-Control-Allow-*` ヘッダーはこのフローに属します。WebSocket ハンドシェイクでは、サーバー側で `Origin` を検証します。[CORS](../../security/cors/) と [WebSocket ハンドシェイク](https://websockets.spec.whatwg.org/#opening-handshake)を参照してください。
 - Shoostr は、HTTP/2 の拡張 CONNECT を含め、WebSocket ハンドシェイクと認識したリクエストには HTTP の CORS と CSRF の検査を行いません。`beforeUpgrade(...)` で `Origin` を明示的に検証してください。設定済みの認証とネイティブのセッション処理は、接続を開く前にこれまでどおり適用されます。
 - Origin の検証は、信頼できないブラウザーのページからの接続を防ぐのに役立ちます。ブラウザー以外のクライアントはヘッダーの値を自由に指定できるため、非公開データには検証済みの ID を必須にしてください。[認証](../../security/authentication/)と [WebSocket のオリジンセキュリティモデル](https://www.rfc-editor.org/rfc/rfc6455.html#section-10.2)を参照してください。
 :::

@@ -41,7 +41,7 @@ Si las ráfagas de conexiones llenan la cola de escucha, usa `modifyServer` para
 
 De forma predeterminada, Shoostr escucha en `0.0.0.0:8080` con un tiempo máximo de inactividad de la conexión de 30 segundos. El ejemplo establece estos valores para mostrar las API nativas.
 
-- El callback HTTP establece un límite de 1.024 bytes para las cabeceras de solicitud.
+- El callback HTTP establece un límite de 1024 bytes para las cabeceras de solicitud.
 - El callback del servidor limita a 32 el grupo de hilos de plataforma y establece un tiempo máximo de inactividad de la conexión de 10 segundos.
 - El callback del servidor establece en un segundo el tiempo máximo de cierre del servidor.
 

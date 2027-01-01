@@ -24,7 +24,7 @@ Le gestionnaire de `/documents` enregistre un fichier reçu en procédant dans c
 
 1. Lisez la partie de type fichier nommée `document`. Si elle est absente, levez une exception `BadRequestException`.
 2. Réservez une destination unique avec `Files.createTempFile()`.
-3. Appelez `persistTo(...)` avec ce chemin. Si l’appel lève une exception `IOException` ou une exception d’exécution, essayez de supprimer uniquement le fichier de destination réservé, puis propagez l’exception.
+3. Appelez `persistTo(...)` avec ce chemin. Si l’appel lève une exception `IOException` ou une exception d’exécution, essayez de supprimer uniquement le fichier de destination réservé, puis relancez l’exception.
 4. Renvoyez le nom de fichier généré avec le code `201`.
 
 Une fois le fichier enregistré, son contenu reste accessible même si l’envoi de la réponse échoue.
