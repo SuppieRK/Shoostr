@@ -35,6 +35,16 @@ Consultez le [guide d’installation avec Maven et Gradle](../../start/libraries
 
 ## Exemple
 
+:::note[Essayer avec un tableau de bord Grafana]
+Le [dépôt de Shoostr](https://github.com/SuppieRK/Shoostr) contient une application de salutation avec Jaeger et un tableau de bord Grafana. Vous pouvez la lancer avec Docker Compose à la racine du dépôt :
+
+<Code code="docker compose -f examples/15-observability/opentelemetry/compose.yaml up --build" lang="sh" />
+
+Ouvrez [http://127.0.0.1:8080/hello/Ada](http://127.0.0.1:8080/hello/Ada). Ouvrez ensuite [Grafana](http://127.0.0.1:3001) et connectez-vous en tant que `demo` avec le mot de passe `local-only`. Le tableau de bord répertorie jusqu’à 20 traces des requêtes de salutation des 15 dernières minutes. Sélectionnez un identifiant de trace pour afficher ses spans.
+
+Réservez cet environnement au développement local. Appuyez sur Ctrl+C pour l’arrêter avant de lancer un autre exemple. Le [README de l’exemple](https://github.com/SuppieRK/Shoostr/tree/main/examples/15-observability/opentelemetry#readme) explique comment changer les ports et supprimer les conteneurs.
+:::
+
 Les deux routes s’exécutent sur l’exécuteur fourni.
 
 | Route | Comportement |
@@ -52,12 +62,6 @@ Le fournisseur finalise les spans serveur à la fin de la requête.
 L’échantillonnage et l’exportation suivent le SDK que vous fournissez. Configurez séparément tout SDK global. Gardez le SDK et le pool de threads prêtés disponibles pendant l’arrêt de l’application et jusqu’à la fin de tout travail en cours qui les utilise. Fermez-les vous-même.
 
 <Code code={application} lang="java" title="RequestTracingExample.java" />
-
-Pour essayer un environnement complet avec Jaeger et un tableau de bord Grafana, clonez le [dépôt de Shoostr](https://github.com/SuppieRK/Shoostr). Lancez ensuite son application de salutation avec Docker Compose à la racine du dépôt :
-
-<Code code="docker compose -f examples/15-observability/opentelemetry/compose.yaml up --build" lang="sh" />
-
-Ouvrez [http://127.0.0.1:8080/hello/Ada](http://127.0.0.1:8080/hello/Ada). Ouvrez ensuite [Grafana](http://127.0.0.1:3001) et connectez-vous en tant que `demo` avec le mot de passe `local-only`. Le tableau de bord répertorie jusqu’à 20 traces des requêtes de salutation des 15 dernières minutes. Sélectionnez un identifiant de trace pour afficher ses spans. Réservez cet environnement au développement local. Appuyez sur Ctrl+C pour l’arrêter avant de lancer un autre exemple. Le [README de l’exemple](https://github.com/SuppieRK/Shoostr/tree/main/examples/15-observability/opentelemetry#readme) explique comment changer les ports et supprimer les conteneurs.
 
 ## Test
 

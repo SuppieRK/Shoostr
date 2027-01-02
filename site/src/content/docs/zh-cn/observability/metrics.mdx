@@ -40,6 +40,16 @@ Micrometer 文档说明了每种指标可报告的统计数据，具体取决于
 
 ## 示例
 
+:::note[使用 Grafana 仪表盘体验]
+[Shoostr 仓库](https://github.com/SuppieRK/Shoostr)中提供了一个配有 Prometheus 和 Grafana 仪表盘的问候应用。你可以在仓库根目录使用 Docker Compose 运行它：
+
+<Code code="docker compose -f examples/15-observability/micrometer/compose.yaml up --build" lang="sh" />
+
+多次打开 [http://127.0.0.1:8080/hello/Ada](http://127.0.0.1:8080/hello/Ada)。然后打开 [Grafana](http://127.0.0.1:3000)，使用用户名 `demo` 和密码 `local-only` 登录。仪表盘显示已完成的问候请求的数量和速率、平均耗时、服务器错误以及活动请求。
+
+启动其他示例前，请按 Ctrl+C 停止此环境。此环境仅用于本地开发。如何更改端口和删除容器，请参阅[示例的 README](https://github.com/SuppieRK/Shoostr/tree/main/examples/15-observability/micrometer#readme)。
+:::
+
 本示例为 `/api` 选用指标扩展，因此会测量对 `/api/items/{id}` 的请求。`/health` 不在该路由组中，因此不会被测量。
 
 指标注册表由你的应用管理。
@@ -49,12 +59,6 @@ Micrometer 文档说明了每种指标可报告的统计数据，具体取决于
 - 不要在指标标签中包含用户标识符和凭据。
 
 <Code code={application} lang="java" title="RequestMetricsExample.java" />
-
-要体验包含 Prometheus 和 Grafana 仪表盘的完整环境，请克隆 [Shoostr 仓库](https://github.com/SuppieRK/Shoostr)。然后在仓库根目录使用 Docker Compose 启动问候应用：
-
-<Code code="docker compose -f examples/15-observability/micrometer/compose.yaml up --build" lang="sh" />
-
-多次打开 [http://127.0.0.1:8080/hello/Ada](http://127.0.0.1:8080/hello/Ada)。然后打开 [Grafana](http://127.0.0.1:3000)，使用用户名 `demo` 和密码 `local-only` 登录。仪表盘显示已完成的问候请求的数量和速率、平均耗时、服务器错误以及活动请求。启动其他示例前，请按 Ctrl+C 停止此环境。此环境仅用于本地开发。如何更改端口和删除容器，请参阅[示例的 README](https://github.com/SuppieRK/Shoostr/tree/main/examples/15-observability/micrometer#readme)。
 
 ## 测试
 

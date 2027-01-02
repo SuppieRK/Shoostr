@@ -286,9 +286,10 @@ Mention an additional library only when the task requires it.
 Consumer recipes provide code for a task and code to test it. Omit cURL, build commands,
 repository-checkout instructions, and assumptions about the reader's project layout.
 Build and preview commands belong in maintainer documentation only.
-Only the first-request, metrics and tracing guides may include repository-checkout instructions and commands
-that run their examples. The first shows how to run its example with Gradle or Docker, so readers can try
-Shoostr before they create a project. The other two show how to start the example stacks that include a Grafana dashboard.
+Only the first-request, metrics and tracing guides may include a note at the start of the example section
+that points to a runnable example in the source repository and shows its Docker Compose command. Do not
+show Gradle or Maven commands there: readers choose their own build tool and can run the main class from
+their IDE.
 
 The library-selection reference may show Maven and Gradle dependency declarations.
 Label tentative coordinates and version placeholders clearly. Keep test libraries in test scope.

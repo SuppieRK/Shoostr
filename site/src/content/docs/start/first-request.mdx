@@ -27,21 +27,19 @@ The public API is stable, and new releases continue to support it.
 
 ## Example
 
+:::note[Run this example with Docker Compose]
+This example is available in the [Shoostr repository](https://github.com/SuppieRK/Shoostr). You can run it with Docker Compose from the repository root:
+
+<Code code="docker compose -f examples/01-hello/compose.yaml up --build" lang="sh" />
+
+Then open [http://127.0.0.1:8080/hello](http://127.0.0.1:8080/hello). Press Ctrl+C to stop the application. The [example’s README](https://github.com/SuppieRK/Shoostr/tree/main/examples/01-hello#readme) explains how to change the Docker port and remove the container.
+:::
+
 The complete class below separates configuration from startup. `application()` returns an unstarted application; `main(...)` starts its listener.
 
 The default listener accepts traffic on all IPv4 interfaces at port `8080`, not only loopback. Constructing the application also registers a JVM shutdown hook, so normal JVM shutdown closes a launched application. A caller managing an instance directly must close it, including an instance that never starts.
 
 <Code code={application} lang="java" title="HelloExample.java" />
-
-To run this example, clone the [Shoostr repository](https://github.com/SuppieRK/Shoostr) and open a terminal in its root folder. With Java 21 installed, run this command:
-
-<Code code="./gradlew :hello-example:run" lang="sh" />
-
-To use Docker Compose instead, run this command. It does not need a local Java installation:
-
-<Code code="docker compose -f examples/01-hello/compose.yaml up --build" lang="sh" />
-
-Then open [http://127.0.0.1:8080/hello](http://127.0.0.1:8080/hello). Press Ctrl+C to stop the application. The [example’s README](https://github.com/SuppieRK/Shoostr/tree/main/examples/01-hello#readme) explains how to change the Docker port and remove the container.
 
 ## Test
 

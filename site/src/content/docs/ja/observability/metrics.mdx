@@ -40,6 +40,16 @@ import test from '../../../../../../examples/15-observability/micrometer/src/tes
 
 ## 実装例
 
+:::note[Grafana ダッシュボードで試す]
+[Shoostr のリポジトリ](https://github.com/SuppieRK/Shoostr)には、Prometheus と Grafana ダッシュボードを備えた、挨拶を返すアプリケーションがあります。リポジトリのルートで Docker Compose を使って実行できます。
+
+<Code code="docker compose -f examples/15-observability/micrometer/compose.yaml up --build" lang="sh" />
+
+[http://127.0.0.1:8080/hello/Ada](http://127.0.0.1:8080/hello/Ada) を数回開きます。次に [Grafana](http://127.0.0.1:3000) を開き、ユーザー名 `demo`、パスワード `local-only` でサインインします。ダッシュボードには、完了した挨拶リクエストの件数とレート、平均処理時間、サーバーエラー、処理中のリクエストが表示されます。
+
+別の例を起動する前に、Ctrl+C を押してこの環境を停止してください。この環境はローカルでの開発にのみ使用してください。ポートの変更方法とコンテナーの削除方法については、[この例の README](https://github.com/SuppieRK/Shoostr/tree/main/examples/15-observability/micrometer#readme) を参照してください。
+:::
+
 この例では `/api` にメトリクスを選択しているため、`/api/items/{id}` へのリクエストが計測されます。`/health` はこのグループの外にあるため、計測されません。
 
 レジストリはアプリケーションが管理します。
@@ -49,12 +59,6 @@ import test from '../../../../../../examples/15-observability/micrometer/src/tes
 - ユーザー識別子や認証情報をメトリクスのタグに含めないでください。
 
 <Code code={application} lang="java" title="RequestMetricsExample.java" />
-
-Prometheus と Grafana ダッシュボードを備えた環境を試すには、[Shoostr のリポジトリ](https://github.com/SuppieRK/Shoostr)をクローンします。次に、リポジトリのルートで Docker Compose を使い、挨拶を返すアプリケーションを起動します。
-
-<Code code="docker compose -f examples/15-observability/micrometer/compose.yaml up --build" lang="sh" />
-
-[http://127.0.0.1:8080/hello/Ada](http://127.0.0.1:8080/hello/Ada) を数回開きます。次に [Grafana](http://127.0.0.1:3000) を開き、ユーザー名 `demo`、パスワード `local-only` でサインインします。ダッシュボードには、完了した挨拶リクエストの件数とレート、平均処理時間、サーバーエラー、処理中のリクエストが表示されます。別の例を起動する前に、Ctrl+C を押してこの環境を停止してください。この環境はローカルでの開発にのみ使用してください。ポートの変更方法とコンテナーの削除方法については、[この例の README](https://github.com/SuppieRK/Shoostr/tree/main/examples/15-observability/micrometer#readme) を参照してください。
 
 ## テスト
 

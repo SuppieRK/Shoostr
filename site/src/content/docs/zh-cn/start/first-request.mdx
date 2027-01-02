@@ -25,21 +25,19 @@ import test from '../../../../../../examples/01-hello/src/test/java/io/github/su
 
 ## 示例
 
+:::note[使用 Docker Compose 运行此示例]
+[Shoostr 仓库](https://github.com/SuppieRK/Shoostr)中提供了此示例。你可以在仓库根目录使用 Docker Compose 运行它：
+
+<Code code="docker compose -f examples/01-hello/compose.yaml up --build" lang="sh" />
+
+然后打开 [http://127.0.0.1:8080/hello](http://127.0.0.1:8080/hello)。按 Ctrl+C 停止应用。如何更改 Docker 端口和删除容器，请参阅[示例的 README](https://github.com/SuppieRK/Shoostr/tree/main/examples/01-hello#readme)。
+:::
+
 下面是完整的示例类，其中配置和启动分开进行。`application()` 返回尚未启动的应用，`main(...)` 启动监听器。
 
 默认情况下，监听器会在所有 IPv4 网络接口的 `8080` 端口上接收请求，包括环回接口。创建应用时，Shoostr 还会注册一个 JVM 关闭钩子。当 JVM 正常退出时，这个钩子会关闭已启动的应用。如果你自行管理实例，即使从未启动过它，也必须将其关闭。
 
 <Code code={application} lang="java" title="HelloExample.java" />
-
-要运行这个示例，请克隆 [Shoostr 仓库](https://github.com/SuppieRK/Shoostr)，并在其根目录中打开终端。如果已安装 Java 21，请运行以下命令：
-
-<Code code="./gradlew :hello-example:run" lang="sh" />
-
-也可以改用 Docker Compose 运行以下命令，无需在本地安装 Java：
-
-<Code code="docker compose -f examples/01-hello/compose.yaml up --build" lang="sh" />
-
-然后打开 [http://127.0.0.1:8080/hello](http://127.0.0.1:8080/hello)。按 Ctrl+C 停止应用。如何更改 Docker 端口和删除容器，请参阅[示例的 README](https://github.com/SuppieRK/Shoostr/tree/main/examples/01-hello#readme)。
 
 ## 测试
 

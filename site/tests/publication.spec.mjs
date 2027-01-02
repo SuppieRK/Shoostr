@@ -111,7 +111,7 @@ test('switching languages keeps the guide and opens a translation report for tha
         await expect(page.locator('main')).toHaveAttribute('lang', tag);
         const {copy, section} = localizedControls[tag];
         const content = page.locator('main .sl-markdown-content');
-        await expect(content.getByRole('button', {name: copy, exact: true})).toHaveCount(4);
+        await expect(content.getByRole('button', {name: copy, exact: true})).toHaveCount(3);
         const headings = content.locator('.sl-heading-wrapper');
         await expect(headings).toHaveCount(4);
         for (const heading of await headings.all()) {
@@ -570,12 +570,13 @@ for (const width of [1440, 390, 320]) {
             await expect(content).toContainText('public final class HelloExample');
             await expect(content).toContainText('class HelloExampleTest');
 
-            const copy = page.getByRole('button', {name: /Copy to clipboard/i}).first();
+            const recipe = content.locator('.expressive-code').filter({hasText: 'HelloExample.java'});
+            const copy = recipe.getByRole('button', {name: /Copy to clipboard/i});
             await copy.focus();
             await expect(copy).toBeFocused();
 
             await copy.click();
-            await expect(page.locator('.expressive-code .feedback').first()).toHaveText('Copied!');
+            await expect(recipe.locator('.feedback')).toHaveText('Copied!');
 
             await expect(page.locator('site-search .pagefind-ui__search-input')).toBeAttached();
             await page.locator('main').getByRole('link', {name: /register HTTP methods/i}).first().click();

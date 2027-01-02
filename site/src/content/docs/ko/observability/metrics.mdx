@@ -40,6 +40,16 @@ import test from '../../../../../../examples/15-observability/micrometer/src/tes
 
 ## 예제
 
+:::note[Grafana 대시보드로 확인하기]
+[Shoostr 저장소](https://github.com/SuppieRK/Shoostr)에는 Prometheus와 Grafana 대시보드를 갖춘 인사말 애플리케이션이 있습니다. 저장소 루트에서 Docker Compose로 실행할 수 있습니다.
+
+<Code code="docker compose -f examples/15-observability/micrometer/compose.yaml up --build" lang="sh" />
+
+[http://127.0.0.1:8080/hello/Ada](http://127.0.0.1:8080/hello/Ada)를 몇 번 여세요. 그런 다음 [Grafana](http://127.0.0.1:3000)를 열고 사용자 이름 `demo`와 비밀번호 `local-only`로 로그인하세요. 대시보드에는 완료된 인사말 요청의 수와 처리율, 평균 소요 시간, 서버 오류, 활성 요청이 표시됩니다.
+
+다른 예제를 시작하기 전에 Ctrl+C를 눌러 이 환경을 중지하세요. 이 환경은 로컬 개발에만 사용하세요. 포트를 변경하고 컨테이너를 제거하는 방법은 [예제의 README](https://github.com/SuppieRK/Shoostr/tree/main/examples/15-observability/micrometer#readme)에서 확인할 수 있습니다.
+:::
+
 이 예제는 `/api`에 메트릭을 선택하므로 `/api/items/{id}` 요청이 측정됩니다. `/health`는 이 그룹 밖에 있어 측정되지 않습니다.
 
 애플리케이션이 레지스트리를 관리합니다.
@@ -49,12 +59,6 @@ import test from '../../../../../../examples/15-observability/micrometer/src/tes
 - 사용자 식별자와 자격 증명을 메트릭 태그에 넣지 마세요.
 
 <Code code={application} lang="java" title="RequestMetricsExample.java" />
-
-Prometheus와 Grafana 대시보드를 갖춘 전체 환경을 사용해 보려면 [Shoostr 저장소](https://github.com/SuppieRK/Shoostr)를 복제하세요. 그런 다음 저장소 루트에서 Docker Compose로 인사말 애플리케이션을 실행합니다.
-
-<Code code="docker compose -f examples/15-observability/micrometer/compose.yaml up --build" lang="sh" />
-
-[http://127.0.0.1:8080/hello/Ada](http://127.0.0.1:8080/hello/Ada)를 몇 번 여세요. 그런 다음 [Grafana](http://127.0.0.1:3000)를 열고 사용자 이름 `demo`와 비밀번호 `local-only`로 로그인하세요. 대시보드에는 완료된 인사말 요청의 수와 처리율, 평균 소요 시간, 서버 오류, 활성 요청이 표시됩니다. 다른 예제를 시작하기 전에 Ctrl+C를 눌러 이 환경을 중지하세요. 이 환경은 로컬 개발에만 사용하세요. 포트를 변경하고 컨테이너를 제거하는 방법은 [예제의 README](https://github.com/SuppieRK/Shoostr/tree/main/examples/15-observability/micrometer#readme)에서 확인할 수 있습니다.
 
 ## 테스트
 

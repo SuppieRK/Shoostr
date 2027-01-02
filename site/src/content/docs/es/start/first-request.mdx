@@ -25,21 +25,19 @@ Usa el módulo principal de Shoostr en un proyecto de Java 21 con tu configuraci
 
 ## Ejemplo
 
+:::note[Ejecutar este ejemplo con Docker Compose]
+Este ejemplo está disponible en el [repositorio de Shoostr](https://github.com/SuppieRK/Shoostr). Puedes ejecutarlo con Docker Compose desde la raíz del repositorio:
+
+<Code code="docker compose -f examples/01-hello/compose.yaml up --build" lang="sh" />
+
+Después, abre [http://127.0.0.1:8080/hello](http://127.0.0.1:8080/hello). Pulsa Ctrl+C para detener la aplicación. El [README del ejemplo](https://github.com/SuppieRK/Shoostr/tree/main/examples/01-hello#readme) explica cómo cambiar el puerto de Docker y eliminar el contenedor.
+:::
+
 La clase completa que se muestra a continuación separa la configuración del inicio. `application()` devuelve una aplicación que aún no se ha iniciado. `main(...)` inicia la escucha de solicitudes.
 
 Por defecto, el servidor escucha en el puerto `8080` de todas las interfaces IPv4, incluida la de bucle local. Al crear la aplicación, Shoostr también registra un gancho de apagado en la JVM. Si la JVM se cierra con normalidad, ese gancho cierra la aplicación en ejecución. Si gestionas la instancia directamente, debes cerrarla aunque nunca la hayas iniciado.
 
 <Code code={application} lang="java" title="HelloExample.java" />
-
-Para ejecutar este ejemplo, clona el [repositorio de Shoostr](https://github.com/SuppieRK/Shoostr) y abre una terminal en su carpeta raíz. Si tienes Java 21 instalado, ejecuta este comando:
-
-<Code code="./gradlew :hello-example:run" lang="sh" />
-
-También puedes usar Docker Compose, sin necesidad de instalar Java:
-
-<Code code="docker compose -f examples/01-hello/compose.yaml up --build" lang="sh" />
-
-Después, abre [http://127.0.0.1:8080/hello](http://127.0.0.1:8080/hello). Pulsa Ctrl+C para detener la aplicación. El [README del ejemplo](https://github.com/SuppieRK/Shoostr/tree/main/examples/01-hello#readme) explica cómo cambiar el puerto de Docker y eliminar el contenedor.
 
 ## Prueba
 

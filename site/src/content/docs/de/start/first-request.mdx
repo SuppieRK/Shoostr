@@ -25,21 +25,19 @@ Verwende das Kernmodul von Shoostr in einem Java-21-Projekt mit deiner vorhanden
 
 ## Beispiel
 
+:::note[Dieses Beispiel mit Docker Compose starten]
+Dieses Beispiel findest du im [Shoostr-Repository](https://github.com/SuppieRK/Shoostr). Du kannst es im Stammverzeichnis des Repositorys mit Docker Compose starten:
+
+<Code code="docker compose -f examples/01-hello/compose.yaml up --build" lang="sh" />
+
+Öffne anschließend [http://127.0.0.1:8080/hello](http://127.0.0.1:8080/hello). Mit Strg+C beendest du die Anwendung. Die [README des Beispiels](https://github.com/SuppieRK/Shoostr/tree/main/examples/01-hello#readme) erklärt, wie du den Port für Docker änderst und den Container entfernst.
+:::
+
 Die vollständige Klasse unten trennt die Konfiguration vom Start. `application()` gibt eine Anwendung zurück, die noch nicht läuft. `main(...)` startet den Listener.
 
 Standardmäßig nimmt der Listener auf Port `8080` Anfragen über alle IPv4-Schnittstellen entgegen, einschließlich der Loopback-Schnittstelle. Beim Erstellen der Anwendung registriert Shoostr außerdem einen Shutdown-Hook bei der JVM. Wenn die JVM regulär herunterfährt, schließt dieser Hook die laufende Anwendung. Wenn du eine Instanz selbst verwaltest, musst du sie auch dann schließen, wenn du sie nie gestartet hast.
 
 <Code code={application} lang="java" title="HelloExample.java" />
-
-Wenn du dieses Beispiel ausführen möchtest, klone das [Shoostr-Repository](https://github.com/SuppieRK/Shoostr) und öffne ein Terminal in dessen Stammverzeichnis. Ist Java 21 installiert, führe diesen Befehl aus:
-
-<Code code="./gradlew :hello-example:run" lang="sh" />
-
-Alternativ startest du das Beispiel mit Docker Compose. Dafür brauchst du keine lokale Java-Installation:
-
-<Code code="docker compose -f examples/01-hello/compose.yaml up --build" lang="sh" />
-
-Öffne anschließend [http://127.0.0.1:8080/hello](http://127.0.0.1:8080/hello). Mit Strg+C beendest du die Anwendung. Die [README des Beispiels](https://github.com/SuppieRK/Shoostr/tree/main/examples/01-hello#readme) erklärt, wie du den Port für Docker änderst und den Container entfernst.
 
 ## Test
 

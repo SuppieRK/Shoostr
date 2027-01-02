@@ -42,6 +42,16 @@ Use the [Maven and Gradle installation guide](../../start/libraries/) for the pu
 
 ## Example
 
+:::note[Try it with a Grafana dashboard]
+The [Shoostr repository](https://github.com/SuppieRK/Shoostr) has a greeting application set up with Jaeger and a Grafana dashboard. You can run it with Docker Compose from the repository root:
+
+<Code code="docker compose -f examples/15-observability/opentelemetry/compose.yaml up --build" lang="sh" />
+
+Open [http://127.0.0.1:8080/hello/Ada](http://127.0.0.1:8080/hello/Ada). Then open [Grafana](http://127.0.0.1:3001) and sign in as `demo` with the password `local-only`. The dashboard lists up to 20 greeting traces from the last 15 minutes. Select a trace ID to see its spans.
+
+Use this setup only for local development. Press Ctrl+C to stop it before you start another example. The [example’s README](https://github.com/SuppieRK/Shoostr/tree/main/examples/15-observability/opentelemetry#readme) explains how to change the ports and remove the containers.
+:::
+
 Both routes run on the supplied executor.
 
 | Route | Behavior |
@@ -64,12 +74,6 @@ Sampling and export follow the SDK you pass in. Configure any global SDK separat
 available through application shutdown and until any outstanding work that uses them finishes. Close them yourself.
 
 <Code code={application} lang="java" title="RequestTracingExample.java" />
-
-For a complete setup with Jaeger and a Grafana dashboard, clone the [Shoostr repository](https://github.com/SuppieRK/Shoostr). Then run its greeting application with Docker Compose from the repository root:
-
-<Code code="docker compose -f examples/15-observability/opentelemetry/compose.yaml up --build" lang="sh" />
-
-Open [http://127.0.0.1:8080/hello/Ada](http://127.0.0.1:8080/hello/Ada). Then open [Grafana](http://127.0.0.1:3001) and sign in as `demo` with the password `local-only`. The dashboard lists up to 20 greeting traces from the last 15 minutes. Select a trace ID to see its spans. Use this setup only for local development. Press Ctrl+C to stop it before you start another example. The [example’s README](https://github.com/SuppieRK/Shoostr/tree/main/examples/15-observability/opentelemetry#readme) explains how to change the ports and remove the containers.
 
 ## Test
 

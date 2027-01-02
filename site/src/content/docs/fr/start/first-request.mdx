@@ -25,21 +25,19 @@ Utilisez le module de base de Shoostr dans un projet Java 21 avec votre configur
 
 ## Exemple
 
+:::note[Lancer cet exemple avec Docker Compose]
+Cet exemple est disponible dans le [dépôt de Shoostr](https://github.com/SuppieRK/Shoostr). Vous pouvez le lancer avec Docker Compose à la racine du dépôt :
+
+<Code code="docker compose -f examples/01-hello/compose.yaml up --build" lang="sh" />
+
+Ouvrez ensuite [http://127.0.0.1:8080/hello](http://127.0.0.1:8080/hello). Appuyez sur Ctrl+C pour arrêter l’application. Le [README de l’exemple](https://github.com/SuppieRK/Shoostr/tree/main/examples/01-hello#readme) explique comment changer le port utilisé avec Docker et supprimer le conteneur.
+:::
+
 La classe complète ci-dessous sépare la configuration du démarrage. `application()` renvoie une application qui n’a pas encore démarré. `main(...)` lance l’écoute des requêtes.
 
 Par défaut, le serveur écoute sur le port `8080` de toutes les interfaces IPv4, y compris l’interface de bouclage. À la création de l’application, Shoostr enregistre aussi un crochet d’arrêt auprès de la JVM. Quand la JVM s’arrête normalement, ce crochet ferme l’application en cours d’exécution. Si vous gérez directement une instance, vous devez la fermer même si vous ne l’avez jamais démarrée.
 
 <Code code={application} lang="java" title="HelloExample.java" />
-
-Pour exécuter cet exemple, clonez le [dépôt de Shoostr](https://github.com/SuppieRK/Shoostr) et ouvrez un terminal dans son dossier racine. Si Java 21 est installé, lancez cette commande :
-
-<Code code="./gradlew :hello-example:run" lang="sh" />
-
-Vous pouvez aussi utiliser Docker Compose, sans installer Java :
-
-<Code code="docker compose -f examples/01-hello/compose.yaml up --build" lang="sh" />
-
-Ouvrez ensuite [http://127.0.0.1:8080/hello](http://127.0.0.1:8080/hello). Appuyez sur Ctrl+C pour arrêter l’application. Le [README de l’exemple](https://github.com/SuppieRK/Shoostr/tree/main/examples/01-hello#readme) explique comment changer le port utilisé avec Docker et supprimer le conteneur.
 
 ## Test
 

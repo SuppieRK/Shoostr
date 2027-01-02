@@ -35,6 +35,16 @@ import test from '../../../../../../examples/15-observability/opentelemetry/src/
 
 ## 実装例
 
+:::note[Grafana ダッシュボードで試す]
+[Shoostr のリポジトリ](https://github.com/SuppieRK/Shoostr)には、Jaeger と Grafana ダッシュボードを備えた、挨拶を返すアプリケーションがあります。リポジトリのルートで Docker Compose を使って実行できます。
+
+<Code code="docker compose -f examples/15-observability/opentelemetry/compose.yaml up --build" lang="sh" />
+
+[http://127.0.0.1:8080/hello/Ada](http://127.0.0.1:8080/hello/Ada) を開きます。次に [Grafana](http://127.0.0.1:3001) を開き、ユーザー名 `demo`、パスワード `local-only` でサインインします。ダッシュボードには、過去 15 分間の挨拶リクエストのトレースが最大 20 件、一覧表示されます。トレース ID を選択すると、そのスパンを確認できます。
+
+別の例を起動する前に、Ctrl+C を押してこの環境を停止してください。この環境はローカルでの開発にのみ使用してください。ポートの変更方法とコンテナーの削除方法については、[この例の README](https://github.com/SuppieRK/Shoostr/tree/main/examples/15-observability/opentelemetry#readme) を参照してください。
+:::
+
 どちらのルートも、渡されたエグゼキューターで実行されます。
 
 | ルート | 動作 |
@@ -52,12 +62,6 @@ import test from '../../../../../../examples/15-observability/opentelemetry/src/
 サンプリングとエクスポートは、渡した SDK の設定に従います。グローバルな SDK を使う場合は、別に設定してください。貸し出した SDK とワーカープールは、アプリケーションのシャットダウンが終わり、それらを使う未完了の作業がすべて終了するまで利用できる状態に保ちます。その後、自分で閉じてください。
 
 <Code code={application} lang="java" title="RequestTracingExample.java" />
-
-Jaeger と Grafana ダッシュボードを備えた環境を試すには、[Shoostr のリポジトリ](https://github.com/SuppieRK/Shoostr)をクローンします。次に、リポジトリのルートで Docker Compose を使い、挨拶を返すアプリケーションを起動します。
-
-<Code code="docker compose -f examples/15-observability/opentelemetry/compose.yaml up --build" lang="sh" />
-
-[http://127.0.0.1:8080/hello/Ada](http://127.0.0.1:8080/hello/Ada) を開きます。次に [Grafana](http://127.0.0.1:3001) を開き、ユーザー名 `demo`、パスワード `local-only` でサインインします。ダッシュボードには、過去 15 分間の挨拶リクエストのトレースが最大 20 件、一覧表示されます。トレース ID を選択すると、そのスパンを確認できます。別の例を起動する前に、Ctrl+C を押してこの環境を停止してください。この環境はローカルでの開発にのみ使用してください。ポートの変更方法とコンテナーの削除方法については、[この例の README](https://github.com/SuppieRK/Shoostr/tree/main/examples/15-observability/opentelemetry#readme) を参照してください。
 
 ## テスト
 

@@ -40,6 +40,16 @@ Consulta la [guía de instalación con Maven y Gradle](../../start/libraries/) p
 
 ## Ejemplo
 
+:::note[Probar con un panel de Grafana]
+El [repositorio de Shoostr](https://github.com/SuppieRK/Shoostr) incluye una aplicación de saludos con Prometheus y un panel de Grafana. Puedes ejecutarla con Docker Compose desde la raíz del repositorio:
+
+<Code code="docker compose -f examples/15-observability/micrometer/compose.yaml up --build" lang="sh" />
+
+Abre [http://127.0.0.1:8080/hello/Ada](http://127.0.0.1:8080/hello/Ada) varias veces. Después, abre [Grafana](http://127.0.0.1:3000) e inicia sesión como `demo` con la contraseña `local-only`. El panel muestra el número y la frecuencia de las solicitudes de saludo completadas, su duración media, los errores del servidor y las solicitudes activas.
+
+Usa este entorno solo para el desarrollo local. Pulsa Ctrl+C para detenerlo antes de iniciar otro ejemplo. El [README del ejemplo](https://github.com/SuppieRK/Shoostr/tree/main/examples/15-observability/micrometer#readme) explica cómo cambiar los puertos y eliminar los contenedores.
+:::
+
 El ejemplo selecciona las métricas en `/api`, así que se miden las solicitudes a `/api/items/{id}`. `/health` queda fuera de ese grupo y no se mide.
 
 Tu aplicación gestiona el registro.
@@ -49,12 +59,6 @@ Tu aplicación gestiona el registro.
 - No incluyas identificadores de usuario ni credenciales en las etiquetas de las métricas.
 
 <Code code={application} lang="java" title="RequestMetricsExample.java" />
-
-Para probar un entorno completo con Prometheus y un panel de Grafana, clona el [repositorio de Shoostr](https://github.com/SuppieRK/Shoostr). Después, inicia su aplicación de saludos con Docker Compose desde la raíz del repositorio:
-
-<Code code="docker compose -f examples/15-observability/micrometer/compose.yaml up --build" lang="sh" />
-
-Abre [http://127.0.0.1:8080/hello/Ada](http://127.0.0.1:8080/hello/Ada) varias veces. Después, abre [Grafana](http://127.0.0.1:3000) e inicia sesión como `demo` con la contraseña `local-only`. El panel muestra el número y la frecuencia de las solicitudes de saludo completadas, su duración media, los errores del servidor y las solicitudes activas. Usa este entorno solo para el desarrollo local. Pulsa Ctrl+C para detenerlo antes de iniciar otro ejemplo. El [README del ejemplo](https://github.com/SuppieRK/Shoostr/tree/main/examples/15-observability/micrometer#readme) explica cómo cambiar los puertos y eliminar los contenedores.
 
 ## Prueba
 
