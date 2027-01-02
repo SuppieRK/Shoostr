@@ -75,7 +75,8 @@ to those paths. See [RFC 6265](https://www.rfc-editor.org/rfc/rfc6265.html#secti
 | `POST /session/renew` | Verifies CSRF against the current session, renews its identifier, and returns a fresh token with `Cache-Control: no-store`. |
 
 Keep state changes on unsafe methods. CSRF verification passes `GET`, `HEAD`, `OPTIONS` and `TRACE` without
-checking a token.
+checking a token. Shoostr also skips HTTP CSRF verification for recognized WebSocket handshakes, including HTTP/2
+extended CONNECT. Validate `Origin` explicitly in `beforeUpgrade(...)`.
 
 <Code code={application} lang="java" title="CsrfProtectionExample.java" />
 

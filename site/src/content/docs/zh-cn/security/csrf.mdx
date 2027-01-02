@@ -24,7 +24,7 @@ import test from '../../../../../../examples/14-security/src/test/java/io/github
 
 受保护的非安全请求需要已有的会话、一个有效令牌和允许的来源。默认情况下，请求的源必须与实际目标源一致。Shoostr 会先检查 `Origin`。作为后备的 `Referer` 仅在缺少 `Origin` 时才会使用。若来源信息缺失、格式有误、存在歧义或不可信，Shoostr 会拒绝请求。
 
-如需允许更多浏览器来源，请使用 `Csrf.builder().trustedOrigins(...)` 指定精确的 HTTP(S) 源。可以提供第一个源，后接可选的可变参数，也可以传入一个集合。构建器在调用 `build()` 时进行验证。跨源运行的浏览器脚本还需要 [CORS 策略](../cors/)。
+如需允许更多浏览器来源，请使用 `Csrf.builder().trustedOrigins(...)` 指定精确的 HTTP(S) 源。可以提供第一个源，后接可选的可变参数，也可以传入一个集合。构建器在调用 `build()` 时进行验证。跨源发起请求的浏览器脚本还需要 [CORS 策略](../cors/)。
 
 | 操作 | 令牌行为 |
 | --- | --- |
@@ -53,7 +53,7 @@ import test from '../../../../../../examples/14-security/src/test/java/io/github
 | `POST /preferences` | 验证 CSRF 后接受 `light` 或 `dark`。输入无效或缺失时，处理器抛出 `BadRequestException`，返回 `400`。 |
 | `POST /session/renew` | 根据当前会话验证 CSRF，更新会话标识符，并返回新令牌，响应带有 `Cache-Control: no-store`。 |
 
-仅使用非安全 HTTP 方法改变状态。CSRF 验证会直接放行 `GET`、`HEAD`、`OPTIONS` 和 `TRACE`，无需检查令牌。
+仅使用非安全 HTTP 方法改变状态。CSRF 验证会直接放行 `GET`、`HEAD`、`OPTIONS` 和 `TRACE`，无需检查令牌。对于识别出的 WebSocket 握手（包括 HTTP/2 扩展 CONNECT），Shoostr 也会跳过 HTTP CSRF 验证。请在 `beforeUpgrade(...)` 中显式验证 `Origin`。
 
 <Code code={application} lang="java" title="CsrfProtectionExample.java" />
 

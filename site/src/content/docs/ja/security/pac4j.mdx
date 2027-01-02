@@ -56,7 +56,7 @@ import test from '../../../../../../examples/14-security/src/test/java/io/github
 
 テストでは、`TestServer` を使い、ループバックインターフェースの空きポートで `Pac4jAuthenticationExample.application()` を起動します。アプリケーションの停止はフィクスチャが受け持ちます。
 
-テストでは HTTP Basic の認証情報を送信し、得られたプリンシパルとロールの判定を確認します。認証情報がない、拒否された、または重複しているリクエストには `401` が返ります。`/accounts/admin` では、認証済みの閲覧者には `403` が返り、認証済みの管理者はアクセスに成功します。セッションを有効にした状態でも、認証でセッション Cookie が設定されず、後続のリクエストにもセッションがないことを確認します。
+テストでは HTTP Basic の認証情報を送信し、得られたプリンシパルとロールの判定を確認します。認証情報がない、拒否された、または重複しているリクエストには `401` が返ります。`/accounts/admin` では、認証済みの reader ユーザーには `403` が返り、認証済みの管理者はアクセスに成功します。セッションを有効にした状態でも、認証でセッション Cookie が設定されず、後続のリクエストにもセッションがないことを確認します。
 
 <Code code={test} lang="java" title="Pac4jAuthenticationExampleTest.java" />
 

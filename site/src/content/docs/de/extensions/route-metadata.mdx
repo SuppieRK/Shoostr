@@ -101,7 +101,7 @@ Signalisiere länger laufenden Aufgaben einer Erweiterung über `beforeStop()` u
 - Die Katalogantwort enthält zusammengesetzte Routenvorlagen und die geerbten oder überschriebenen Beschreibungen jeder Route. `/health` erscheint weder im Katalog noch mit dem Discovery-Header.
 - Eine zweite Anwendung kann den Katalog nicht übernehmen. Die erste bedient weiterhin ihre Route und behält ihren Katalog bis zum Herunterfahren. Beim Schließen wird der Katalogzustand gelöscht.
 - Anfragen an `/preview` prüfen die Verfügbarkeit. Beim Start und bei Kataloganfragen wird die Bedingung nicht ausgewertet.
-- Das Beispiel lehnt leere Beschreibungen ab. Nachträgliche Änderungen an einer aufbewahrten Beschreibung beeinflussen die beim Start erstellte Momentaufnahme nicht.
+- Das Beispiel lehnt leere oder ausschließlich aus Leerraumzeichen bestehende Beschreibungen ab. Nachträgliche Änderungen an einer aufbewahrten Beschreibung beeinflussen die beim Start erstellte Momentaufnahme nicht.
 
 <Code code={test} lang="java" title="RouteCatalogExampleTest.java" />
 

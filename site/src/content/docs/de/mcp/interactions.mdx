@@ -27,7 +27,7 @@ Das öffentliche Beispiel gibt nur einen nicht vertraulichen Dienststatus weiter
 
 ## Beispiel
 
-Das Tool erfasst den aktuellen Status, lässt den Client die Zielgruppe auswählen und fordert eine darauf abgestimmte Zusammenfassung an. Bei Ablehnung oder Abbruch übernimmt es die Formularantwort ohne anschließendes Sampling. Es prüft akzeptierte Eingaben und lehnt leere oder nicht als Text vorliegende Zusammenfassungen ab. Der Server wartet höchstens zwei Minuten auf jede Clientantwort. Der Client kann ein kürzeres Zeitlimit setzen.
+Das Tool erfasst den aktuellen Status, lässt den Client die Zielgruppe auswählen und fordert eine darauf abgestimmte Zusammenfassung an. Bei Ablehnung oder Abbruch übernimmt es die Formularantwort ohne anschließendes Sampling. Es prüft akzeptierte Eingaben und lehnt leere, ausschließlich aus Leerraumzeichen bestehende oder nicht als Text vorliegende Zusammenfassungen ab. Der Server wartet höchstens zwei Minuten auf jede Clientantwort. Der Client kann ein kürzeres Zeitlimit setzen.
 
 Nur der aufrufende Client erhält die MCP-Log- und Fortschrittsmeldungen. Mit dem vom Aufrufer übergebenen `progressToken` meldet der Server den Start, die Bestätigung der Zielgruppe und die Fertigstellung der Zusammenfassung. Ohne Token gibt es keine Fortschrittsmeldungen.
 

@@ -33,9 +33,9 @@ Verwende [Objektnachrichten](../objects/), um Nachrichten mit einem Codec zu kon
 
 `/rooms/{room}` speichert in einer threadsicheren Map für jede Verbindung einen Zähler für Textnachrichten.
 
-- Jede nicht leere Textnachricht erhöht den Zähler. Die Antwort enthält den Raum, den neuen Zählerstand und die Nachricht.
+- Jede Textnachricht mit mindestens einem Nicht-Leerraumzeichen erhöht den Zähler. Die Antwort enthält den Raum, den neuen Zählerstand und die Nachricht.
 - Binärnachrichten werden unverändert zurückgesendet. Der Zähler bleibt gleich.
-- Leere Texte erhalten `error: message required`. Die Verbindung bleibt offen und der Zähler bleibt gleich.
+- Leere oder ausschließlich aus Leerraumzeichen bestehende Texte erhalten `error: message required`. Die Verbindung bleibt offen und der Zähler bleibt gleich.
 
 Verwende die HTTP-Anfrage und die HTTP-Antwort nur während des Handshakes. Eine `WebSocketConnection` kann darüber hinaus bestehen und behält Pfad, Pfadparameter und die ursprüngliche Referenz auf den `Principal`.
 
@@ -55,7 +55,7 @@ Shoostr übergibt jeden verwalteten Nachrichten-Callback an den Executor der Anw
 
 `TestServer` startet die Anwendung auf einem freien Loopback-Port. Mit `shoostr-test` kannst du über `openWebSocket(...)` eine Verbindung mit dem Client der Testumgebung herstellen. Der Test setzt das Segment `room` im Pfad-Callback und `Origin` im Handshake-Callback. Empfangsaufrufe mit Zeitlimit lesen vollständige Nachrichten der Reihe nach. Die Testumgebung schließt alle noch offenen Test-Sockets.
 
-Die Tests senden fragmentierte Text- und Binärnachrichten. Sie prüfen unabhängige Zähler, die weitere Verarbeitung nach einer leeren Nachricht, die Ablehnung des Handshakes mit `403` und das reguläre Schließen mit `1000`. Eine weitere Route löst bei der Nachrichtenverarbeitung eine Ausnahme aus. Das nächste Ereignis muss das Schließen mit `1011` und dem allgemeinen Grund `Processing failed` sein.
+Die Tests senden fragmentierte Text- und Binärnachrichten. Sie prüfen unabhängige Zähler, die weitere Verarbeitung nach einer Nachricht, die nur aus Leerraumzeichen besteht, die Ablehnung des Handshakes mit `403` und das reguläre Schließen mit `1000`. Eine weitere Route löst bei der Nachrichtenverarbeitung eine Ausnahme aus. Das nächste Ereignis muss das Schließen mit `1011` und dem allgemeinen Grund `Processing failed` sein.
 
 Die Testumgebung prüft den serverseitigen Handshake mit dem JDK-Client. Wie ein Browser Cookies sendet und `Origin` behandelt, musst du im Browser testen.
 

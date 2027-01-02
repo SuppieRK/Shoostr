@@ -41,7 +41,7 @@ La méthode de lecture prend un `Class<T>`. Elle ne peut donc pas exprimer un ty
 
 `POST /users` renvoie l’utilisateur validé au format JSON avec le code `201`. `/help` utilise une sortie texte ordinaire.
 
-Le codec utilise `jackson-databind` de Jackson 2. Il appelle `readValue(...)` pour la classe demandée et `writeValueAsBytes(...)` pour l’objet à envoyer. Jackson gère le record `User` sans annotations et le constructeur du record exige un nom non vide.
+Le codec utilise `jackson-databind` de Jackson 2. Il appelle `readValue(...)` pour la classe demandée et `writeValueAsBytes(...)` pour l’objet à envoyer. Jackson gère le record `User` sans annotations et le constructeur du record exige un nom contenant au moins un caractère autre qu’un caractère blanc.
 
 Le codec signale le JSON mal formé et les entrées non valides par une exception `BadRequestException`. Le gestionnaire d’exceptions local utilise le même codec pour écrire une map d’erreur dans une réponse JSON `400`. Utilisez des [fonctions de rendu d’exceptions](../../errors/exceptions/) pour partager la gestion des erreurs, ou renvoyez des [Problem Details](../../errors/problem-details/) lorsque les clients ont besoin d’un format d’erreur standard.
 

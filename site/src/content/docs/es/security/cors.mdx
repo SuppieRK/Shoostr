@@ -52,7 +52,7 @@ Shoostr comprueba las solicitudes reales entre orígenes incluso si se ha usado 
 
 Las solicitudes sin `Origin` y las del mismo origen siguen el enrutamiento normal. Las solicitudes `OPTIONS` ordinarias usan su propia ruta y la política correspondiente. Excluir una ruta de CORS mantiene el acceso HTTP normal y elimina tanto la autorización automática del intercambio como el rechazo en función del origen para las solicitudes reales. Protege las escrituras basadas en cookies frente a [CSRF](../csrf/). Para WebSockets, valida el origen del navegador [comprobando Origin durante el establecimiento de la conexión](../../websockets/managed/).
 
-Los métodos del constructor de políticas que reciben colecciones requieren un primer valor y aceptan argumentos adicionales opcionales. Para colecciones calculadas o explícitamente vacías, pasa un conjunto. Cada llamada sustituye esa opción y `build()` valida la política completa. Tanto `new Cors(policy)` como la sustitución en un ámbito validan y copian la política proporcionada. El configurador del ámbito solo admite cambios durante el registro.
+Los métodos del builder de políticas que reciben colecciones requieren un primer valor y aceptan argumentos adicionales opcionales. Para colecciones calculadas o explícitamente vacías, pasa un conjunto. Cada llamada sustituye esa opción y `build()` valida la política completa. Tanto `new Cors(policy)` como la sustitución en un ámbito validan y copian la política proporcionada. El configurador del ámbito solo admite cambios durante el registro.
 
 | Método | Cabeceras configuradas |
 | --- | --- |

@@ -41,7 +41,7 @@ Die Lesemethode akzeptiert eine `Class<T>` und kann daher keinen parametrisierte
 
 `POST /users` gibt den validierten Benutzer als JSON mit dem Status `201` zurück. `/help` verwendet normale Textausgabe.
 
-Der Codec verwendet `jackson-databind` aus Jackson 2. Er ruft `readValue(...)` für die gewünschte Klasse und `writeValueAsBytes(...)` für das ausgehende Objekt auf. Jackson bildet den Record `User` ohne Annotationen ab. Der Record-Konstruktor verlangt einen nicht leeren Namen.
+Der Codec verwendet `jackson-databind` aus Jackson 2. Er ruft `readValue(...)` für die gewünschte Klasse und `writeValueAsBytes(...)` für das ausgehende Objekt auf. Jackson bildet den Record `User` ohne Annotationen ab. Der Record-Konstruktor verlangt einen Namen mit mindestens einem Nicht-Leerraumzeichen.
 
 Der Codec meldet fehlerhaftes JSON und ungültige Eingaben mit einer `BadRequestException`. Der lokale Ausnahme-Handler verwendet denselben Codec, um eine Map mit Fehlerdaten als JSON mit Status `400` zurückzugeben. Nutze [Ausnahme-Renderer](../../errors/exceptions/) für eine gemeinsame Fehlerbehandlung oder gib [Problem Details](../../errors/problem-details/) zurück, wenn Clients ein einheitliches Fehlerformat benötigen.
 

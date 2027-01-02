@@ -52,7 +52,7 @@ Shoostr vérifie les requêtes interorigines réelles même si le navigateur a u
 
 Les requêtes sans `Origin` et les requêtes de même origine suivent le routage habituel. Les requêtes `OPTIONS` ordinaires utilisent leur propre route et sa politique. Exclure une route de CORS préserve l’accès HTTP ordinaire et supprime le partage automatique ainsi que le rejet selon l’origine pour les requêtes réelles. Protégez les écritures avec cookies contre les [attaques CSRF](../csrf/). Pour les WebSockets, validez l’origine du navigateur en [vérifiant Origin lors de la négociation initiale](../../websockets/managed/).
 
-Les méthodes du constructeur de politique qui acceptent des collections exigent une première valeur et permettent des arguments supplémentaires facultatifs. Passez un ensemble pour les collections calculées ou explicitement vides. Chaque appel remplace le paramètre concerné et `build()` valide la politique complète. L’appel à `new Cors(policy)` et le remplacement dans une portée vérifient et copient la politique fournie. Le configurateur de portée n’accepte des modifications que pendant l’enregistrement.
+Les méthodes du builder de politique qui acceptent des collections exigent une première valeur et permettent des arguments supplémentaires facultatifs. Passez un ensemble pour les collections calculées ou explicitement vides. Chaque appel remplace le paramètre concerné et `build()` valide la politique complète. L’appel à `new Cors(policy)` et le remplacement dans une portée vérifient et copient la politique fournie. Le configurateur de portée n’accepte des modifications que pendant l’enregistrement.
 
 | Accesseur | En-têtes configurés |
 | --- | --- |

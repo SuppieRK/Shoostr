@@ -26,7 +26,7 @@ Este ejemplo lee los metadatos de la solicitud dentro de un manejador. Elige el 
 | ¿Qué se sabe de la conexión directa? | `localAddress()`, `remoteAddress()`, `isSecure()` | Las direcciones de los sockets local y remoto y si la conexión directa usa TLS. |
 | ¿Cuál es la dirección efectiva del cliente? | `clientAddress()` | La dirección de socket IP efectiva, cuando esté disponible. |
 | ¿Ha aplicado Shoostr la información de un proxy de confianza? | `effectiveUrl()`, `isForwarded()` | La URL completa efectiva y si Shoostr aplicó metadatos de reenvío de confianza. |
-| ¿Qué identidad asignó la aplicación? | `principal()` | El sujeto (principal) asignado por la lógica de autenticación de la aplicación, si lo hay. |
+| ¿Qué identidad asignó la aplicación? | `principal()` | El principal asignado por la lógica de autenticación de la aplicación, si lo hay. |
 
 Para `/inspect/caf%C3%A9`, `routePattern()` devuelve `/inspect/{name}`, `path()` devuelve `/inspect/café` y `pathParam("name")` devuelve `café`. Los métodos de acceso a la URL conservan la forma codificada de la ruta.
 
@@ -40,7 +40,7 @@ Este endpoint de diagnóstico devuelve los metadatos sin consumir el cuerpo ni d
 
 De forma predeterminada, Shoostr no confía en las cabeceras de reenvío. En este ejemplo, `effectiveUrl()` coincide con `fullUrl()`, `isForwarded()` devuelve `false` y `clientAddress()` indica la dirección IP del par directo. Configura los [metadatos de proxies de confianza](../../security/proxies/) si la aplicación necesita usar las cabeceras de reenvío de un proxy.
 
-Usa la [lógica de autenticación](../../security/authentication/) para verificar las credenciales y asignar una identidad. El endpoint devuelve `anonymous` si no se ha asignado ningún sujeto.
+Usa la [lógica de autenticación](../../security/authentication/) para verificar las credenciales y asignar una identidad. El endpoint devuelve `anonymous` si no se ha asignado ningún principal.
 
 <Code code={application} lang="java" title="MetadataExample.java" />
 

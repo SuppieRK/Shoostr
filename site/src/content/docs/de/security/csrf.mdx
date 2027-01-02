@@ -50,10 +50,10 @@ Nutze für Anwendungen, die einander nicht vertrauen, getrennte Ursprünge auf v
 | --- | --- |
 | `GET /csrf-token` | Gibt das Sitzungstoken mit `Cache-Control: no-store` zurück. |
 | `GET /preferences` | Liest das Farbschema der Sitzung oder gibt `unset` zurück. |
-| `POST /preferences` | Prüft den CSRF-Schutz und akzeptiert anschließend `light` oder `dark`. Fehlt die Eingabe oder ist sie ungültig, wirft der Handler `BadRequestException`, was zu `400` führt. |
+| `POST /preferences` | Führt die CSRF-Prüfung durch und akzeptiert anschließend `light` oder `dark`. Fehlt die Eingabe oder ist sie ungültig, wirft der Handler `BadRequestException`, was zu `400` führt. |
 | `POST /session/renew` | Führt die CSRF-Prüfung für die aktuelle Sitzung durch, erneuert die Kennung und gibt ein neues Token mit `Cache-Control: no-store` zurück. |
 
-Ändere den Zustand nur über unsichere HTTP-Methoden. Der CSRF-Schutz lässt `GET`, `HEAD`, `OPTIONS` und `TRACE` ohne Tokenprüfung passieren.
+Ändere den Zustand nur über unsichere HTTP-Methoden. Der CSRF-Schutz lässt `GET`, `HEAD`, `OPTIONS` und `TRACE` ohne Tokenprüfung passieren. Auch bei erkannten WebSocket-Handshakes, einschließlich Extended CONNECT über HTTP/2, überspringt Shoostr die HTTP-CSRF-Prüfung. Prüfe `Origin` ausdrücklich in `beforeUpgrade(...)`.
 
 <Code code={application} lang="java" title="CsrfProtectionExample.java" />
 
