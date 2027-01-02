@@ -15,7 +15,7 @@ import test from '../../../../../../examples/14-security/src/test/java/io/github
 Usa una cookie de sesión para mantener la sesión iniciada en el navegador entre solicitudes. Los manejadores verifican las credenciales, asocian la cuenta a la sesión y la cierran cuando el usuario sale. El ejemplo utiliza tres funciones de Shoostr.
 
 - La sesión nativa conserva el estado de la cuenta y las preferencias entre solicitudes. Consulta [Sesiones](../sessions/).
-- `AuthenticationExtension` lee la cuenta de la sesión y establece el sujeto de la solicitud. Consulta [Autenticación](../authentication/).
+- `AuthenticationExtension` lee la cuenta de la sesión y establece el principal de la solicitud. Consulta [Autenticación](../authentication/).
 - La extensión `Csrf` comprueba un token vinculado a la sesión y el origen de la solicitud en las operaciones de escritura. Consulta [Protección contra CSRF](../csrf/).
 
 El ejemplo usa `withExtension(...)` para activar de forma predeterminada la autenticación y la protección contra CSRF en la aplicación. Ambas rutas `/login` excluyen la autenticación mediante su configuración de `Lifecycle` para que un navegador anónimo pueda iniciar sesión. La solicitud POST de inicio de sesión sigue requiriendo la verificación de CSRF.

@@ -53,7 +53,7 @@ Pour utiliser un client de vérification des identifiants déjà configuré et u
 
 Les tests démarrent `RouteAuthenticationExample.application()` avec `TestServer` sur un port libre de l’interface de bouclage. L’utilitaire de test se charge d’arrêter l’application.
 
-Sur les deux routes privées, les requêtes HTTP dont les identifiants sont absents, incorrects ou en double reçoivent une réponse `401` demandant une authentification. Un jeton valide identifie l’appelant sur `/private/me`. Sur `/private/admin`, un lecteur authentifié reçoit `403` et un administrateur authentifié obtient l’accès. Le point de terminaison public répond même si les identifiants sont incorrects. Les tests vérifient également que `Bearer` accepte un mélange de majuscules et de minuscules et que plusieurs espaces peuvent séparer le schéma du jeton.
+Sur les deux routes privées, les requêtes HTTP dont les identifiants sont absents, incorrects ou en double reçoivent une réponse `401` demandant une authentification. Un jeton valide identifie l’appelant sur `/private/me`. Sur `/private/admin`, l’utilisateur authentifié `reader` reçoit `403` et un administrateur authentifié obtient l’accès. Le point de terminaison public répond même si les identifiants sont incorrects. Les tests vérifient également que `Bearer` accepte un mélange de majuscules et de minuscules et que plusieurs espaces peuvent séparer le schéma du jeton.
 
 <Code code={test} lang="java" title="RouteAuthenticationExampleTest.java" />
 

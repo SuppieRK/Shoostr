@@ -33,9 +33,9 @@ Utilisez `beforeUpgrade(...)` pour rejeter une négociation initiale par la gest
 
 `/rooms/{room}` stocke un compteur de messages texte par connexion dans une map concurrente.
 
-- Un texte non vide incrémente le compteur. La réponse contient le salon, la nouvelle valeur du compteur et le message.
+- Un texte contenant au moins un caractère autre qu’un caractère blanc incrémente le compteur. La réponse contient le salon, la nouvelle valeur du compteur et le message.
 - Les messages binaires sont renvoyés tels quels. Le compteur ne change pas.
-- Un texte vide reçoit `error: message required`. La connexion reste ouverte et le compteur ne change pas.
+- Un texte vide ou composé uniquement de caractères blancs reçoit `error: message required`. La connexion reste ouverte et le compteur ne change pas.
 
 N’utilisez la requête et la réponse HTTP que pendant la négociation initiale. `WebSocketConnection` peut exister au-delà. Elle conserve le chemin, les paramètres de chemin et la référence initiale au `Principal`.
 
@@ -55,7 +55,7 @@ Shoostr soumet chaque fonction de rappel de message géré à l’exécuteur de 
 
 `TestServer` démarre l’application sur un port disponible de l’interface de bouclage. Avec `shoostr-test`, vous pouvez utiliser `openWebSocket(...)` pour vous connecter au moyen du client de l’environnement de test. Le test renseigne le segment `room` dans la fonction de rappel du chemin et définit `Origin` dans celle de la négociation initiale. Les réceptions avec délai lisent des messages complets dans l’ordre, et l’environnement de test ferme les sockets de test encore ouverts.
 
-Les tests envoient des messages texte et binaires fragmentés, vérifient l’indépendance des compteurs et la reprise après un texte vide, et contrôlent le refus `403` de la négociation initiale ainsi que la fermeture normale `1000`. Une route supplémentaire lève une exception pendant le traitement d’un message. L’événement suivant doit être une fermeture `1011` avec le motif générique `Processing failed`.
+Les tests envoient des messages texte et binaires fragmentés, vérifient l’indépendance des compteurs et la reprise après un texte composé uniquement de caractères blancs, et contrôlent le refus `403` de la négociation initiale ainsi que la fermeture normale `1000`. Une route supplémentaire lève une exception pendant le traitement d’un message. L’événement suivant doit être une fermeture `1011` avec le motif générique `Processing failed`.
 
 L’environnement de test utilise le client du JDK pour éprouver les contrôles de la négociation initiale côté serveur. L’envoi des cookies et le traitement d’`Origin` par le navigateur nécessitent des tests dans un navigateur.
 

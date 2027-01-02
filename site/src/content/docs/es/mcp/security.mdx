@@ -33,7 +33,7 @@ Comprueba las credenciales en cada POST, GET y DELETE y vincula la sesión al pr
 
 1. Implementa el autenticador. Su método `handle(request, response)` recibe los objetos `Request` y `Response` activos. Si las credenciales faltan o no son válidas, lanza `AuthenticationRequiredException` para enviar un `401` con `WWW-Authenticate`.
 2. Selecciónalo con `lifecycle.withExtension(authentication)` en el `Lifecycle` que recibe la función de configuración del grupo.
-3. Configura `McpHttpSecurity` con los orígenes exactos permitidos, un extractor de identidad que lea el sujeto autenticado y una política que compruebe los mensajes entrantes antes de entregarlos al SDK.
+3. Configura `McpHttpSecurity` con los orígenes exactos permitidos, un extractor de identidad que lea el principal autenticado y una política que compruebe los mensajes entrantes antes de entregarlos al SDK.
 
 El ejemplo solo sirve el endpoint MCP. Usa credenciales Bearer fijas de desarrollo y un registro local en lugar de una verificación criptográfica de los tokens. La URL HTTPS de metadatos es un valor de ejemplo para el descubrimiento.
 
@@ -43,7 +43,7 @@ Antes de usar datos privados, verifica el emisor, la audiencia prevista, la vali
 
 El registro de credenciales fija una sola vez la caducidad de cada token, al crear la aplicación.
 
-- El autenticador coloca claims inmutables en el sujeto. El extractor de identidad transmite esos claims en un contexto de transporte independiente de la solicitud para que el callback del SDK pueda leerlos durante la llamada a una herramienta.
+- El autenticador coloca claims inmutables en el principal. El extractor de identidad transmite esos claims en un contexto de transporte independiente de la solicitud para que el callback del SDK pueda leerlos durante la llamada a una herramienta.
 - La clave del propietario de la sesión codifica por separado el sujeto y el cliente. No cambia cuando cambian los permisos o la caducidad, así que una credencial renovada del mismo propietario puede usar la sesión. Si aceptas varios emisores, incluye en la clave el emisor verificado.
 
 El origen y los permisos se comprueban antes de que el SDK procese un mensaje.

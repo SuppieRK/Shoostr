@@ -24,7 +24,7 @@ Transmettez la valeur de `csrf.token(request)` dans le corps d’une réponse ou
 
 Une requête protégée utilisant une méthode non sûre nécessite une session existante, un seul jeton valide et une origine autorisée. Par défaut, l’origine de la requête doit correspondre à l’origine de destination effective. Shoostr vérifie d’abord `Origin` et n’utilise `Referer` qu’en l’absence de `Origin`. Il rejette la requête si l’information sur l’origine est absente, mal formée, ambiguë ou non fiable.
 
-Pour autoriser d’autres origines dans le navigateur, utilisez `Csrf.builder().trustedOrigins(...)` avec des origines HTTP(S) exactes. Fournissez une première origine, éventuellement suivie d’un nombre variable d’autres origines, ou passez un ensemble. Le constructeur les valide lors de l’appel à `build()`. Les scripts du navigateur qui accèdent à une autre origine nécessitent aussi une [politique CORS](../cors/).
+Pour autoriser d’autres origines dans le navigateur, utilisez `Csrf.builder().trustedOrigins(...)` avec des origines HTTP(S) exactes. Fournissez une première origine, éventuellement suivie d’un nombre variable d’autres origines, ou passez un ensemble. Le builder les valide lors de l’appel à `build()`. Les scripts du navigateur qui accèdent à une autre origine nécessitent aussi une [politique CORS](../cors/).
 
 | Opération | Comportement du jeton |
 | --- | --- |
@@ -53,7 +53,7 @@ Pour les applications qui ne se font pas mutuellement confiance, utilisez des or
 | `POST /preferences` | Effectue le contrôle CSRF puis accepte `light` ou `dark`. Si la valeur est incorrecte ou absente, le gestionnaire lève `BadRequestException` et le serveur renvoie `400`. |
 | `POST /session/renew` | Effectue le contrôle CSRF avec la session actuelle, renouvelle son identifiant et renvoie un nouveau jeton avec `Cache-Control: no-store`. |
 
-Réservez les changements d’état aux méthodes HTTP non sûres. La protection CSRF laisse passer `GET`, `HEAD`, `OPTIONS` et `TRACE` sans vérifier de jeton.
+Réservez les changements d’état aux méthodes HTTP non sûres. La protection CSRF laisse passer `GET`, `HEAD`, `OPTIONS` et `TRACE` sans vérifier de jeton. Shoostr n’applique pas non plus le contrôle CSRF HTTP aux négociations initiales WebSocket reconnues, y compris avec le CONNECT étendu de HTTP/2. Validez explicitement `Origin` dans `beforeUpgrade(...)`.
 
 <Code code={application} lang="java" title="CsrfProtectionExample.java" />
 

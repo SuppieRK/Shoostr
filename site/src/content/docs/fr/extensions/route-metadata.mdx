@@ -101,7 +101,7 @@ Pour les extensions qui gèrent un travail de longue durée, utilisez `beforeSto
 - La réponse du catalogue contient les modèles de route composés et la description héritée ou redéfinie de chaque route. `/health` ne figure pas dans le catalogue et n’a pas d’en-tête de découverte.
 - Une seconde application ne parvient pas à prendre possession du catalogue. La première continue de servir sa route et conserve son catalogue jusqu’à l’arrêt. La fermeture efface l’état du catalogue.
 - Les requêtes vers `/preview` vérifient la disponibilité. Le démarrage et les requêtes au catalogue n’évaluent pas la condition.
-- L’exemple refuse les descriptions vides. Modifier après le démarrage une description conservée ne change pas l’instantané.
+- L’exemple refuse les descriptions vides ou composées uniquement de caractères blancs. Modifier après le démarrage une description conservée ne change pas l’instantané.
 
 <Code code={test} lang="java" title="RouteCatalogExampleTest.java" />
 

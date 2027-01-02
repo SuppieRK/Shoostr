@@ -71,7 +71,7 @@ The tests start `Pac4jAuthenticationExample.application()` with `TestServer` on 
 The fixture owns application shutdown.
 
 The tests send HTTP Basic credentials and check the resulting principal and role decision. Requests with
-missing, rejected or duplicate credentials receive `401`. A verified reader receives `403` at
+missing, rejected or duplicate credentials receive `401`. The verified `reader` user receives `403` at
 `/accounts/admin`, and a verified admin succeeds. With sessions enabled, the tests check that authentication
 sets no session cookie and a later request still has no session.
 

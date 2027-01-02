@@ -29,7 +29,7 @@ El adaptador rechaza los campos `Authorization` duplicados antes de llamar al cl
 
 1. Pide al cliente directo que extraiga y valide las credenciales.
 2. Obtiene un perfil a partir de las credenciales validadas y comprueba que no haya caducado.
-3. Asocia el sujeto del perfil a la solicitud.
+3. Asocia el principal del perfil a la solicitud.
 4. Pasa el perfil al autorizador configurado.
 
 Si las credenciales faltan o se rechazan, o si el perfil falta o ha caducado, la respuesta es `401` con el desafío configurado. Si un autorizador deniega un perfil verificado, la respuesta es `403`.
@@ -56,7 +56,7 @@ Los ajustes de sesión y de proxy corresponden a la aplicación.
 
 Las pruebas inician `Pac4jAuthenticationExample.application()` con `TestServer` en un puerto libre de la interfaz de bucle local. El entorno de prueba se encarga de detener la aplicación.
 
-Las pruebas envían credenciales HTTP Basic y comprueban el sujeto resultante y la decisión sobre el rol. Las solicitudes con credenciales ausentes, rechazadas o duplicadas reciben `401`. En `/accounts/admin`, un lector autenticado recibe `403` y un administrador autenticado obtiene acceso. Con las sesiones habilitadas, las pruebas comprueban que la autenticación no establece ninguna cookie de sesión y que una solicitud posterior sigue sin tener sesión.
+Las pruebas envían credenciales HTTP Basic y comprueban el principal resultante y la decisión sobre el rol. Las solicitudes con credenciales ausentes, rechazadas o duplicadas reciben `401`. En `/accounts/admin`, el usuario autenticado `reader` recibe `403` y un administrador autenticado obtiene acceso. Con las sesiones habilitadas, las pruebas comprueban que la autenticación no establece ninguna cookie de sesión y que una solicitud posterior sigue sin tener sesión.
 
 <Code code={test} lang="java" title="Pac4jAuthenticationExampleTest.java" />
 

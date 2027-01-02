@@ -56,7 +56,7 @@ import test from '../../../../../../examples/14-security/src/test/java/io/github
 
 测试通过 `TestServer` 在环回接口的可用端口上启动 `Pac4jAuthenticationExample.application()`。应用的关闭由测试服务器负责。
 
-测试发送 HTTP Basic 凭据，并检查得到的主体和角色判定结果。凭据缺失、被拒绝或重复的请求会收到 `401`。在 `/accounts/admin` 上，已验证的读者会收到 `403`，已验证的管理员则能成功访问。在启用会话的情况下，测试检查身份验证不会设置会话 Cookie，并且后续请求仍然没有会话。
+测试发送 HTTP Basic 凭据，并检查得到的主体和角色判定结果。凭据缺失、被拒绝或重复的请求会收到 `401`。在 `/accounts/admin` 上，已验证的 `reader` 用户会收到 `403`，已验证的管理员则能成功访问。在启用会话的情况下，测试检查身份验证不会设置会话 Cookie，并且后续请求仍然没有会话。
 
 <Code code={test} lang="java" title="Pac4jAuthenticationExampleTest.java" />
 

@@ -12,7 +12,7 @@ import test from '../../../../../../examples/04-request/src/test/java/io/github/
 
 ## 说明
 
-请求指定的协议、主机和端口可能与实际连接不同。Shoostr 分别提供请求 URI、直连信息和应用分配的身份。
+请求指定的 URI 方案、主机和端口可能与实际连接不同。Shoostr 分别提供请求 URI、直连信息和应用分配的身份。
 
 此示例在处理器中读取请求元数据。请根据需要了解的信息选择相应的方法。
 
@@ -22,7 +22,7 @@ import test from '../../../../../../examples/04-request/src/test/java/io/github/
 | 匹配到哪个路由？ | `routePattern()` | 已注册的路由模板，占位符保持原样。 |
 | 路由器使用了什么路径？ | `path()` | Jetty 用于路由的规范化路径。其写法可能与 URL 中经过编码的路径不同。 |
 | 传输层提供的 URL 是什么？ | `url()`, `fullUrl()`, `queryString()` | `url()` 不含查询字符串和片段。`fullUrl()` 保留原始查询字符串。`queryString()` 只返回原始查询字符串，不带 `?`。 |
-| 请求指定了哪个逻辑目标？ | `scheme()`, `authority()`, `serverName()`, `serverPort()` | URI 协议、规范化后的 authority，以及逻辑主机和端口。必要时使用传输层的默认值或后备值。 |
+| 请求指定了哪个逻辑目标？ | `scheme()`, `authority()`, `serverName()`, `serverPort()` | URI 方案（scheme）、规范化后的 authority，以及逻辑主机和端口。必要时使用传输层的默认值或后备值。 |
 | 直连信息是什么？ | `localAddress()`, `remoteAddress()`, `isSecure()` | 本地和对端的套接字地址，以及直接连接是否使用 TLS。 |
 | 实际生效的客户端地址是什么？ | `clientAddress()` | 实际生效的 IP 套接字地址（如果可用）。 |
 | Shoostr 是否采用了可信代理的转发信息？ | `effectiveUrl()`, `isForwarded()` | 实际生效的完整 URL，以及 Shoostr 是否采用了可信的转发元数据。 |

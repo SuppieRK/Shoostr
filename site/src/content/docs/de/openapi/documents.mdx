@@ -50,7 +50,7 @@ Die Konfigurationsmethoden findest du unter [OpenApiOperation](https://github.co
 
 ## Beispiel
 
-Die API für Elemente verwendet das Schema `Item` für JSON-Anfragen und -Antworten. Die GET-Route deklariert ihren numerischen Parameter `id`. `POST /api/items` prüft die Eingabe selbst und gibt `400` zurück, wenn das JSON ungültig ist, der Name fehlt, leer oder keine Zeichenkette ist oder weitere JSON-Werte folgen. `GET /operations/status` wählt eine zweite `OpenApi`-Instanz aus und erscheint nur im Dokument unter `/internal-openapi.json`. Die Operationen für Elemente stehen in `/openapi.json`.
+Die API für Elemente verwendet das Schema `Item` für JSON-Anfragen und -Antworten. Die GET-Route deklariert ihren numerischen Parameter `id`. `POST /api/items` prüft die Eingabe selbst und gibt `400` zurück, wenn das JSON ungültig ist, wenn der Name fehlt, keine Zeichenkette ist, leer ist oder nur aus Leerraumzeichen besteht oder wenn weitere JSON-Werte folgen. `GET /operations/status` wählt eine zweite `OpenApi`-Instanz aus und erscheint nur im Dokument unter `/internal-openapi.json`. Die Operationen für Elemente stehen in `/openapi.json`.
 
 Vor dem Start des Listeners erzeugt Shoostr das Dokument aus den Routenmetadaten. Der Dokument-Handler liefert danach immer dieselben JSON-Bytes. Erst bei echten Anfragen werden Handler ausgeführt und Verfügbarkeitsbedingungen geprüft. Bedingte Routen bleiben auch bei Nichtverfügbarkeit dokumentiert. Mit `hidden()` schließt du eine ausgewählte Route oder Gruppe aus.
 

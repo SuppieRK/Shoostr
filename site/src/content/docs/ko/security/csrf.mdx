@@ -53,7 +53,7 @@ import test from '../../../../../../examples/14-security/src/test/java/io/github
 | `POST /preferences` | CSRF를 검증한 뒤 `light` 또는 `dark`를 허용합니다. 입력이 잘못되거나 누락되면 핸들러가 `BadRequestException`을 던져 `400`을 반환합니다. |
 | `POST /session/renew` | 현재 세션으로 CSRF를 검증하고 식별자를 갱신한 뒤 새 토큰을 `Cache-Control: no-store`와 함께 반환합니다. |
 
-상태 변경에는 안전하지 않은 HTTP 메서드만 사용하세요. CSRF 검증에서 `GET`, `HEAD`, `OPTIONS`, `TRACE`는 토큰을 확인하지 않고 통과시킵니다.
+상태 변경에는 안전하지 않은 HTTP 메서드만 사용하세요. CSRF 검증에서 `GET`, `HEAD`, `OPTIONS`, `TRACE`는 토큰을 확인하지 않고 통과시킵니다. Shoostr는 HTTP/2 확장 CONNECT를 포함해 WebSocket 핸드셰이크로 인식한 요청에도 HTTP CSRF 검증을 적용하지 않습니다. `beforeUpgrade(...)`에서 `Origin`을 명시적으로 검증하세요.
 
 <Code code={application} lang="java" title="CsrfProtectionExample.java" />
 

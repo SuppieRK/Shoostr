@@ -27,7 +27,7 @@ Cette démonstration publique ne partage qu’un état de service non confidenti
 
 ## Exemple
 
-L’outil capture l’état actuel, demande au client de choisir une audience, puis demande un résumé en fonction de ce choix. Si le formulaire est refusé ou annulé, il conserve cette réponse sans effectuer d’échantillonnage. Il valide les données acceptées et rejette un résumé vide ou non textuel. Le serveur attend chaque réponse du client pendant deux minutes au maximum. Le client peut imposer un délai plus court.
+L’outil capture l’état actuel, demande au client de choisir une audience, puis demande un résumé en fonction de ce choix. Si le formulaire est refusé ou annulé, il conserve cette réponse sans effectuer d’échantillonnage. Il valide les données acceptées et rejette un résumé vide, composé uniquement de caractères blancs ou non textuel. Le serveur attend chaque réponse du client pendant deux minutes au maximum. Le client peut imposer un délai plus court.
 
 Les notifications de journalisation et de progression MCP sont envoyées au client à l’origine de l’appel, et non à toutes les sessions. La progression utilise le `progressToken` fourni par l’appelant, avec des mises à jour au démarrage, à l’acceptation de l’audience et à la fin du résumé. Un appel sans ce jeton ne produit aucune notification de progression.
 

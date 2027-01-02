@@ -40,7 +40,7 @@ import test from '../../../../../../examples/14-security/src/test/java/io/github
 
 アプリケーションの信頼済みオリジンで実行可能な HTML や JavaScript を配信するのは、そのコードを信頼できる場合に限ります。同一オリジンのスクリプトは、ルートグループ、拡張機能のインスタンス、Cookie 名が異なっていてもトークンを取得し、ユーザーの Cookie を使ってリクエストを送信できます。
 
-互いに信頼しないアプリケーションには、別々のホストとオリジンを割り当て、Cookie を各ホストに限定します。Cookie の適用範囲はポートをまたぎます。Cookie の `Path` 属性でブラウザーの送信先を制御できますが、同一オリジンのスクリプトはそのパスにもリクエストを送信できます。[RFC 6265](https://www.rfc-editor.org/rfc/rfc6265.html#section-8.5) を参照してください。
+互いに信頼しないアプリケーションには、別々のホストとオリジンを割り当て、Cookie を各ホストに限定します。Cookie の適用範囲はポートをまたぎます。Cookie の `Path` 属性は、ブラウザーが Cookie を送信するパスを制御しますが、同一オリジンのスクリプトはそのパスにもリクエストを送信できます。[RFC 6265](https://www.rfc-editor.org/rfc/rfc6265.html#section-8.5) を参照してください。
 
 :::
 
@@ -53,7 +53,7 @@ import test from '../../../../../../examples/14-security/src/test/java/io/github
 | `POST /preferences` | CSRF を検証後、`light` または `dark` を受け付けます。入力が無効または欠落している場合、ハンドラーは `BadRequestException` をスローし、`400` を返します。 |
 | `POST /session/renew` | 現在のセッションで CSRF を検証し、識別子を更新して新しいトークンを `Cache-Control: no-store` 付きで返します。 |
 
-状態の変更は安全でない HTTP メソッドでのみ行います。CSRF の検証では `GET`、`HEAD`、`OPTIONS`、`TRACE` はトークンを確認せずに通過させます。
+状態の変更は安全でない HTTP メソッドでのみ行います。CSRF の検証では `GET`、`HEAD`、`OPTIONS`、`TRACE` はトークンを確認せずに通過させます。Shoostr は、HTTP/2 の拡張 CONNECT を含め、認識した WebSocket ハンドシェイクにも HTTP の CSRF 検証を適用しません。`beforeUpgrade(...)` で `Origin` を明示的に検証してください。
 
 <Code code={application} lang="java" title="CsrfProtectionExample.java" />
 

@@ -53,7 +53,7 @@ import test from '../../../../../../examples/14-security/src/test/java/io/github
 | `POST /preferences` | Проверяет CSRF, затем принимает `light` или `dark`. Если значение отсутствует или неверно, обработчик выбрасывает `BadRequestException`, и сервер возвращает `400`. |
 | `POST /session/renew` | Проверяет CSRF для текущего сеанса, обновляет его идентификатор и возвращает новый токен с заголовком `Cache-Control: no-store`. |
 
-Изменяйте состояние только с помощью небезопасных методов HTTP. Защита от CSRF пропускает `GET`, `HEAD`, `OPTIONS` и `TRACE` без проверки токена.
+Изменяйте состояние только с помощью небезопасных методов HTTP. Защита от CSRF пропускает `GET`, `HEAD`, `OPTIONS` и `TRACE` без проверки токена. Shoostr также не выполняет HTTP-проверку CSRF для распознанных запросов на установление соединения WebSocket, включая расширенный CONNECT в HTTP/2. Явно проверяйте `Origin` в `beforeUpgrade(...)`.
 
 <Code code={application} lang="java" title="CsrfProtectionExample.java" />
 

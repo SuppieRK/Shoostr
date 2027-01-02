@@ -66,7 +66,8 @@ During the handler lifetime, valid zero-length content reads return `0`, includi
 
 ## Example
 
-The endpoint reads a title and summarizes the `document` uploads, including their exact bytes as hexadecimal text.
+The endpoint reads the `title` form field and summarizes the `document` uploads, including their exact bytes as
+hexadecimal text.
 The per-part limit bounds each binary read. To checksum a raw request body without buffering it, use
 [streamed input](../streaming-input/).
 

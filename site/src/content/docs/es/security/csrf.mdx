@@ -24,7 +24,7 @@ Entrega el valor de `csrf.token(request)` en el cuerpo de una respuesta o en una
 
 Una solicitud protegida con un método no seguro necesita una sesión existente, un único token válido y un origen permitido. De forma predeterminada, el origen de la solicitud debe coincidir con el origen de destino efectivo. Shoostr comprueba primero `Origin` y solo recurre a `Referer` si no se ha enviado `Origin`. Rechaza la solicitud si falta la información de origen, tiene un formato incorrecto, es ambigua o no es de confianza.
 
-Para admitir otros orígenes del navegador, usa `Csrf.builder().trustedOrigins(...)` con orígenes HTTP(S) exactos. Indica el primer origen y, opcionalmente, otros como argumentos de longitud variable, o pasa un conjunto. El constructor los valida al llamar a `build()`. Los scripts del navegador que acceden a otro origen también necesitan una [política de CORS](../cors/).
+Para admitir otros orígenes del navegador, usa `Csrf.builder().trustedOrigins(...)` con orígenes HTTP(S) exactos. Indica el primer origen y, opcionalmente, otros como argumentos de longitud variable, o pasa un conjunto. El builder los valida al llamar a `build()`. Los scripts del navegador que acceden a otro origen también necesitan una [política de CORS](../cors/).
 
 | Operación | Comportamiento del token |
 | --- | --- |
@@ -53,7 +53,7 @@ Si las aplicaciones no confían entre sí, usa orígenes distintos en hosts dist
 | `POST /preferences` | Verifica CSRF y acepta `light` o `dark`. Si falta el valor o no es válido, el manejador lanza `BadRequestException` y la respuesta es `400`. |
 | `POST /session/renew` | Verifica CSRF con la sesión actual, renueva su identificador y devuelve un token nuevo con `Cache-Control: no-store`. |
 
-Reserva los cambios de estado para los métodos HTTP no seguros. La protección contra CSRF deja pasar `GET`, `HEAD`, `OPTIONS` y `TRACE` sin comprobar el token.
+Reserva los cambios de estado para los métodos HTTP no seguros. La protección contra CSRF deja pasar `GET`, `HEAD`, `OPTIONS` y `TRACE` sin comprobar el token. Shoostr tampoco aplica la verificación CSRF de HTTP a las negociaciones iniciales de WebSocket reconocidas, incluido el CONNECT extendido de HTTP/2. Valida `Origin` explícitamente en `beforeUpgrade(...)`.
 
 <Code code={application} lang="java" title="CsrfProtectionExample.java" />
 
