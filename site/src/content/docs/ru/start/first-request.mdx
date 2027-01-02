@@ -31,6 +31,16 @@ import test from '../../../../../../examples/01-hello/src/test/java/io/github/su
 
 <Code code={application} lang="java" title="HelloExample.java" />
 
+Чтобы запустить этот пример, клонируйте [репозиторий Shoostr](https://github.com/SuppieRK/Shoostr) и откройте терминал в его корневой папке. Если у вас установлена Java 21, выполните эту команду:
+
+<Code code="./gradlew :hello-example:run" lang="sh" />
+
+Вместо этого можно использовать Docker Compose. Устанавливать Java для этого не нужно:
+
+<Code code="docker compose -f examples/01-hello/compose.yaml up --build" lang="sh" />
+
+Затем откройте [http://127.0.0.1:8080/hello](http://127.0.0.1:8080/hello). Чтобы остановить приложение, нажмите Ctrl+C. В [README примера](https://github.com/SuppieRK/Shoostr/tree/main/examples/01-hello#readme) описано, как изменить порт для Docker и удалить контейнер.
+
 ## Тест
 
 И код запуска, и тест вызывают `HelloExample.application()`. Поэтому тест проверяет именно то поведение, которое описано в примере.
@@ -42,3 +52,5 @@ import test from '../../../../../../examples/01-hello/src/test/java/io/github/su
 ## Дальше
 
 [Зарегистрируйте методы HTTP](../../routing/methods/), чтобы обрабатывать запросы к одному и тому же пути по-разному в зависимости от метода.
+
+Приложения и тесты из других руководств находятся в [папке с примерами](https://github.com/SuppieRK/Shoostr/tree/main/examples).

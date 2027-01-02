@@ -53,6 +53,12 @@ L’échantillonnage et l’exportation suivent le SDK que vous fournissez. Conf
 
 <Code code={application} lang="java" title="RequestTracingExample.java" />
 
+Pour essayer un environnement complet avec Jaeger et un tableau de bord Grafana, clonez le [dépôt de Shoostr](https://github.com/SuppieRK/Shoostr). Lancez ensuite son application de salutation avec Docker Compose à la racine du dépôt :
+
+<Code code="docker compose -f examples/15-observability/opentelemetry/compose.yaml up --build" lang="sh" />
+
+Ouvrez [http://127.0.0.1:8080/hello/Ada](http://127.0.0.1:8080/hello/Ada). Ouvrez ensuite [Grafana](http://127.0.0.1:3001) et connectez-vous en tant que `demo` avec le mot de passe `local-only`. Le tableau de bord répertorie jusqu’à 20 traces des requêtes de salutation des 15 dernières minutes. Sélectionnez un identifiant de trace pour afficher ses spans. Réservez cet environnement au développement local. Appuyez sur Ctrl+C pour l’arrêter avant de lancer un autre exemple. Le [README de l’exemple](https://github.com/SuppieRK/Shoostr/tree/main/examples/15-observability/opentelemetry#readme) explique comment changer les ports et supprimer les conteneurs.
+
 ## Test
 
 Les tests démarrent `RequestTracingExample.application(telemetry, workers, options)` avec `TestServer` sur un port disponible de l’interface de bouclage. L’environnement de test se charge d’arrêter l’application. Les tests collectent via `afterRequest(...)` des résumés `RequestOutcome` détachés de la requête et les attendent avant de vérifier les spans terminés.

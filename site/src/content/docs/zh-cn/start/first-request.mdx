@@ -31,6 +31,16 @@ import test from '../../../../../../examples/01-hello/src/test/java/io/github/su
 
 <Code code={application} lang="java" title="HelloExample.java" />
 
+要运行这个示例，请克隆 [Shoostr 仓库](https://github.com/SuppieRK/Shoostr)，并在其根目录中打开终端。如果已安装 Java 21，请运行以下命令：
+
+<Code code="./gradlew :hello-example:run" lang="sh" />
+
+也可以改用 Docker Compose 运行以下命令，无需在本地安装 Java：
+
+<Code code="docker compose -f examples/01-hello/compose.yaml up --build" lang="sh" />
+
+然后打开 [http://127.0.0.1:8080/hello](http://127.0.0.1:8080/hello)。按 Ctrl+C 停止应用。如何更改 Docker 端口和删除容器，请参阅[示例的 README](https://github.com/SuppieRK/Shoostr/tree/main/examples/01-hello#readme)。
+
 ## 测试
 
 启动程序和测试都会调用 `HelloExample.application()`，因此测试验证的正是示例中描述的行为。
@@ -42,3 +52,5 @@ import test from '../../../../../../examples/01-hello/src/test/java/io/github/su
 ## 下一步
 
 接下来，[注册 HTTP 方法](../../routing/methods/)，让应用根据请求方法对同一路径的请求做出不同的响应。
+
+其他指南中的应用和测试都在[示例文件夹](https://github.com/SuppieRK/Shoostr/tree/main/examples)中。

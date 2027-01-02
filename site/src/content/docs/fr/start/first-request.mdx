@@ -31,6 +31,16 @@ Par défaut, le serveur écoute sur le port `8080` de toutes les interfaces IPv4
 
 <Code code={application} lang="java" title="HelloExample.java" />
 
+Pour exécuter cet exemple, clonez le [dépôt de Shoostr](https://github.com/SuppieRK/Shoostr) et ouvrez un terminal dans son dossier racine. Si Java 21 est installé, lancez cette commande :
+
+<Code code="./gradlew :hello-example:run" lang="sh" />
+
+Vous pouvez aussi utiliser Docker Compose, sans installer Java :
+
+<Code code="docker compose -f examples/01-hello/compose.yaml up --build" lang="sh" />
+
+Ouvrez ensuite [http://127.0.0.1:8080/hello](http://127.0.0.1:8080/hello). Appuyez sur Ctrl+C pour arrêter l’application. Le [README de l’exemple](https://github.com/SuppieRK/Shoostr/tree/main/examples/01-hello#readme) explique comment changer le port utilisé avec Docker et supprimer le conteneur.
+
 ## Test
 
 Le lanceur et le test appellent tous deux `HelloExample.application()`. Le test vérifie donc le comportement décrit dans cet exemple.
@@ -42,3 +52,5 @@ Le lanceur et le test appellent tous deux `HelloExample.application()`. Le test 
 ## Étape suivante
 
 Découvrez comment [enregistrer des méthodes HTTP](../../routing/methods/) pour traiter différemment les requêtes adressées au même chemin selon leur méthode.
+
+Le [dossier des exemples](https://github.com/SuppieRK/Shoostr/tree/main/examples) contient les applications et les tests présentés dans les autres guides.

@@ -74,11 +74,12 @@ test('published pages keep their links and assets inside the hosting path', asyn
     }
 });
 
-test('every language has the same guides and uses the same Java examples and tests', async () => {
+test('every language has the same guides and uses the same Java examples, tests and commands', async () => {
     const source = new URL('../src/content/docs/', import.meta.url);
     const guides = await guideSlugs();
     const imports = text => [...text.matchAll(/from ['"](?:\.\.\/)+(examples\/[^'"]+\?raw)['"]/g)]
         .map(match => match[1]).sort();
+    const commands = text => [...text.matchAll(/<Code code="([^"]+)" lang="sh" \/>/g)].map(match => match[1]);
     for (const tag of Object.keys(languages)) {
         const directory = new URL(`${tag.toLowerCase()}/`, source);
         const translated = await readdir(directory, {recursive: true});
@@ -89,6 +90,7 @@ test('every language has the same guides and uses the same Java examples and tes
             const original = await readFile(new URL(name, source), 'utf8');
             const localized = await readFile(new URL(name, directory), 'utf8');
             expect(imports(localized), `${tag}/${name}`).toEqual(imports(original));
+            expect(commands(localized), `${tag}/${name}`).toEqual(commands(original));
             const code = /`[^`]+`/g;
             expect(localized.match(code)?.sort(), `${tag}/${name}`).toEqual(original.match(code)?.sort());
         }
@@ -109,7 +111,7 @@ test('switching languages keeps the guide and opens a translation report for tha
         await expect(page.locator('main')).toHaveAttribute('lang', tag);
         const {copy, section} = localizedControls[tag];
         const content = page.locator('main .sl-markdown-content');
-        await expect(content.getByRole('button', {name: copy, exact: true})).toHaveCount(2);
+        await expect(content.getByRole('button', {name: copy, exact: true})).toHaveCount(4);
         const headings = content.locator('.sl-heading-wrapper');
         await expect(headings).toHaveCount(4);
         for (const heading of await headings.all()) {

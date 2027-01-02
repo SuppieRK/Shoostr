@@ -31,6 +31,16 @@ Java 21 のプロジェクトに Shoostr のコアモジュールを追加し、
 
 <Code code={application} lang="java" title="HelloExample.java" />
 
+この例を実行するには、[Shoostr のリポジトリ](https://github.com/SuppieRK/Shoostr)をクローンし、そのルートフォルダーでターミナルを開きます。Java 21 がインストールされている場合は、次のコマンドを実行します。
+
+<Code code="./gradlew :hello-example:run" lang="sh" />
+
+代わりに Docker Compose を使う場合は、次のコマンドを実行します。ローカルに Java をインストールする必要はありません。
+
+<Code code="docker compose -f examples/01-hello/compose.yaml up --build" lang="sh" />
+
+起動したら [http://127.0.0.1:8080/hello](http://127.0.0.1:8080/hello) を開きます。アプリケーションを停止するには Ctrl+C を押します。Docker で使うポートの変更方法とコンテナーの削除方法については、[この例の README](https://github.com/SuppieRK/Shoostr/tree/main/examples/01-hello#readme) を参照してください。
+
 ## テスト
 
 起動コードとテストはどちらも `HelloExample.application()` を呼び出します。これにより、例で説明した動作をそのままテストできます。
@@ -42,3 +52,5 @@ Java 21 のプロジェクトに Shoostr のコアモジュールを追加し、
 ## 次のステップ
 
 次に、[HTTP メソッドを登録](../../routing/methods/)して、同じパスへのリクエストをメソッドごとに異なる方法で処理します。
+
+ほかのガイドに掲載しているアプリケーションとテストは、[examples フォルダー](https://github.com/SuppieRK/Shoostr/tree/main/examples)にあります。

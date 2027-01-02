@@ -50,6 +50,12 @@ Micrometer 文档说明了每种指标可报告的统计数据，具体取决于
 
 <Code code={application} lang="java" title="RequestMetricsExample.java" />
 
+要体验包含 Prometheus 和 Grafana 仪表盘的完整环境，请克隆 [Shoostr 仓库](https://github.com/SuppieRK/Shoostr)。然后在仓库根目录使用 Docker Compose 启动问候应用：
+
+<Code code="docker compose -f examples/15-observability/micrometer/compose.yaml up --build" lang="sh" />
+
+多次打开 [http://127.0.0.1:8080/hello/Ada](http://127.0.0.1:8080/hello/Ada)。然后打开 [Grafana](http://127.0.0.1:3000)，使用用户名 `demo` 和密码 `local-only` 登录。仪表盘显示已完成的问候请求的数量和速率、平均耗时、服务器错误以及活动请求。启动其他示例前，请按 Ctrl+C 停止此环境。此环境仅用于本地开发。如何更改端口和删除容器，请参阅[示例的 README](https://github.com/SuppieRK/Shoostr/tree/main/examples/15-observability/micrometer#readme)。
+
 ## 测试
 
 测试通过 `TestServer` 启动 `RequestMetricsExample.application(registry)`。测试服务器在环回接口上打开端口，并负责关闭应用。测试通过 `afterRequest(...)` 收集独立于请求对象的 `RequestOutcome` 摘要，等到这些摘要后，再检查已完成请求的指标。

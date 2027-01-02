@@ -53,6 +53,12 @@ import test from '../../../../../../examples/15-observability/opentelemetry/src/
 
 <Code code={application} lang="java" title="RequestTracingExample.java" />
 
+Jaeger와 Grafana 대시보드를 갖춘 전체 환경을 사용해 보려면 [Shoostr 저장소](https://github.com/SuppieRK/Shoostr)를 복제하세요. 그런 다음 저장소 루트에서 Docker Compose로 인사말 애플리케이션을 실행합니다.
+
+<Code code="docker compose -f examples/15-observability/opentelemetry/compose.yaml up --build" lang="sh" />
+
+[http://127.0.0.1:8080/hello/Ada](http://127.0.0.1:8080/hello/Ada)를 여세요. 그런 다음 [Grafana](http://127.0.0.1:3001)를 열고 사용자 이름 `demo`와 비밀번호 `local-only`로 로그인하세요. 대시보드에는 최근 15분 동안의 인사말 요청 트레이스가 최대 20개까지 표시됩니다. 트레이스 ID를 선택하면 해당 스팬을 볼 수 있습니다. 다른 예제를 시작하기 전에 Ctrl+C를 눌러 이 환경을 중지하세요. 이 환경은 로컬 개발에만 사용하세요. 포트를 변경하고 컨테이너를 제거하는 방법은 [예제의 README](https://github.com/SuppieRK/Shoostr/tree/main/examples/15-observability/opentelemetry#readme)에서 확인할 수 있습니다.
+
 ## 테스트
 
 테스트는 `TestServer`로 `RequestTracingExample.application(telemetry, workers, options)`를 루프백 인터페이스의 사용 가능한 포트에서 시작합니다. 애플리케이션 종료는 픽스처가 담당합니다. 테스트는 요청에서 분리된 `RequestOutcome` 요약을 `afterRequest(...)`로 수집하고, 이를 기다린 뒤 완료된 스팬을 확인합니다.

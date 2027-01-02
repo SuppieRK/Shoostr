@@ -31,6 +31,16 @@ Standardmäßig nimmt der Listener auf Port `8080` Anfragen über alle IPv4-Schn
 
 <Code code={application} lang="java" title="HelloExample.java" />
 
+Wenn du dieses Beispiel ausführen möchtest, klone das [Shoostr-Repository](https://github.com/SuppieRK/Shoostr) und öffne ein Terminal in dessen Stammverzeichnis. Ist Java 21 installiert, führe diesen Befehl aus:
+
+<Code code="./gradlew :hello-example:run" lang="sh" />
+
+Alternativ startest du das Beispiel mit Docker Compose. Dafür brauchst du keine lokale Java-Installation:
+
+<Code code="docker compose -f examples/01-hello/compose.yaml up --build" lang="sh" />
+
+Öffne anschließend [http://127.0.0.1:8080/hello](http://127.0.0.1:8080/hello). Mit Strg+C beendest du die Anwendung. Die [README des Beispiels](https://github.com/SuppieRK/Shoostr/tree/main/examples/01-hello#readme) erklärt, wie du den Port für Docker änderst und den Container entfernst.
+
 ## Test
 
 Sowohl das Startprogramm als auch der Test rufen `HelloExample.application()` auf. Der Test prüft also genau das Verhalten, das dieses Beispiel beschreibt.
@@ -42,3 +52,5 @@ Sowohl das Startprogramm als auch der Test rufen `HelloExample.application()` au
 ## Nächster Schritt
 
 Als Nächstes [registrierst du HTTP-Methoden](../../routing/methods/), um Anfragen an denselben Pfad je nach Methode unterschiedlich zu behandeln.
+
+Die Anwendungen und Tests aus den anderen Anleitungen findest du im [Ordner mit den Beispielen](https://github.com/SuppieRK/Shoostr/tree/main/examples).

@@ -33,6 +33,16 @@ The default listener accepts traffic on all IPv4 interfaces at port `8080`, not 
 
 <Code code={application} lang="java" title="HelloExample.java" />
 
+To run this example, clone the [Shoostr repository](https://github.com/SuppieRK/Shoostr) and open a terminal in its root folder. With Java 21 installed, run this command:
+
+<Code code="./gradlew :hello-example:run" lang="sh" />
+
+To use Docker Compose instead, run this command. It does not need a local Java installation:
+
+<Code code="docker compose -f examples/01-hello/compose.yaml up --build" lang="sh" />
+
+Then open [http://127.0.0.1:8080/hello](http://127.0.0.1:8080/hello). Press Ctrl+C to stop the application. The [example’s README](https://github.com/SuppieRK/Shoostr/tree/main/examples/01-hello#readme) explains how to change the Docker port and remove the container.
+
 ## Test
 
 The launcher and the test both call `HelloExample.application()`, so the behavior being explained is also the behavior being checked.
@@ -44,3 +54,5 @@ The launcher and the test both call `HelloExample.application()`, so the behavio
 ## Continue
 
 Next, [register HTTP methods](../../routing/methods/) to give the same path different behavior for different requests.
+
+The [examples folder](https://github.com/SuppieRK/Shoostr/tree/main/examples) contains the applications and tests shown in the other guides.

@@ -50,6 +50,12 @@ Deine Anwendung verwaltet die Registry.
 
 <Code code={application} lang="java" title="RequestMetricsExample.java" />
 
+Wenn du eine vollständige Umgebung mit Prometheus und einem Grafana-Dashboard ausprobieren möchtest, klone das [Shoostr-Repository](https://github.com/SuppieRK/Shoostr). Starte dann im Stammverzeichnis des Repositorys die Begrüßungsanwendung mit Docker Compose:
+
+<Code code="docker compose -f examples/15-observability/micrometer/compose.yaml up --build" lang="sh" />
+
+Öffne einige Male [http://127.0.0.1:8080/hello/Ada](http://127.0.0.1:8080/hello/Ada). Öffne dann [Grafana](http://127.0.0.1:3000) und melde dich als `demo` mit dem Passwort `local-only` an. Das Dashboard zeigt Anzahl und Rate der abgeschlossenen Begrüßungsanfragen, ihre durchschnittliche Dauer, Serverfehler und aktive Anfragen. Verwende diese Umgebung nur für die lokale Entwicklung. Beende sie mit Strg+C, bevor du ein anderes Beispiel startest. Die [README des Beispiels](https://github.com/SuppieRK/Shoostr/tree/main/examples/15-observability/micrometer#readme) erklärt, wie du die Ports änderst und die Container entfernst.
+
 ## Test
 
 Die Tests starten `RequestMetricsExample.application(registry)` mit `TestServer`. Dieser öffnet einen Loopback-Port und übernimmt das Herunterfahren der Anwendung. Die Tests erfassen über `afterRequest(...)` eigenständige Zusammenfassungen vom Typ `RequestOutcome`. Sie warten darauf, bevor sie die Metriken einer abgeschlossenen Anfrage prüfen.

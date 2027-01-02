@@ -31,6 +31,16 @@ Java 21 프로젝트에 Shoostr 코어 모듈을 추가하고 기존 SLF4J 로�
 
 <Code code={application} lang="java" title="HelloExample.java" />
 
+이 예제를 실행하려면 [Shoostr 저장소](https://github.com/SuppieRK/Shoostr)를 복제하고 루트 폴더에서 터미널을 여세요. Java 21이 설치되어 있다면 다음 명령을 실행합니다.
+
+<Code code="./gradlew :hello-example:run" lang="sh" />
+
+Docker Compose를 사용하려면 다음 명령을 실행하세요. 로컬에 Java를 설치할 필요가 없습니다.
+
+<Code code="docker compose -f examples/01-hello/compose.yaml up --build" lang="sh" />
+
+그런 다음 [http://127.0.0.1:8080/hello](http://127.0.0.1:8080/hello)를 여세요. 애플리케이션을 중지하려면 Ctrl+C를 누르세요. Docker 포트를 변경하고 컨테이너를 제거하는 방법은 [예제의 README](https://github.com/SuppieRK/Shoostr/tree/main/examples/01-hello#readme)에서 확인할 수 있습니다.
+
 ## 테스트
 
 시작 코드와 테스트는 모두 `HelloExample.application()`을 호출합니다. 따라서 예제에서 설명한 동작을 그대로 검증할 수 있습니다.
@@ -42,3 +52,5 @@ Java 21 프로젝트에 Shoostr 코어 모듈을 추가하고 기존 SLF4J 로�
 ## 다음 단계
 
 다음으로 [HTTP 메서드를 등록](../../routing/methods/)하여 같은 경로로 들어오는 요청을 메서드에 따라 다르게 처리해 보세요.
+
+다른 가이드에 나오는 애플리케이션과 테스트는 [예제 폴더](https://github.com/SuppieRK/Shoostr/tree/main/examples)에 있습니다.
