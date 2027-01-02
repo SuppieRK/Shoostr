@@ -36,6 +36,14 @@ Fehlende oder abgelehnte Zugangsdaten sowie fehlende oder abgelaufene Profile f�
 
 ## Beispiel
 
+:::note[Ein ähnliches Beispiel mit Docker Compose ausprobieren]
+Im [Shoostr-Repository](https://github.com/SuppieRK/Shoostr/blob/main/examples/14-security/src/main/java/io/github/suppierk/shoostr/example/authentication/AuthenticationExample.java) findest du eine ähnliche Anwendung mit öffentlichen und geschützten Routen. Du kannst sie im Stammverzeichnis des Repositorys mit Docker Compose starten:
+
+<Code code="docker compose -f examples/14-security/compose.yaml up --build" lang="sh" />
+
+Öffne anschließend [http://127.0.0.1:8080/private/me](http://127.0.0.1:8080/private/me) und melde dich als `demo` mit dem Passwort `local-only` an. Verwende diese Umgebung nur für die lokale Entwicklung. Mit Strg+C beendest du die Anwendung. Die [README des Beispiels](https://github.com/SuppieRK/Shoostr/tree/main/examples/14-security#readme) erklärt, wie du den Port für Docker änderst und den Container entfernst.
+:::
+
 Das Beispiel wählt für die Gruppe `/accounts` einen Adapter aus. Der Authentifikator prüft die lokalen Konten und weist `admin` die Rolle `administrator` zu.
 
 | Route | Ergebnis |

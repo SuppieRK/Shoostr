@@ -50,6 +50,14 @@ Shoostr 在启动期间检查已发布的操作。
 
 ## 示例
 
+:::note[使用 Docker Compose 体验相关示例]
+[Shoostr 仓库](https://github.com/SuppieRK/Shoostr/blob/main/examples/16-openapi/src/main/java/io/github/suppierk/shoostr/example/openapi/OpenApiExample.java)中提供了一个相关应用，包含 OpenAPI 文档和 Swagger UI。你可以在仓库根目录使用 Docker Compose 运行它：
+
+<Code code="docker compose -f examples/16-openapi/compose.yaml up --build" lang="sh" />
+
+然后打开 [http://127.0.0.1:8080/docs/](http://127.0.0.1:8080/docs/)，使用用户名 `demo` 和密码 `local-only` 登录。此环境仅用于本地开发。按 Ctrl+C 停止应用。如何更改 Docker 端口和删除容器，请参阅[示例的 README](https://github.com/SuppieRK/Shoostr/tree/main/examples/16-openapi#readme)。
+:::
+
 条目 API 的 JSON 请求和响应共用 `Item` 模式。GET 路由声明其数值型 `id` 参数，`POST /api/items` 则自行检查输入。如果 JSON 格式错误，名称缺失、不是字符串或为空白，或者后面跟有多余的 JSON 值，则返回 `400`。`GET /operations/status` 选用另一个 `OpenApi` 实例，仅出现在 `/internal-openapi.json` 的文档中。条目操作出现在 `/openapi.json` 中。
 
 文档在监听器启动之前根据路由元数据生成。此后，文档处理器始终提供相同的 JSON 字节。处理器的执行和可用性检查只在实际请求时进行，不在生成文档时进行。条件路由即使当前不可用，也会保留在文档中。使用 `hidden()` 可以省略选定的路由或路由组。

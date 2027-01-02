@@ -32,6 +32,14 @@ Model Context Protocol(MCP) 클라이언트가 찾아서 사용할 수 있는 �
 
 ## 예제
 
+:::note[Docker Compose로 관련 예제 실행해 보기]
+[Shoostr 저장소](https://github.com/SuppieRK/Shoostr/blob/main/examples/17-mcp/src/main/java/io/github/suppierk/shoostr/example/mcp/McpExample.java)에는 MCP 서버와 MCP Inspector를 갖춘 관련 애플리케이션이 있습니다. 저장소 루트에서 Docker Compose로 실행할 수 있습니다.
+
+<Code code="docker compose -f examples/17-mcp/compose.yaml up --build" lang="sh" />
+
+그런 다음 [MCP Inspector](http://localhost:6274)를 열고 `shoostr-mcp`를 활성화하여 서버의 도구, 리소스, 프롬프트를 사용해 보세요. 이 환경은 로컬 개발에만 사용하세요. 애플리케이션을 중지하려면 Ctrl+C를 누르세요. 애플리케이션 포트를 변경하고 컨테이너를 제거하는 방법은 [예제의 README](https://github.com/SuppieRK/Shoostr/tree/main/examples/17-mcp#readme)에서 확인할 수 있습니다.
+:::
+
 두 팩토리는 같은 고정 카탈로그를 공개합니다. `greet` 도구는 `Hello from Shoostr`를 반환하고, `guide://start`는 컨텍스트를 제공하며, `explain`은 프롬프트 메시지를 반환합니다. 애플리케이션에 맞는 팩토리를 선택하세요. 동기 콜백은 네이티브 결과를 직접 반환하고, 비동기 콜백은 Reactor `Mono` 값을 반환합니다. 서버가 제공하는 기능을 선언하세요. 이 카탈로그에서는 구독과 카탈로그 변경 알림을 사용하지 않습니다.
 
 공개 정책은 `Origin` 헤더가 없는 비브라우저 클라이언트를 허용합니다. 헤더가 있으면 `https://client.example`만 허용합니다. Shoostr는 인증 전에 출처를 확인합니다. 카탈로그에 공개 데이터만 있으므로 이 예제는 하나의 공유 세션 소유자를 사용하고 토큰 만료 시각을 설정하지 않습니다. 비공개 작업은 [MCP 신원, 권한, 세션 보호하기](../security/)를 참고하세요. 샘플링, 입력 요청, 구독은 [MCP 클라이언트에 입력을 요청하고 리소스 구독 사용하기](../interactions/)를 참고하세요.

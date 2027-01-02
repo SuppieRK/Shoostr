@@ -22,6 +22,14 @@ import test from '../../../../../../examples/09-resources/src/test/java/io/githu
 
 ## 示例
 
+:::note[使用 Docker Compose 运行此示例]
+[Shoostr 仓库](https://github.com/SuppieRK/Shoostr/blob/main/examples/09-resources/src/main/java/io/github/suppierk/shoostr/example/resources/ExampleApplication.java)中提供了此示例。你可以在仓库根目录使用 Docker Compose 运行它：
+
+<Code code="docker compose -f examples/09-resources/compose.yaml up --build" lang="sh" />
+
+然后打开 [http://127.0.0.1:8080/download](http://127.0.0.1:8080/download)。按 Ctrl+C 停止应用。如何更改 Docker 端口和删除容器，请参阅[示例的 README](https://github.com/SuppieRK/Shoostr/tree/main/examples/09-resources#readme)。
+:::
+
 `/file` 端点以内联方式发送 CSV 报告。`/download` 端点将相同的字节作为 `résumé.csv` 提供下载。两个端点都显式注册了 `HEAD`，客户端可以只查看表示形式的响应头。
 
 在传输完成之前，请确保文件可读且内容不变。Shoostr 在处理器运行期间准备传输，并在处理器返回之后发送文件。处理器的 `finally` 块会在传输之前运行，因此请等到传输完成后再删除临时文件。

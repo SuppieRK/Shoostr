@@ -33,6 +33,14 @@ Die Mustersyntax und die Routenauswahl erklärt der [Pfadabgleich](../../routing
 
 ## Beispiel
 
+:::note[Dieses Beispiel mit Docker Compose starten]
+Dieses Beispiel findest du im [Shoostr-Repository](https://github.com/SuppieRK/Shoostr/blob/main/examples/04-request/src/main/java/io/github/suppierk/shoostr/example/request/ExampleApplication.java). Du kannst es im Stammverzeichnis des Repositorys mit Docker Compose starten:
+
+<Code code="docker compose -f examples/04-request/compose.yaml up --build" lang="sh" />
+
+Öffne anschließend [http://127.0.0.1:8080/search/books?tag=java](http://127.0.0.1:8080/search/books?tag=java). Mit Strg+C beendest du die Anwendung. Die [README des Beispiels](https://github.com/SuppieRK/Shoostr/tree/main/examples/04-request#readme) erklärt, wie du den Port für Docker änderst und den Container entfernst.
+:::
+
 Der `GET`-Handler liest die Kategorie und Such-Tags. Der `POST`-Handler liest Tags aus dem URL-kodierten Body und gibt die Tags der Abfrage separat aus. Sende Formulardaten als `application/x-www-form-urlencoded` ohne Zeichensatzparameter oder mit einer unterstützten UTF-8-Angabe.
 
 Der erste Zugriff auf einen Abfragewert oder ein URL-kodiertes Formularfeld prüft die gesamte Abfrage bzw. das gesamte Formular. Ein einziger fehlerhafter Wert macht alle Einträge der jeweiligen Quelle ungültig, selbst wenn du einen anderen Namen abfragst. Bei fehlerhafter Kodierung oder zu vielen Paaren gibt Shoostr `400` zurück, bei einem zu großen Formular `413`. Fehlt der Inhaltstyp oder wird der Inhaltstyp oder Zeichensatz nicht unterstützt, lautet der Status `415`. Die Transportschicht kann ungültige Anfragen schon vor dem Aufruf dieser Zugriffsmethoden ablehnen.

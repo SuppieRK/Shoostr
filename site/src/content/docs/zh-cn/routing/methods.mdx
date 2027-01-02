@@ -31,6 +31,14 @@ WebSocket 握手请通过 [WebSocket API](../../websockets/managed/) 注册。Sh
 
 ## 示例
 
+:::note[使用 Docker Compose 运行此示例]
+[Shoostr 仓库](https://github.com/SuppieRK/Shoostr/blob/main/examples/03-routing/src/main/java/io/github/suppierk/shoostr/example/routing/ExampleApplication.java)中提供了此示例。你可以在仓库根目录使用 Docker Compose 运行它：
+
+<Code code="docker compose -f examples/03-routing/compose.yaml up --build" lang="sh" />
+
+然后打开 [http://127.0.0.1:8080/notes](http://127.0.0.1:8080/notes)。按 Ctrl+C 停止应用。如何更改 Docker 端口和删除容器，请参阅[示例的 README](https://github.com/SuppieRK/Shoostr/tree/main/examples/03-routing#readme)。
+:::
+
 示例在启动前为 `/notes` 注册了七种方法。`HEAD` 处理器设置 `X-Notes-Mode` 并返回空响应体。`OPTIONS` 处理器返回 `204`，并在 `Allow` 中列出为 `/notes` 注册的方法。
 
 对于没有专用便捷方法的 HTTP 方法，请使用 `route(...)`。示例传入方法常量 `HttpMethods.PROPFIND` 来注册 `/properties`。接受字符串的重载只认可已知的方法名，并区分大小写。注册时，它接受 `"PROPFIND"`，遇到 `"get"` 和 `"FETCH"` 则抛出 `IllegalArgumentException`。

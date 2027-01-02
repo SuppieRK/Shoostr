@@ -39,6 +39,14 @@ import test from '../../../../../../examples/07-json/src/test/java/io/github/sup
 
 ## 예제
 
+:::note[Docker Compose로 이 예제 실행하기]
+이 예제는 [Shoostr 저장소](https://github.com/SuppieRK/Shoostr/blob/main/examples/07-json/src/main/java/io/github/suppierk/shoostr/example/json/ExampleApplication.java)에 있습니다. 저장소 루트에서 Docker Compose로 실행할 수 있습니다.
+
+<Code code="docker compose -f examples/07-json/compose.yaml up --build" lang="sh" />
+
+그런 다음 [http://127.0.0.1:8080/help](http://127.0.0.1:8080/help)를 여세요. 애플리케이션을 중지하려면 Ctrl+C를 누르세요. Docker 포트를 변경하고 컨테이너를 제거하는 방법은 [예제의 README](https://github.com/SuppieRK/Shoostr/tree/main/examples/07-json#readme)에서 확인할 수 있습니다.
+:::
+
 `POST /users`는 검증된 사용자를 상태 코드 `201`과 함께 JSON으로 반환합니다. `/help`는 일반 텍스트로 응답합니다.
 
 이 코덱은 Jackson 2의 `jackson-databind`를 사용합니다. 요청된 클래스를 읽을 때는 `readValue(...)`를, 내보낼 객체에는 `writeValueAsBytes(...)`를 호출합니다. Jackson은 애너테이션 없이 `User` 레코드를 매핑하며, 레코드 생성자는 공백이 아닌 이름을 요구합니다.

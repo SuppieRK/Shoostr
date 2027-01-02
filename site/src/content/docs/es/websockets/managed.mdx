@@ -31,6 +31,14 @@ Usa `beforeUpgrade(...)` para rechazar una negociación inicial mediante la gest
 
 ## Ejemplo
 
+:::note[Probar un ejemplo similar con Docker Compose]
+El [repositorio de Shoostr](https://github.com/SuppieRK/Shoostr/blob/main/examples/11-websockets/src/main/java/io/github/suppierk/shoostr/example/websocket/WebSocketExample.java) incluye una aplicación similar con endpoints WebSocket. Puedes ejecutarla con Docker Compose desde la raíz del repositorio:
+
+<Code code="docker compose -f examples/11-websockets/compose.yaml up --build" lang="sh" />
+
+Después, abre [http://127.0.0.1:8080/](http://127.0.0.1:8080/). El [README del ejemplo](https://github.com/SuppieRK/Shoostr/tree/main/examples/11-websockets#readme) incluye código para el navegador que se conecta a los endpoints. También explica cómo cambiar el puerto de Docker y eliminar el contenedor. Pulsa Ctrl+C para detener la aplicación.
+:::
+
 `/rooms/{room}` almacena un contador de mensajes de texto por conexión en un mapa concurrente.
 
 - El texto que no está en blanco incrementa el contador. La respuesta incluye la sala, el nuevo valor del contador y el mensaje.

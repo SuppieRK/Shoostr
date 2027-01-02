@@ -77,6 +77,14 @@ HTTP 会话使用应用级的 Jetty 配置和普通的请求 API。参见[会话
 
 ## 示例
 
+:::note[使用 Docker Compose 运行此示例]
+[Shoostr 仓库](https://github.com/SuppieRK/Shoostr/blob/main/examples/13-extensions/src/main/java/io/github/suppierk/shoostr/example/extensions/ExampleApplication.java)中提供了此示例。你可以在仓库根目录使用 Docker Compose 运行它：
+
+<Code code="docker compose -f examples/13-extensions/compose.yaml up --build" lang="sh" />
+
+然后打开 [http://127.0.0.1:8080/catalog](http://127.0.0.1:8080/catalog)。按 Ctrl+C 停止应用。如何更改 Docker 端口和删除容器，请参阅[示例的 README](https://github.com/SuppieRK/Shoostr/tree/main/examples/13-extensions#readme)。
+:::
+
 `RouteCatalogExample.application(BooleanSupplier previewAvailable)` 在注册路由之前将目录选为应用默认扩展。`RouteCatalog` 为每个作用域复制说明，并通过 `onRoute(...)` 接收方法、组合后的路径模板和条件标志。它的 `beforeStart()` 生成一份文本快照。对 `/catalog` 的请求直接读取该快照。
 
 | 路由 | 在目录中的表现 |

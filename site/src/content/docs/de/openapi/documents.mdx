@@ -50,6 +50,14 @@ Die Konfigurationsmethoden findest du unter [OpenApiOperation](https://github.co
 
 ## Beispiel
 
+:::note[Ein ähnliches Beispiel mit Docker Compose ausprobieren]
+Im [Shoostr-Repository](https://github.com/SuppieRK/Shoostr/blob/main/examples/16-openapi/src/main/java/io/github/suppierk/shoostr/example/openapi/OpenApiExample.java) findest du eine ähnliche Anwendung mit OpenAPI-Dokumenten und Swagger UI. Du kannst sie im Stammverzeichnis des Repositorys mit Docker Compose starten:
+
+<Code code="docker compose -f examples/16-openapi/compose.yaml up --build" lang="sh" />
+
+Öffne anschließend [http://127.0.0.1:8080/docs/](http://127.0.0.1:8080/docs/) und melde dich als `demo` mit dem Passwort `local-only` an. Verwende diese Umgebung nur für die lokale Entwicklung. Mit Strg+C beendest du die Anwendung. Die [README des Beispiels](https://github.com/SuppieRK/Shoostr/tree/main/examples/16-openapi#readme) erklärt, wie du den Port für Docker änderst und den Container entfernst.
+:::
+
 Die API für Elemente verwendet das Schema `Item` für JSON-Anfragen und -Antworten. Die GET-Route deklariert ihren numerischen Parameter `id`. `POST /api/items` prüft die Eingabe selbst und gibt `400` zurück, wenn das JSON ungültig ist, wenn der Name fehlt, keine Zeichenkette ist, leer ist oder nur aus Leerraumzeichen besteht oder wenn weitere JSON-Werte folgen. `GET /operations/status` wählt eine zweite `OpenApi`-Instanz aus und erscheint nur im Dokument unter `/internal-openapi.json`. Die Operationen für Elemente stehen in `/openapi.json`.
 
 Vor dem Start des Listeners erzeugt Shoostr das Dokument aus den Routenmetadaten. Der Dokument-Handler liefert danach immer dieselben JSON-Bytes. Erst bei echten Anfragen werden Handler ausgeführt und Verfügbarkeitsbedingungen geprüft. Bedingte Routen bleiben auch bei Nichtverfügbarkeit dokumentiert. Mit `hidden()` schließt du eine ausgewählte Route oder Gruppe aus.

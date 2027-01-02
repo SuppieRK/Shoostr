@@ -27,6 +27,14 @@ Use [static resources](../static/) to mount a directory.
 
 ## Example
 
+:::note[Run this example with Docker Compose]
+This example is available in the [Shoostr repository](https://github.com/SuppieRK/Shoostr/blob/main/examples/09-resources/src/main/java/io/github/suppierk/shoostr/example/resources/ExampleApplication.java). You can run it with Docker Compose from the repository root:
+
+<Code code="docker compose -f examples/09-resources/compose.yaml up --build" lang="sh" />
+
+Then open [http://127.0.0.1:8080/download](http://127.0.0.1:8080/download). Press Ctrl+C to stop the application. The [example’s README](https://github.com/SuppieRK/Shoostr/tree/main/examples/09-resources#readme) explains how to change the Docker port and remove the container.
+:::
+
 The `/file` endpoint sends a CSV report inline. The `/download` endpoint presents the same bytes as
 `résumé.csv`. Both endpoints register `HEAD` explicitly so clients can inspect the representation headers alone.
 

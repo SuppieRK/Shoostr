@@ -27,6 +27,14 @@ Das öffentliche Beispiel gibt nur einen nicht vertraulichen Dienststatus weiter
 
 ## Beispiel
 
+:::note[Ein ähnliches Beispiel mit Docker Compose ausprobieren]
+Im [Shoostr-Repository](https://github.com/SuppieRK/Shoostr/blob/main/examples/17-mcp/src/main/java/io/github/suppierk/shoostr/example/mcp/McpExample.java) findest du eine ähnliche Anwendung mit einem MCP-Server und MCP Inspector. Du kannst sie im Stammverzeichnis des Repositorys mit Docker Compose starten:
+
+<Code code="docker compose -f examples/17-mcp/compose.yaml up --build" lang="sh" />
+
+Öffne anschließend [MCP Inspector](http://localhost:6274) und aktiviere `shoostr-mcp`, um die Tools, Ressourcen und Prompts des Servers auszuprobieren. Verwende diese Umgebung nur für die lokale Entwicklung. Mit Strg+C beendest du die Anwendung. Die [README des Beispiels](https://github.com/SuppieRK/Shoostr/tree/main/examples/17-mcp#readme) erklärt, wie du den Port der Anwendung änderst und die Container entfernst.
+:::
+
 Das Tool erfasst den aktuellen Status, lässt den Client die Zielgruppe auswählen und fordert eine darauf abgestimmte Zusammenfassung an. Bei Ablehnung oder Abbruch übernimmt es die Formularantwort ohne anschließendes Sampling. Es prüft akzeptierte Eingaben und lehnt leere, ausschließlich aus Leerraumzeichen bestehende oder nicht als Text vorliegende Zusammenfassungen ab. Der Server wartet höchstens zwei Minuten auf jede Clientantwort. Der Client kann ein kürzeres Zeitlimit setzen.
 
 Nur der aufrufende Client erhält die MCP-Log- und Fortschrittsmeldungen. Mit dem vom Aufrufer übergebenen `progressToken` meldet der Server den Start, die Bestätigung der Zielgruppe und die Fertigstellung der Zusammenfassung. Ohne Token gibt es keine Fortschrittsmeldungen.

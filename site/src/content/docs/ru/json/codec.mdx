@@ -39,6 +39,14 @@ import test from '../../../../../../examples/07-json/src/test/java/io/github/sup
 
 ## Пример
 
+:::note[Запуск этого примера с Docker Compose]
+Этот пример есть в [репозитории Shoostr](https://github.com/SuppieRK/Shoostr/blob/main/examples/07-json/src/main/java/io/github/suppierk/shoostr/example/json/ExampleApplication.java). Его можно запустить из корня репозитория с помощью Docker Compose:
+
+<Code code="docker compose -f examples/07-json/compose.yaml up --build" lang="sh" />
+
+Затем откройте [http://127.0.0.1:8080/help](http://127.0.0.1:8080/help). Чтобы остановить приложение, нажмите Ctrl+C. В [README примера](https://github.com/SuppieRK/Shoostr/tree/main/examples/07-json#readme) описано, как изменить порт для Docker и удалить контейнер.
+:::
+
 `POST /users` возвращает проверенные данные пользователя в формате JSON с кодом `201`. `/help` возвращает обычный текст.
 
 Кодек использует библиотеку `jackson-databind` из Jackson 2. Он вызывает `readValue(...)` для запрошенного класса и `writeValueAsBytes(...)` для отправляемого объекта. Jackson сопоставляет данные с записью `User` без аннотаций, а конструктор записи требует имя, содержащее хотя бы один непробельный символ.

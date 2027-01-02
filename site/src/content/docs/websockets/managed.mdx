@@ -47,6 +47,14 @@ and the [WebSocket origin security model](https://www.rfc-editor.org/rfc/rfc6455
 
 ## Example
 
+:::note[Try a related example with Docker Compose]
+The [Shoostr repository](https://github.com/SuppieRK/Shoostr/blob/main/examples/11-websockets/src/main/java/io/github/suppierk/shoostr/example/websocket/WebSocketExample.java) has a related application with WebSocket endpoints. You can run it with Docker Compose from the repository root:
+
+<Code code="docker compose -f examples/11-websockets/compose.yaml up --build" lang="sh" />
+
+Then open [http://127.0.0.1:8080/](http://127.0.0.1:8080/). The [example’s README](https://github.com/SuppieRK/Shoostr/tree/main/examples/11-websockets#readme) has browser code that connects to the endpoints. It also explains how to change the Docker port and remove the container. Press Ctrl+C to stop the application.
+:::
+
 `/rooms/{room}` stores one text-message counter per connection in a concurrent map.
 
 - Nonblank text increments the counter. The reply includes the room, the new count and the message.

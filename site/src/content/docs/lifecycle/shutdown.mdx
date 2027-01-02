@@ -59,6 +59,14 @@ If no `Error` occurs, `close()` reports shutdown failures through `IOException`.
 
 ## Example
 
+:::note[Run this example with Docker Compose]
+This example is available in the [Shoostr repository](https://github.com/SuppieRK/Shoostr/blob/main/examples/12-lifecycle/src/main/java/io/github/suppierk/shoostr/example/lifecycle/ExampleApplication.java). You can run it with Docker Compose from the repository root:
+
+<Code code="docker compose -f examples/12-lifecycle/compose.yaml up --build" lang="sh" />
+
+Then open [http://127.0.0.1:8080/ready](http://127.0.0.1:8080/ready). Press Ctrl+C to stop the application. The [example’s README](https://github.com/SuppieRK/Shoostr/tree/main/examples/12-lifecycle#readme) explains how to change the Docker port and remove the container.
+:::
+
 `/wait-for-shutdown` returns `200` with `stopping` when it receives the shutdown signal. After 30 seconds without
 a signal, it returns `204`. The `beforeClose` callback wakes waiting handlers while their resources are still available.
 The example registers the caller's `dispose` callback with `afterClose` for final cleanup.

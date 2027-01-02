@@ -29,6 +29,14 @@ import test from '../../../../../../examples/10-streaming/finite/src/test/java/i
 
 ## Пример
 
+:::note[Запуск похожего примера с Docker Compose]
+В [репозитории Shoostr](https://github.com/SuppieRK/Shoostr/blob/main/examples/10-streaming/finite/src/main/java/io/github/suppierk/shoostr/example/streaming/StreamingExample.java) есть похожее приложение с потоковой передачей файла CSV. Его можно запустить из корня репозитория с помощью Docker Compose:
+
+<Code code="docker compose -f examples/10-streaming/finite/compose.yaml up --build" lang="sh" />
+
+Затем откройте [http://127.0.0.1:8080/download](http://127.0.0.1:8080/download). Чтобы остановить приложение, нажмите Ctrl+C. В [README примера](https://github.com/SuppieRK/Shoostr/tree/main/examples/10-streaming/finite#readme) описано, как изменить порт для Docker и удалить контейнер.
+:::
+
 Обработчик `/chunks` принудительно отправляет строку заголовков CSV перед записью двух строк данных. Обработчик `/input` открывает отчёт и передаёт источник данных в `response.input(...)`. При завершении вызова источник закрывается, в том числе при ошибке чтения или записи.
 
 - Работайте с ответом и потоком данных только в потоке выполнения обработчика и только во время его работы. За завершение ответа отвечает Shoostr.

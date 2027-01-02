@@ -29,6 +29,14 @@ Beim Start des Streams werden der gewählte Status und die Header festgeschriebe
 
 ## Beispiel
 
+:::note[Ein ähnliches Beispiel mit Docker Compose ausprobieren]
+Im [Shoostr-Repository](https://github.com/SuppieRK/Shoostr/blob/main/examples/10-streaming/finite/src/main/java/io/github/suppierk/shoostr/example/streaming/StreamingExample.java) findest du eine ähnliche Anwendung mit einem gestreamten CSV-Download. Du kannst sie im Stammverzeichnis des Repositorys mit Docker Compose starten:
+
+<Code code="docker compose -f examples/10-streaming/finite/compose.yaml up --build" lang="sh" />
+
+Öffne anschließend [http://127.0.0.1:8080/download](http://127.0.0.1:8080/download). Mit Strg+C beendest du die Anwendung. Die [README des Beispiels](https://github.com/SuppieRK/Shoostr/tree/main/examples/10-streaming/finite#readme) erklärt, wie du den Port für Docker änderst und den Container entfernst.
+:::
+
 Der Handler für `/chunks` sendet zuerst die CSV-Kopfzeile und schreibt dann zwei Datensätze. Der Handler für `/input` öffnet den Bericht und übergibt die Quelle an `response.input(...)`. Dieser Aufruf schließt die Quelle beim Verlassen der Methode, auch bei Lese- oder Schreibfehlern.
 
 - Verwende die Antwort und den Stream nur im Thread des Handlers, solange dieser aktiv ist. Shoostr übernimmt den Abschluss der Antwort.

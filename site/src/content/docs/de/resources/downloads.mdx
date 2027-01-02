@@ -22,6 +22,14 @@ Wähle den Pfad im Anwendungscode. Prüfe alle Eingaben aus der Anfrage, die den
 
 ## Beispiel
 
+:::note[Dieses Beispiel mit Docker Compose starten]
+Dieses Beispiel findest du im [Shoostr-Repository](https://github.com/SuppieRK/Shoostr/blob/main/examples/09-resources/src/main/java/io/github/suppierk/shoostr/example/resources/ExampleApplication.java). Du kannst es im Stammverzeichnis des Repositorys mit Docker Compose starten:
+
+<Code code="docker compose -f examples/09-resources/compose.yaml up --build" lang="sh" />
+
+Öffne anschließend [http://127.0.0.1:8080/download](http://127.0.0.1:8080/download). Mit Strg+C beendest du die Anwendung. Die [README des Beispiels](https://github.com/SuppieRK/Shoostr/tree/main/examples/09-resources#readme) erklärt, wie du den Port für Docker änderst und den Container entfernst.
+:::
+
 Der Endpunkt `/file` sendet einen CSV-Bericht zur direkten Anzeige. Der Endpunkt `/download` bietet dieselben Bytes als `résumé.csv` an. Beide Endpunkte registrieren `HEAD` explizit, damit Clients nur die Header der Darstellung abrufen können.
 
 Halte die Datei bis zum Ende der Übertragung lesbar und ihren Inhalt unverändert. Shoostr bereitet die Übertragung während der Ausführung des Handlers vor und sendet die Datei erst nach dessen Rückkehr. Der `finally`-Block des Handlers läuft vor der Übertragung. Lösche temporäre Dateien daher erst nach Abschluss der Übertragung.

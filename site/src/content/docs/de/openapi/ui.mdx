@@ -36,6 +36,14 @@ Die festen Zugangsdaten dienen lokalen Tests. Verwende im Betrieb eine echte Pr�
 
 ## Beispiel
 
+:::note[Ein ähnliches Beispiel mit Docker Compose ausprobieren]
+Im [Shoostr-Repository](https://github.com/SuppieRK/Shoostr/blob/main/examples/16-openapi/src/main/java/io/github/suppierk/shoostr/example/openapi/OpenApiExample.java) findest du eine ähnliche Anwendung mit OpenAPI-Dokumenten und Swagger UI. Du kannst sie im Stammverzeichnis des Repositorys mit Docker Compose starten:
+
+<Code code="docker compose -f examples/16-openapi/compose.yaml up --build" lang="sh" />
+
+Öffne anschließend [http://127.0.0.1:8080/docs/](http://127.0.0.1:8080/docs/) und melde dich als `demo` mit dem Passwort `local-only` an. Verwende diese Umgebung nur für die lokale Entwicklung. Mit Strg+C beendest du die Anwendung. Die [README des Beispiels](https://github.com/SuppieRK/Shoostr/tree/main/examples/16-openapi#readme) erklärt, wie du den Port für Docker änderst und den Container entfernst.
+:::
+
 `GET /me` hat eine eigene Routenauthentifizierung. Die Sicherheitsdeklaration in OpenAPI teilt der Oberfläche mit, welche Anmeldedaten die Operation erwartet.
 
 - Gib die API-Zugangsdaten ausdrücklich über **Authorize** ein. Nach dem Neuladen der Seite musst du sie erneut eingeben.

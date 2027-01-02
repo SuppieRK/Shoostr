@@ -39,6 +39,14 @@ Keep the selected file available and stable until the transfer completes. See [f
 
 ## Example
 
+:::note[Try a related example with Docker Compose]
+The [Shoostr repository](https://github.com/SuppieRK/Shoostr/blob/main/examples/09-resources/src/main/java/io/github/suppierk/shoostr/example/resources/ExampleApplication.java) has a related application with a CSV file. You can run it with Docker Compose from the repository root:
+
+<Code code="docker compose -f examples/09-resources/compose.yaml up --build" lang="sh" />
+
+Then open [http://127.0.0.1:8080/file](http://127.0.0.1:8080/file). Shoostr generates a weak ETag for this file instead of using the strong one shown below. Press Ctrl+C to stop the application. The [example’s README](https://github.com/SuppieRK/Shoostr/tree/main/examples/09-resources#readme) explains how to change the Docker port and remove the container.
+:::
+
 The example serves one fixed file revision. It sets the strong ETag `"revision-1"` before selecting the file
 so a client can send that tag in `If-Range`.
 

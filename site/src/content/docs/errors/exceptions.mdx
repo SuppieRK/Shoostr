@@ -43,6 +43,14 @@ A scope mapping covers every endpoint in the scope, including endpoints register
 
 ## Example
 
+:::note[Run this example with Docker Compose]
+This example is available in the [Shoostr repository](https://github.com/SuppieRK/Shoostr/blob/main/examples/08-errors/src/main/java/io/github/suppierk/shoostr/example/errors/ExampleApplication.java). You can run it with Docker Compose from the repository root:
+
+<Code code="docker compose -f examples/08-errors/compose.yaml up --build" lang="sh" />
+
+The [example’s README](https://github.com/SuppieRK/Shoostr/tree/main/examples/08-errors#readme) shows a request to send. It also explains how to change the Docker port and remove the container. Press Ctrl+C to stop the application.
+:::
+
 When `/checkout` fails, Shoostr discards its staged body and private header before the application renderer
 writes the error response. The `/number` handler lets `NumberFormatException` reach its specific renderer.
 The `/recover` handler catches that exception itself. The built-in and unhandled routes show the default

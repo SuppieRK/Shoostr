@@ -35,6 +35,14 @@ import test from '../../../../../../examples/08-errors/src/test/java/io/github/s
 
 ## 示例
 
+:::note[使用 Docker Compose 运行此示例]
+[Shoostr 仓库](https://github.com/SuppieRK/Shoostr/blob/main/examples/08-errors/src/main/java/io/github/suppierk/shoostr/example/errors/ExampleApplication.java)中提供了此示例。你可以在仓库根目录使用 Docker Compose 运行它：
+
+<Code code="docker compose -f examples/08-errors/compose.yaml up --build" lang="sh" />
+
+[示例的 README](https://github.com/SuppieRK/Shoostr/tree/main/examples/08-errors#readme)提供了可发送的请求，并说明如何更改 Docker 端口和删除容器。按 Ctrl+C 停止应用。
+:::
+
 `/checkout` 失败时，Shoostr 会先丢弃其暂存的响应体和私有响应头，再由应用级渲染器写入错误响应。`/number` 处理器让 `NumberFormatException` 传递到专用的渲染器。`/recover` 处理器自行捕获该异常。内置异常路由和未处理异常路由展示默认的错误响应。
 
 发送状态码和响应头即提交响应。此后，状态码、响应头和已发送的响应体字节都无法再更改。

@@ -31,6 +31,14 @@ WebSocket 以 HTTP 握手开始，随后在同一个连接上双向传输消息�
 
 ## 示例
 
+:::note[使用 Docker Compose 体验相关示例]
+[Shoostr 仓库](https://github.com/SuppieRK/Shoostr/blob/main/examples/11-websockets/src/main/java/io/github/suppierk/shoostr/example/websocket/WebSocketExample.java)中提供了一个相关应用，包含 WebSocket 端点。你可以在仓库根目录使用 Docker Compose 运行它：
+
+<Code code="docker compose -f examples/11-websockets/compose.yaml up --build" lang="sh" />
+
+然后打开 [http://127.0.0.1:8080/](http://127.0.0.1:8080/)。[示例的 README](https://github.com/SuppieRK/Shoostr/tree/main/examples/11-websockets#readme)提供了连接这些端点的浏览器代码，并说明如何更改 Docker 端口和删除容器。按 Ctrl+C 停止应用。
+:::
+
 `/rooms/{room}` 在并发 Map 中为每个连接存储一个文本消息计数器。
 
 - 非空白文本会使计数器加一。回复包含房间名、新的计数和消息。

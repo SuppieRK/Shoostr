@@ -35,6 +35,14 @@ Los formularios codificados en URL usan el mismo cuerpo almacenado en búfer que
 
 ## Ejemplo
 
+:::note[Ejecutar este ejemplo con Docker Compose]
+Este ejemplo está disponible en el [repositorio de Shoostr](https://github.com/SuppieRK/Shoostr/blob/main/examples/05-bodies/src/main/java/io/github/suppierk/shoostr/example/bodies/ExampleApplication.java). Puedes ejecutarlo con Docker Compose desde la raíz del repositorio:
+
+<Code code="docker compose -f examples/05-bodies/compose.yaml up --build" lang="sh" />
+
+El [README del ejemplo](https://github.com/SuppieRK/Shoostr/tree/main/examples/05-bodies#readme) muestra una solicitud que puedes enviar. También explica cómo cambiar el puerto de Docker y eliminar el contenedor. Pulsa Ctrl+C para detener la aplicación.
+:::
+
 El endpoint `/text` lee UTF-8, `/latin1` selecciona ISO-8859-1 explícitamente y `/bytes` devuelve los bytes recibidos. El endpoint `/form` lee el texto original y los campos de formulario decodificados del mismo cuerpo almacenado en búfer. Consulta [parámetros de solicitud](../../request/parameters/) para el acceso habitual a la consulta y a los formularios.
 
 Este ejemplo establece en `Options` un límite de 64 bytes por solicitud y de cuatro pares nombre-valor. El límite de pares se aplica por separado a la consulta y al formulario codificado en URL. Cada aparición de un nombre repetido cuenta como un par independiente.

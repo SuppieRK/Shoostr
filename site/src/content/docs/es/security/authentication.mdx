@@ -33,6 +33,14 @@ Usa el [`Lifecycle` que recibe el callback de configuración de la ruta o el gru
 
 ## Ejemplo
 
+:::note[Probar un ejemplo similar con Docker Compose]
+El [repositorio de Shoostr](https://github.com/SuppieRK/Shoostr/blob/main/examples/14-security/src/main/java/io/github/suppierk/shoostr/example/authentication/AuthenticationExample.java) incluye una aplicación similar con rutas públicas y protegidas. Puedes ejecutarla con Docker Compose desde la raíz del repositorio:
+
+<Code code="docker compose -f examples/14-security/compose.yaml up --build" lang="sh" />
+
+Después, abre [http://127.0.0.1:8080/private/me](http://127.0.0.1:8080/private/me) e inicia sesión como `demo` con la contraseña `local-only`. Usa este entorno solo para el desarrollo local. Pulsa Ctrl+C para detener la aplicación. El [README del ejemplo](https://github.com/SuppieRK/Shoostr/tree/main/examples/14-security#readme) explica cómo cambiar el puerto de Docker y eliminar el contenedor.
+:::
+
 El ejemplo protege el grupo `/private` y comprueba la identidad `admin` en uno de sus endpoints.
 
 | Ruta | Acceso |

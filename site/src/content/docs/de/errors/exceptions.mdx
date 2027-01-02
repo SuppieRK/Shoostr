@@ -35,6 +35,14 @@ Die Zuordnung gilt für alle Endpunkte des Bereichs, auch für die weiter vorn i
 
 ## Beispiel
 
+:::note[Dieses Beispiel mit Docker Compose starten]
+Dieses Beispiel findest du im [Shoostr-Repository](https://github.com/SuppieRK/Shoostr/blob/main/examples/08-errors/src/main/java/io/github/suppierk/shoostr/example/errors/ExampleApplication.java). Du kannst es im Stammverzeichnis des Repositorys mit Docker Compose starten:
+
+<Code code="docker compose -f examples/08-errors/compose.yaml up --build" lang="sh" />
+
+Die [README des Beispiels](https://github.com/SuppieRK/Shoostr/tree/main/examples/08-errors#readme) zeigt eine passende Anfrage. Sie erklärt auch, wie du den Port für Docker änderst und den Container entfernst. Mit Strg+C beendest du die Anwendung.
+:::
+
 Schlägt `/checkout` fehl, verwirft Shoostr den vorbereiteten Body und den internen Header, bevor der anwendungsweite Renderer die Fehlerantwort schreibt. Der Handler für `/number` reicht `NumberFormatException` an den zuständigen Renderer weiter. Der Handler für `/recover` fängt diese Ausnahme selbst ab. Die Routen mit eingebauter und unbehandelter Ausnahme zeigen die Standardfehlerantworten.
 
 Mit dem Versand von Status und Headern wird die Antwort festgeschrieben. Danach lassen sich Status, Header und bereits gesendete Bytes des Bodys nicht mehr ändern.

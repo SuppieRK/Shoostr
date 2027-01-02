@@ -33,6 +33,14 @@ Consultez le guide sur la [correspondance des chemins](../../routing/patterns/) 
 
 ## Exemple
 
+:::note[Lancer cet exemple avec Docker Compose]
+Cet exemple est disponible dans le [dépôt de Shoostr](https://github.com/SuppieRK/Shoostr/blob/main/examples/04-request/src/main/java/io/github/suppierk/shoostr/example/request/ExampleApplication.java). Vous pouvez le lancer avec Docker Compose à la racine du dépôt :
+
+<Code code="docker compose -f examples/04-request/compose.yaml up --build" lang="sh" />
+
+Ouvrez ensuite [http://127.0.0.1:8080/search/books?tag=java](http://127.0.0.1:8080/search/books?tag=java). Appuyez sur Ctrl+C pour arrêter l’application. Le [README de l’exemple](https://github.com/SuppieRK/Shoostr/tree/main/examples/04-request#readme) explique comment changer le port utilisé avec Docker et supprimer le conteneur.
+:::
+
 Le gestionnaire `GET` lit la catégorie et les étiquettes de recherche. Le gestionnaire `POST` lit les étiquettes dans le corps encodé en URL et indique séparément celles qui figurent dans la chaîne de requête. Envoyez les données du formulaire au format `application/x-www-form-urlencoded` sans paramètre de jeu de caractères ou avec une déclaration UTF-8 prise en charge.
 
 Le premier accès à un paramètre de la chaîne de requête ou à un champ de formulaire encodé en URL valide l’ensemble de la chaîne ou du formulaire. Une seule valeur mal formée entraîne le rejet de l’ensemble, même si vous avez demandé un autre nom. Shoostr renvoie `400` si l’encodage est incorrect ou si les paires sont trop nombreuses, et `413` si le corps du formulaire dépasse la taille maximale. Un type de contenu absent ou non pris en charge, ou un jeu de caractères non pris en charge, entraîne une réponse `415`. La couche de transport peut rejeter les requêtes non valides avant l’exécution de ces accesseurs.

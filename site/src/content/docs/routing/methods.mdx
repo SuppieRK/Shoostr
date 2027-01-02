@@ -31,6 +31,14 @@ Register WebSocket handshakes with the [WebSocket APIs](../../websockets/managed
 
 ## Example
 
+:::note[Run this example with Docker Compose]
+This example is available in the [Shoostr repository](https://github.com/SuppieRK/Shoostr/blob/main/examples/03-routing/src/main/java/io/github/suppierk/shoostr/example/routing/ExampleApplication.java). You can run it with Docker Compose from the repository root:
+
+<Code code="docker compose -f examples/03-routing/compose.yaml up --build" lang="sh" />
+
+Then open [http://127.0.0.1:8080/notes](http://127.0.0.1:8080/notes). Press Ctrl+C to stop the application. The [example’s README](https://github.com/SuppieRK/Shoostr/tree/main/examples/03-routing#readme) explains how to change the Docker port and remove the container.
+:::
+
 The example registers seven methods at `/notes` before startup. The `HEAD` handler sets `X-Notes-Mode` and returns an empty body. The `OPTIONS` handler returns `204` and sets `Allow` to the methods registered at `/notes`.
 
 Use `route(...)` for methods without a convenience helper. The example passes the method token `HttpMethods.PROPFIND` to register `/properties`. The string overload accepts recognized, case-sensitive method names. It accepts `"PROPFIND"` and rejects `"get"` and `"FETCH"` with `IllegalArgumentException` during registration.

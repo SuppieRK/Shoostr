@@ -39,6 +39,14 @@ use [multipart fields and files](../../bodies/multipart/) for file uploads.
 
 ## Example
 
+:::note[Run this example with Docker Compose]
+This example is available in the [Shoostr repository](https://github.com/SuppieRK/Shoostr/blob/main/examples/04-request/src/main/java/io/github/suppierk/shoostr/example/request/ExampleApplication.java). You can run it with Docker Compose from the repository root:
+
+<Code code="docker compose -f examples/04-request/compose.yaml up --build" lang="sh" />
+
+Then open [http://127.0.0.1:8080/search/books?tag=java](http://127.0.0.1:8080/search/books?tag=java). Press Ctrl+C to stop the application. The [example’s README](https://github.com/SuppieRK/Shoostr/tree/main/examples/04-request#readme) explains how to change the Docker port and remove the container.
+:::
+
 The `GET` handler reads the category and search tags,
 while the `POST` handler reads tags from a URL-encoded body and reports query tags separately.
 Send form input as `application/x-www-form-urlencoded`,

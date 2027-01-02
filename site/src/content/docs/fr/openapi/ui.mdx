@@ -36,6 +36,14 @@ Les identifiants fixes sont réservés aux tests locaux. Pour le déploiement, u
 
 ## Exemple
 
+:::note[Essayer un exemple similaire avec Docker Compose]
+Le [dépôt de Shoostr](https://github.com/SuppieRK/Shoostr/blob/main/examples/16-openapi/src/main/java/io/github/suppierk/shoostr/example/openapi/OpenApiExample.java) contient une application similaire avec des documents OpenAPI et Swagger UI. Vous pouvez la lancer avec Docker Compose à la racine du dépôt :
+
+<Code code="docker compose -f examples/16-openapi/compose.yaml up --build" lang="sh" />
+
+Ouvrez ensuite [http://127.0.0.1:8080/docs/](http://127.0.0.1:8080/docs/) et connectez-vous en tant que `demo` avec le mot de passe `local-only`. Réservez cet environnement au développement local. Appuyez sur Ctrl+C pour arrêter l’application. Le [README de l’exemple](https://github.com/SuppieRK/Shoostr/tree/main/examples/16-openapi#readme) explique comment changer le port utilisé avec Docker et supprimer le conteneur.
+:::
+
 `GET /me` possède sa propre authentification de route. La déclaration de sécurité OpenAPI indique à l’interface quels identifiants l’opération attend.
 
 - Utilisez **Authorize** pour fournir explicitement les identifiants de l’API. Saisissez-les de nouveau après avoir rechargé la page.

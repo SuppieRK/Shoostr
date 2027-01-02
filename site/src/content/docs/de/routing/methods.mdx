@@ -31,6 +31,14 @@ Registriere WebSocket-Handshakes über die [WebSocket-APIs](../../websockets/man
 
 ## Beispiel
 
+:::note[Dieses Beispiel mit Docker Compose starten]
+Dieses Beispiel findest du im [Shoostr-Repository](https://github.com/SuppieRK/Shoostr/blob/main/examples/03-routing/src/main/java/io/github/suppierk/shoostr/example/routing/ExampleApplication.java). Du kannst es im Stammverzeichnis des Repositorys mit Docker Compose starten:
+
+<Code code="docker compose -f examples/03-routing/compose.yaml up --build" lang="sh" />
+
+Öffne anschließend [http://127.0.0.1:8080/notes](http://127.0.0.1:8080/notes). Mit Strg+C beendest du die Anwendung. Die [README des Beispiels](https://github.com/SuppieRK/Shoostr/tree/main/examples/03-routing#readme) erklärt, wie du den Port für Docker änderst und den Container entfernst.
+:::
+
 Das Beispiel registriert vor dem Start sieben Methoden für `/notes`. Der `HEAD`-Handler setzt `X-Notes-Mode` und gibt einen leeren Body zurück. Der `OPTIONS`-Handler gibt `204` zurück und führt in `Allow` die für `/notes` registrierten Methoden auf.
 
 Verwende `route(...)` für Methoden ohne eigene Hilfsmethode. Das Beispiel übergibt zur Registrierung von `/properties` die Konstante `HttpMethods.PROPFIND`. Die String-Überladung akzeptiert bekannte Methodennamen in exakter Groß- und Kleinschreibung. Sie akzeptiert `"PROPFIND"` und lehnt `"get"` und `"FETCH"` bei der Registrierung mit einer `IllegalArgumentException` ab.

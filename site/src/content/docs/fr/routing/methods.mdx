@@ -31,6 +31,14 @@ Utilisez les [API WebSocket](../../websockets/managed/) pour enregistrer les dem
 
 ## Exemple
 
+:::note[Lancer cet exemple avec Docker Compose]
+Cet exemple est disponible dans le [dépôt de Shoostr](https://github.com/SuppieRK/Shoostr/blob/main/examples/03-routing/src/main/java/io/github/suppierk/shoostr/example/routing/ExampleApplication.java). Vous pouvez le lancer avec Docker Compose à la racine du dépôt :
+
+<Code code="docker compose -f examples/03-routing/compose.yaml up --build" lang="sh" />
+
+Ouvrez ensuite [http://127.0.0.1:8080/notes](http://127.0.0.1:8080/notes). Appuyez sur Ctrl+C pour arrêter l’application. Le [README de l’exemple](https://github.com/SuppieRK/Shoostr/tree/main/examples/03-routing#readme) explique comment changer le port utilisé avec Docker et supprimer le conteneur.
+:::
+
 L’exemple enregistre sept méthodes sur `/notes` avant le démarrage. Le gestionnaire `HEAD` définit `X-Notes-Mode` et renvoie un corps vide. Le gestionnaire `OPTIONS` renvoie `204` et indique dans `Allow` les méthodes enregistrées sur `/notes`.
 
 Utilisez `route(...)` pour les méthodes qui ne disposent pas d’un raccourci dédié. Dans cet exemple, on passe la constante `HttpMethods.PROPFIND` pour enregistrer `/properties`. La surcharge qui prend une chaîne de caractères accepte les noms de méthodes reconnus et respecte la casse. Lors de l’enregistrement, elle accepte `"PROPFIND"` et rejette `"get"` et `"FETCH"` en levant une exception `IllegalArgumentException`.

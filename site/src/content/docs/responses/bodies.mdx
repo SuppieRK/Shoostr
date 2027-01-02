@@ -38,6 +38,14 @@ when the client can reuse its existing representation.
 
 ## Example
 
+:::note[Run this example with Docker Compose]
+This example is available in the [Shoostr repository](https://github.com/SuppieRK/Shoostr/blob/main/examples/06-responses/src/main/java/io/github/suppierk/shoostr/example/responses/ExampleApplication.java). You can run it with Docker Compose from the repository root:
+
+<Code code="docker compose -f examples/06-responses/compose.yaml up --build" lang="sh" />
+
+Then open [http://127.0.0.1:8080/message](http://127.0.0.1:8080/message). Press Ctrl+C to stop the application. The [example’s README](https://github.com/SuppieRK/Shoostr/tree/main/examples/06-responses#readme) explains how to change the Docker port and remove the container.
+:::
+
 The messages endpoint returns `201` with UTF-8 text, while `/bytes` sends binary data and `/latin1`
 uses the text helper to select ISO-8859-1.
 The DELETE handler returns `204`; the matching `GET` and `HEAD` handlers for `/message` select the same representation,

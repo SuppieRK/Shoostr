@@ -39,6 +39,14 @@ A file lookup on a non-multipart request returns empty without claiming its inpu
 
 ## Example
 
+:::note[Run this example with Docker Compose]
+This example is available in the [Shoostr repository](https://github.com/SuppieRK/Shoostr/blob/main/examples/05-bodies/src/main/java/io/github/suppierk/shoostr/example/bodies/ExampleApplication.java). You can run it with Docker Compose from the repository root:
+
+<Code code="docker compose -f examples/05-bodies/compose.yaml up --build" lang="sh" />
+
+The [example’s README](https://github.com/SuppieRK/Shoostr/tree/main/examples/05-bodies#readme) shows a request to send. It also explains how to change the Docker port and remove the container. Press Ctrl+C to stop the application.
+:::
+
 The `/text` endpoint reads UTF-8, `/latin1` selects ISO-8859-1 explicitly, and `/bytes` sends the input bytes back.
 The `/form` endpoint reads the original text and the decoded form fields from the same buffered body.
 See [request parameters](../../request/parameters/) for ordinary query and form access.

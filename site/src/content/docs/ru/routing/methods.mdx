@@ -31,6 +31,14 @@ import test from '../../../../../../examples/03-routing/src/test/java/io/github/
 
 ## Пример
 
+:::note[Запуск этого примера с Docker Compose]
+Этот пример есть в [репозитории Shoostr](https://github.com/SuppieRK/Shoostr/blob/main/examples/03-routing/src/main/java/io/github/suppierk/shoostr/example/routing/ExampleApplication.java). Его можно запустить из корня репозитория с помощью Docker Compose:
+
+<Code code="docker compose -f examples/03-routing/compose.yaml up --build" lang="sh" />
+
+Затем откройте [http://127.0.0.1:8080/notes](http://127.0.0.1:8080/notes). Чтобы остановить приложение, нажмите Ctrl+C. В [README примера](https://github.com/SuppieRK/Shoostr/tree/main/examples/03-routing#readme) описано, как изменить порт для Docker и удалить контейнер.
+:::
+
 Перед запуском приложение регистрирует семь методов для `/notes`. Обработчик `HEAD` задаёт `X-Notes-Mode` и возвращает пустое тело. Обработчик `OPTIONS` возвращает `204` и перечисляет в заголовке `Allow` методы, зарегистрированные для `/notes`.
 
 Используйте `route(...)` для методов HTTP, у которых нет отдельного метода регистрации. В примере передают константу `HttpMethods.PROPFIND` для регистрации пути `/properties`. Перегруженный вариант со строковым аргументом принимает известные имена методов с учётом регистра. При регистрации он принимает `"PROPFIND"`, а для `"get"` и `"FETCH"` выбрасывает `IllegalArgumentException`.

@@ -36,6 +36,14 @@ UI 处理器提供四个预先准备好的资源：位于 `/docs/` 的 HTML 页�
 
 ## 示例
 
+:::note[使用 Docker Compose 体验相关示例]
+[Shoostr 仓库](https://github.com/SuppieRK/Shoostr/blob/main/examples/16-openapi/src/main/java/io/github/suppierk/shoostr/example/openapi/OpenApiExample.java)中提供了一个相关应用，包含 OpenAPI 文档和 Swagger UI。你可以在仓库根目录使用 Docker Compose 运行它：
+
+<Code code="docker compose -f examples/16-openapi/compose.yaml up --build" lang="sh" />
+
+然后打开 [http://127.0.0.1:8080/docs/](http://127.0.0.1:8080/docs/)，使用用户名 `demo` 和密码 `local-only` 登录。此环境仅用于本地开发。按 Ctrl+C 停止应用。如何更改 Docker 端口和删除容器，请参阅[示例的 README](https://github.com/SuppieRK/Shoostr/tree/main/examples/16-openapi#readme)。
+:::
+
 `GET /me` 有自己的路由身份验证。OpenAPI 安全声明告诉 UI 该操作需要哪些凭据。
 
 - 使用 **Authorize** 显式提供 API 凭据。重新加载页面后，需要再次输入。

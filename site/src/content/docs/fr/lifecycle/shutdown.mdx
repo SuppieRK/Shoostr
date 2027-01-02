@@ -50,6 +50,14 @@ Après le nettoyage, Shoostr relance la première `Error` et conserve les autres
 
 ## Exemple
 
+:::note[Lancer cet exemple avec Docker Compose]
+Cet exemple est disponible dans le [dépôt de Shoostr](https://github.com/SuppieRK/Shoostr/blob/main/examples/12-lifecycle/src/main/java/io/github/suppierk/shoostr/example/lifecycle/ExampleApplication.java). Vous pouvez le lancer avec Docker Compose à la racine du dépôt :
+
+<Code code="docker compose -f examples/12-lifecycle/compose.yaml up --build" lang="sh" />
+
+Ouvrez ensuite [http://127.0.0.1:8080/ready](http://127.0.0.1:8080/ready). Appuyez sur Ctrl+C pour arrêter l’application. Le [README de l’exemple](https://github.com/SuppieRK/Shoostr/tree/main/examples/12-lifecycle#readme) explique comment changer le port utilisé avec Docker et supprimer le conteneur.
+:::
+
 `/wait-for-shutdown` renvoie `200` avec `stopping` lorsqu’il reçoit le signal d’arrêt. Après 30 secondes sans signal, il renvoie `204`. La fonction de rappel `beforeClose` réveille les gestionnaires en attente pendant que leurs ressources sont encore disponibles. L’exemple enregistre la fonction `dispose` de l’appelant avec `afterClose` pour le nettoyage final.
 
 <Code code={application} lang="java" title="ShutdownExample.java" />

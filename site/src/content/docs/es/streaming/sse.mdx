@@ -32,6 +32,14 @@ Cuando un cliente se reconecte, lee su cabecera `Last-Event-ID` de la `Request`.
 
 ## Ejemplo
 
+:::note[Probar un ejemplo similar con Docker Compose]
+El [repositorio de Shoostr](https://github.com/SuppieRK/Shoostr/blob/main/examples/10-streaming/sse/src/main/java/io/github/suppierk/shoostr/example/sse/SseExample.java) incluye una aplicación similar con varios flujos de eventos. Puedes ejecutarla con Docker Compose desde la raíz del repositorio:
+
+<Code code="docker compose -f examples/10-streaming/sse/compose.yaml up --build" lang="sh" />
+
+Después, abre [http://127.0.0.1:8080/progress](http://127.0.0.1:8080/progress). Pulsa Ctrl+C para detener la aplicación. El [README del ejemplo](https://github.com/SuppieRK/Shoostr/tree/main/examples/10-streaming/sse#readme) explica cómo cambiar el puerto de Docker y eliminar el contenedor.
+:::
+
 - `/events` envía datos, un comentario, una señal de actividad y eventos con nombre, ID e indicación de reintento. El manejador envía las mismas tramas de demostración en cada solicitud, por lo que un navegador que se reconecte puede volver a recibirlas.
 - `/replay` usa `Last-Event-ID` como cursor en una fuente fija de tres entradas.
 

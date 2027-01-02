@@ -39,6 +39,14 @@ in the history your application keeps. Your application decides which cursors to
 
 ## Example
 
+:::note[Try a related example with Docker Compose]
+The [Shoostr repository](https://github.com/SuppieRK/Shoostr/blob/main/examples/10-streaming/sse/src/main/java/io/github/suppierk/shoostr/example/sse/SseExample.java) has a related application with several event streams. You can run it with Docker Compose from the repository root:
+
+<Code code="docker compose -f examples/10-streaming/sse/compose.yaml up --build" lang="sh" />
+
+Then open [http://127.0.0.1:8080/progress](http://127.0.0.1:8080/progress). Press Ctrl+C to stop the application. The [example’s README](https://github.com/SuppieRK/Shoostr/tree/main/examples/10-streaming/sse#readme) explains how to change the Docker port and remove the container.
+:::
+
 - `/events` sends data, a comment, a heartbeat and named events with IDs and a retry hint. The handler sends
   the same demonstration frames on each request, so a reconnecting browser can receive them again.
 - `/replay` uses `Last-Event-ID` as a cursor into a fixed three-entry feed.

@@ -32,6 +32,14 @@ Tant que le flux est ouvert, la tâche du gestionnaire reste occupée. Pour les 
 
 ## Exemple
 
+:::note[Essayer un exemple similaire avec Docker Compose]
+Le [dépôt de Shoostr](https://github.com/SuppieRK/Shoostr/blob/main/examples/10-streaming/sse/src/main/java/io/github/suppierk/shoostr/example/sse/SseExample.java) contient une application similaire avec plusieurs flux d’événements. Vous pouvez la lancer avec Docker Compose à la racine du dépôt :
+
+<Code code="docker compose -f examples/10-streaming/sse/compose.yaml up --build" lang="sh" />
+
+Ouvrez ensuite [http://127.0.0.1:8080/progress](http://127.0.0.1:8080/progress). Appuyez sur Ctrl+C pour arrêter l’application. Le [README de l’exemple](https://github.com/SuppieRK/Shoostr/tree/main/examples/10-streaming/sse#readme) explique comment changer le port utilisé avec Docker et supprimer le conteneur.
+:::
+
 - `/events` envoie des données, un commentaire, un signal de maintien de connexion et des événements nommés assortis d’identifiants et d’un délai de reconnexion suggéré. Le gestionnaire envoie les mêmes trames de démonstration à chaque requête. Un navigateur qui se reconnecte peut donc les recevoir à nouveau.
 - `/replay` utilise `Last-Event-ID` comme curseur dans un flux fixe de trois entrées.
 

@@ -77,6 +77,14 @@ La [référence du cycle de vie des requêtes](../../lifecycle/hooks/) explique 
 
 ## Exemple
 
+:::note[Lancer cet exemple avec Docker Compose]
+Cet exemple est disponible dans le [dépôt de Shoostr](https://github.com/SuppieRK/Shoostr/blob/main/examples/13-extensions/src/main/java/io/github/suppierk/shoostr/example/extensions/ExampleApplication.java). Vous pouvez le lancer avec Docker Compose à la racine du dépôt :
+
+<Code code="docker compose -f examples/13-extensions/compose.yaml up --build" lang="sh" />
+
+Ouvrez ensuite [http://127.0.0.1:8080/catalog](http://127.0.0.1:8080/catalog). Appuyez sur Ctrl+C pour arrêter l’application. Le [README de l’exemple](https://github.com/SuppieRK/Shoostr/tree/main/examples/13-extensions#readme) explique comment changer le port utilisé avec Docker et supprimer le conteneur.
+:::
+
 `RouteCatalogExample.application(BooleanSupplier previewAvailable)` sélectionne le catalogue par défaut pour toute l’application avant d’enregistrer les routes. `RouteCatalog` copie la description pour chaque portée et reçoit par `onRoute(...)` la méthode, le modèle de chemin composé et l’indicateur de condition. Sa méthode `beforeStart()` produit un instantané textuel. Les requêtes vers `/catalog` lisent directement cet instantané.
 
 | Route | Comportement dans le catalogue |

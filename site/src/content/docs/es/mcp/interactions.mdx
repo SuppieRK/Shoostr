@@ -27,6 +27,14 @@ Esta demostración pública solo comparte un estado del servicio que no es secre
 
 ## Ejemplo
 
+:::note[Probar un ejemplo similar con Docker Compose]
+El [repositorio de Shoostr](https://github.com/SuppieRK/Shoostr/blob/main/examples/17-mcp/src/main/java/io/github/suppierk/shoostr/example/mcp/McpExample.java) incluye una aplicación similar con un servidor MCP y MCP Inspector. Puedes ejecutarla con Docker Compose desde la raíz del repositorio:
+
+<Code code="docker compose -f examples/17-mcp/compose.yaml up --build" lang="sh" />
+
+Después, abre [MCP Inspector](http://localhost:6274) y activa `shoostr-mcp` para probar las herramientas, los recursos y los prompts del servidor. Usa este entorno solo para el desarrollo local. Pulsa Ctrl+C para detener la aplicación. El [README del ejemplo](https://github.com/SuppieRK/Shoostr/tree/main/examples/17-mcp#readme) explica cómo cambiar el puerto de la aplicación y eliminar los contenedores.
+:::
+
 La herramienta captura el estado actual, pide al cliente que elija una audiencia y solicita un resumen según esa elección. Si el formulario se rechaza o se cancela, conserva esa respuesta y no realiza el muestreo. Valida los datos aceptados y rechaza un resumen en blanco o que no sea texto. El servidor espera cada respuesta del cliente un máximo de dos minutos. El cliente puede imponer un tiempo de espera más corto.
 
 Las notificaciones de registro y de progreso de MCP se envían al cliente que inició la llamada, no a todas las sesiones. El progreso usa el `progressToken` proporcionado por quien llama, con avisos al empezar, al aceptar la audiencia y al completar el resumen. Una llamada sin ese token no genera notificaciones de progreso.

@@ -32,6 +32,14 @@ Model Context Protocol（MCP）クライアントが検出して利用できる�
 
 ## 実装例
 
+:::note[Docker Compose で関連する例を試す]
+[Shoostr のリポジトリ](https://github.com/SuppieRK/Shoostr/blob/main/examples/17-mcp/src/main/java/io/github/suppierk/shoostr/example/mcp/McpExample.java)には、MCP サーバーと MCP Inspector を備えた関連アプリケーションがあります。リポジトリのルートで Docker Compose を使って実行できます。
+
+<Code code="docker compose -f examples/17-mcp/compose.yaml up --build" lang="sh" />
+
+起動したら [MCP Inspector](http://localhost:6274) を開き、`shoostr-mcp` を有効にして、サーバーのツール、リソース、プロンプトを試します。この環境はローカルでの開発にのみ使用してください。アプリケーションを停止するには Ctrl+C を押します。アプリケーションのポートの変更方法とコンテナーの削除方法については、[この例の README](https://github.com/SuppieRK/Shoostr/tree/main/examples/17-mcp#readme) を参照してください。
+:::
+
 どちらのファクトリーも同じ固定のカタログを公開します。`greet` ツールは `Hello from Shoostr` を返し、`guide://start` はコンテキストを提供し、`explain` はプロンプトメッセージを返します。アプリケーションに合うほうを選んでください。同期コールバックはネイティブの結果を直接返し、非同期コールバックは Reactor の `Mono` を返します。サーバーが提供する機能を宣言してください。このカタログでは、購読とカタログ変更通知を無効にしています。
 
 公開用のポリシーは、`Origin` ヘッダーのないブラウザー以外のクライアントを受け入れます。ヘッダーがある場合は `https://client.example` だけを許可します。Shoostr は認証の前にオリジンを確認します。カタログには公開データしか含まれないため、この例では共有のセッション所有者を 1 つ使い、トークンの有効期限は設定しません。非公開の操作については、[MCP の識別情報、権限、セッションを保護する](../security/)を参照してください。サンプリング、入力要求、購読については、[MCP クライアントに入力を求め、リソースの購読を有効にする](../interactions/)を参照してください。

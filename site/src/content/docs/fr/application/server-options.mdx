@@ -66,6 +66,14 @@ Vous pouvez charger `Options` depuis une configuration externe et personnaliser 
 
 ## Exemple
 
+:::note[Lancer cet exemple avec Docker Compose]
+Cet exemple est disponible dans le [dépôt de Shoostr](https://github.com/SuppieRK/Shoostr/blob/main/examples/02-application/src/main/java/io/github/suppierk/shoostr/example/application/ExampleApplication.java). Vous pouvez le lancer avec Docker Compose à la racine du dépôt :
+
+<Code code="docker compose -f examples/02-application/compose.yaml up --build" lang="sh" />
+
+Le [README de l’exemple](https://github.com/SuppieRK/Shoostr/tree/main/examples/02-application#readme) montre une requête à envoyer. Il explique aussi comment changer le port utilisé avec Docker et supprimer le conteneur. Appuyez sur Ctrl+C pour arrêter l’application.
+:::
+
 `ServerOptionsExample.application(String host, int port)` configure l’écouteur et enregistre `POST /echo` pour renvoyer le texte reçu dans le corps. La méthode renvoie une application non démarrée. L’appelant peut terminer sa configuration avant le démarrage et se charge de la fermer.
 
 - `setMaxRequestHeaderBytes(1024)` fixe la limite des en-têtes de requête. L’analyseur HTTP rejette avec `431` les en-têtes trop volumineux avant l’exécution du gestionnaire du point de terminaison.

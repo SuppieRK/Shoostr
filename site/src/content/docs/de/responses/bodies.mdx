@@ -27,6 +27,14 @@ Setze bei `204`, `205` und `304` keinen Body. Außer bei `HEAD` lehnt Shoostr be
 
 ## Beispiel
 
+:::note[Dieses Beispiel mit Docker Compose starten]
+Dieses Beispiel findest du im [Shoostr-Repository](https://github.com/SuppieRK/Shoostr/blob/main/examples/06-responses/src/main/java/io/github/suppierk/shoostr/example/responses/ExampleApplication.java). Du kannst es im Stammverzeichnis des Repositorys mit Docker Compose starten:
+
+<Code code="docker compose -f examples/06-responses/compose.yaml up --build" lang="sh" />
+
+Öffne anschließend [http://127.0.0.1:8080/message](http://127.0.0.1:8080/message). Mit Strg+C beendest du die Anwendung. Die [README des Beispiels](https://github.com/SuppieRK/Shoostr/tree/main/examples/06-responses#readme) erklärt, wie du den Port für Docker änderst und den Container entfernst.
+:::
+
 Der Nachrichtenendpunkt gibt `201` mit UTF-8-Text zurück. `/bytes` sendet Binärdaten und `/latin1` wählt über die Texthilfsmethode ISO-8859-1 aus. Der DELETE-Handler gibt `204` zurück. Die Handler für `GET` und `HEAD` unter `/message` wählen dieselbe Darstellung, wobei HEAD die Übertragung des Bodys unterdrückt.
 
 Das Beispiel begrenzt endliche Antwortbodys mit `maxResponseBytes` auf 64 Byte. Überschreitet das Byte-Array diese Grenze, wirft `body(...)` eine `IllegalArgumentException`, bevor die vorbereitete Ausgabe ersetzt wird.

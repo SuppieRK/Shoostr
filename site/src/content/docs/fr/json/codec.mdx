@@ -39,6 +39,14 @@ La méthode de lecture prend un `Class<T>`. Elle ne peut donc pas exprimer un ty
 
 ## Exemple
 
+:::note[Lancer cet exemple avec Docker Compose]
+Cet exemple est disponible dans le [dépôt de Shoostr](https://github.com/SuppieRK/Shoostr/blob/main/examples/07-json/src/main/java/io/github/suppierk/shoostr/example/json/ExampleApplication.java). Vous pouvez le lancer avec Docker Compose à la racine du dépôt :
+
+<Code code="docker compose -f examples/07-json/compose.yaml up --build" lang="sh" />
+
+Ouvrez ensuite [http://127.0.0.1:8080/help](http://127.0.0.1:8080/help). Appuyez sur Ctrl+C pour arrêter l’application. Le [README de l’exemple](https://github.com/SuppieRK/Shoostr/tree/main/examples/07-json#readme) explique comment changer le port utilisé avec Docker et supprimer le conteneur.
+:::
+
 `POST /users` renvoie l’utilisateur validé au format JSON avec le code `201`. `/help` utilise une sortie texte ordinaire.
 
 Le codec utilise `jackson-databind` de Jackson 2. Il appelle `readValue(...)` pour la classe demandée et `writeValueAsBytes(...)` pour l’objet à envoyer. Jackson gère le record `User` sans annotations et le constructeur du record exige un nom contenant au moins un caractère autre qu’un caractère blanc.

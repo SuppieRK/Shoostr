@@ -29,6 +29,14 @@ Dès l’ouverture du flux, le code d’état et les en-têtes choisis sont déf
 
 ## Exemple
 
+:::note[Essayer un exemple similaire avec Docker Compose]
+Le [dépôt de Shoostr](https://github.com/SuppieRK/Shoostr/blob/main/examples/10-streaming/finite/src/main/java/io/github/suppierk/shoostr/example/streaming/StreamingExample.java) contient une application similaire avec un téléchargement CSV envoyé en flux. Vous pouvez la lancer avec Docker Compose à la racine du dépôt :
+
+<Code code="docker compose -f examples/10-streaming/finite/compose.yaml up --build" lang="sh" />
+
+Ouvrez ensuite [http://127.0.0.1:8080/download](http://127.0.0.1:8080/download). Appuyez sur Ctrl+C pour arrêter l’application. Le [README de l’exemple](https://github.com/SuppieRK/Shoostr/tree/main/examples/10-streaming/finite#readme) explique comment changer le port utilisé avec Docker et supprimer le conteneur.
+:::
+
 Le gestionnaire de `/chunks` force l’envoi de l’en-tête CSV avant d’écrire deux enregistrements. Le gestionnaire de `/input` ouvre le rapport et passe la source à `response.input(...)`. Cet appel ferme la source à la fin de son exécution, même en cas d’erreur de lecture ou d’écriture.
 
 - Utilisez la réponse et le flux sur le thread du gestionnaire pendant son exécution. Shoostr se charge de terminer la réponse.

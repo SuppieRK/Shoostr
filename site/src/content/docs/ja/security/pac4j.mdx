@@ -36,6 +36,14 @@ import test from '../../../../../../examples/14-security/src/test/java/io/github
 
 ## 実装例
 
+:::note[Docker Compose で関連する例を試す]
+[Shoostr のリポジトリ](https://github.com/SuppieRK/Shoostr/blob/main/examples/14-security/src/main/java/io/github/suppierk/shoostr/example/authentication/AuthenticationExample.java)には、公開ルートと保護されたルートを備えた関連アプリケーションがあります。リポジトリのルートで Docker Compose を使って実行できます。
+
+<Code code="docker compose -f examples/14-security/compose.yaml up --build" lang="sh" />
+
+起動したら [http://127.0.0.1:8080/private/me](http://127.0.0.1:8080/private/me) を開き、ユーザー名 `demo`、パスワード `local-only` でサインインします。この環境はローカルでの開発にのみ使用してください。アプリケーションを停止するには Ctrl+C を押します。Docker で使うポートの変更方法とコンテナーの削除方法については、[この例の README](https://github.com/SuppieRK/Shoostr/tree/main/examples/14-security#readme) を参照してください。
+:::
+
 この例では、`/accounts` グループに 1 つのアダプターを選択します。認証器はローカルアカウントを検証し、`admin` に `administrator` ロールを付与します。
 
 | ルート | 結果 |

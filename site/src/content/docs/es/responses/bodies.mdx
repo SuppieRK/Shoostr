@@ -27,6 +27,14 @@ No establezcas ningún cuerpo para `204`, `205` y `304`. En las solicitudes dist
 
 ## Ejemplo
 
+:::note[Ejecutar este ejemplo con Docker Compose]
+Este ejemplo está disponible en el [repositorio de Shoostr](https://github.com/SuppieRK/Shoostr/blob/main/examples/06-responses/src/main/java/io/github/suppierk/shoostr/example/responses/ExampleApplication.java). Puedes ejecutarlo con Docker Compose desde la raíz del repositorio:
+
+<Code code="docker compose -f examples/06-responses/compose.yaml up --build" lang="sh" />
+
+Después, abre [http://127.0.0.1:8080/message](http://127.0.0.1:8080/message). Pulsa Ctrl+C para detener la aplicación. El [README del ejemplo](https://github.com/SuppieRK/Shoostr/tree/main/examples/06-responses#readme) explica cómo cambiar el puerto de Docker y eliminar el contenedor.
+:::
+
 El endpoint de mensajes devuelve `201` con texto en UTF-8. `/bytes` envía datos binarios y `/latin1` usa el método de texto para seleccionar ISO-8859-1. El manejador de DELETE devuelve `204`. Los manejadores de `GET` y `HEAD` para `/message` seleccionan la misma representación, aunque con HEAD no se transmite el cuerpo.
 
 Este ejemplo limita a 64 bytes los cuerpos de respuesta de longitud finita con `maxResponseBytes`. Si el array de bytes supera ese límite, `body(...)` lanza `IllegalArgumentException` antes de sustituir la salida ya preparada.

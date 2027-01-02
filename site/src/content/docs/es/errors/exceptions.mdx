@@ -35,6 +35,14 @@ La asociación de un ámbito abarca todos sus endpoints, incluidos los registrad
 
 ## Ejemplo
 
+:::note[Ejecutar este ejemplo con Docker Compose]
+Este ejemplo está disponible en el [repositorio de Shoostr](https://github.com/SuppieRK/Shoostr/blob/main/examples/08-errors/src/main/java/io/github/suppierk/shoostr/example/errors/ExampleApplication.java). Puedes ejecutarlo con Docker Compose desde la raíz del repositorio:
+
+<Code code="docker compose -f examples/08-errors/compose.yaml up --build" lang="sh" />
+
+El [README del ejemplo](https://github.com/SuppieRK/Shoostr/tree/main/examples/08-errors#readme) muestra una solicitud que puedes enviar. También explica cómo cambiar el puerto de Docker y eliminar el contenedor. Pulsa Ctrl+C para detener la aplicación.
+:::
+
 Cuando `/checkout` falla, Shoostr descarta el cuerpo preparado y la cabecera privada antes de que el renderizador de la aplicación escriba la respuesta de error. El manejador de `/number` deja que `NumberFormatException` llegue a su renderizador específico. El manejador de `/recover` captura él mismo esa excepción. Las rutas de la excepción integrada y de la no gestionada muestran las respuestas de error predeterminadas.
 
 Enviar el estado y las cabeceras confirma la respuesta. A partir de ese momento, el estado, las cabeceras y los bytes del cuerpo ya enviados son definitivos.

@@ -22,6 +22,14 @@ Elige la ruta en el código de la aplicación. Valida cualquier dato de la solic
 
 ## Ejemplo
 
+:::note[Ejecutar este ejemplo con Docker Compose]
+Este ejemplo está disponible en el [repositorio de Shoostr](https://github.com/SuppieRK/Shoostr/blob/main/examples/09-resources/src/main/java/io/github/suppierk/shoostr/example/resources/ExampleApplication.java). Puedes ejecutarlo con Docker Compose desde la raíz del repositorio:
+
+<Code code="docker compose -f examples/09-resources/compose.yaml up --build" lang="sh" />
+
+Después, abre [http://127.0.0.1:8080/download](http://127.0.0.1:8080/download). Pulsa Ctrl+C para detener la aplicación. El [README del ejemplo](https://github.com/SuppieRK/Shoostr/tree/main/examples/09-resources#readme) explica cómo cambiar el puerto de Docker y eliminar el contenedor.
+:::
+
 El endpoint `/file` envía un informe CSV en línea. El endpoint `/download` ofrece los mismos bytes como `résumé.csv`. Ambos registran `HEAD` de forma explícita para que los clientes puedan consultar solo las cabeceras de la representación.
 
 Mantén el archivo disponible para lectura y su contenido estable hasta que termine la transferencia. Shoostr prepara el envío mientras se ejecuta el manejador y lo inicia cuando este termina. El bloque `finally` del manejador se ejecuta antes del envío. Espera a que termine la transferencia para eliminar un archivo temporal.

@@ -66,6 +66,14 @@ Shoostr は、構築時に設定の内部コピーを作成します。その後
 
 ## 実装例
 
+:::note[Docker Compose でこの例を実行する]
+この例は [Shoostr のリポジトリ](https://github.com/SuppieRK/Shoostr/blob/main/examples/02-application/src/main/java/io/github/suppierk/shoostr/example/application/ExampleApplication.java)にあります。リポジトリのルートで Docker Compose を使って実行できます。
+
+<Code code="docker compose -f examples/02-application/compose.yaml up --build" lang="sh" />
+
+送信するリクエストの例、Docker で使うポートの変更方法、コンテナーの削除方法については、[この例の README](https://github.com/SuppieRK/Shoostr/tree/main/examples/02-application#readme) を参照してください。アプリケーションを停止するには Ctrl+C を押します。
+:::
+
 `ServerOptionsExample.application(String host, int port)` はリスナーを設定し、テキストのボディをそのまま返す `POST /echo` を登録します。返されるアプリケーションはまだ起動していません。呼び出し元は起動前に設定を追加でき、アプリケーションを閉じる責任を持ちます。
 
 - `setMaxRequestHeaderBytes(1024)` は、リクエストヘッダーの上限を設定します。ヘッダーが大きすぎる場合、HTTP パーサーはエンドポイントのハンドラーが実行される前に `431` で拒否します。

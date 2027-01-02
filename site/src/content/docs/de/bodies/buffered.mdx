@@ -35,6 +35,14 @@ Der Zugriff auf URL-kodierte Formulare verwendet denselben gepufferten Body wie 
 
 ## Beispiel
 
+:::note[Dieses Beispiel mit Docker Compose starten]
+Dieses Beispiel findest du im [Shoostr-Repository](https://github.com/SuppieRK/Shoostr/blob/main/examples/05-bodies/src/main/java/io/github/suppierk/shoostr/example/bodies/ExampleApplication.java). Du kannst es im Stammverzeichnis des Repositorys mit Docker Compose starten:
+
+<Code code="docker compose -f examples/05-bodies/compose.yaml up --build" lang="sh" />
+
+Die [README des Beispiels](https://github.com/SuppieRK/Shoostr/tree/main/examples/05-bodies#readme) zeigt eine passende Anfrage. Sie erklärt auch, wie du den Port für Docker änderst und den Container entfernst. Mit Strg+C beendest du die Anwendung.
+:::
+
 Der Endpunkt `/text` liest UTF-8, `/latin1` wählt ausdrücklich ISO-8859-1 und `/bytes` sendet die empfangenen Bytes zurück. Der Endpunkt `/form` liest den ursprünglichen Text und die dekodierten Formularfelder aus demselben gepufferten Body. Den üblichen Zugriff auf Abfrage- und Formulardaten beschreibt die Seite [Anfrageparameter](../../request/parameters/).
 
 Das Beispiel begrenzt in `Options` die Anfragegröße auf 64 Byte und die Anzahl der Parameter auf vier Paare. Die Grenze für Paare gilt für die Abfrage und ein URL-kodiertes Formular jeweils separat. Jeder wiederholte Name zählt als eigenes Paar.

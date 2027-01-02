@@ -33,6 +33,14 @@ Consulta [la comparación de rutas](../../routing/patterns/) para conocer la sin
 
 ## Ejemplo
 
+:::note[Ejecutar este ejemplo con Docker Compose]
+Este ejemplo está disponible en el [repositorio de Shoostr](https://github.com/SuppieRK/Shoostr/blob/main/examples/04-request/src/main/java/io/github/suppierk/shoostr/example/request/ExampleApplication.java). Puedes ejecutarlo con Docker Compose desde la raíz del repositorio:
+
+<Code code="docker compose -f examples/04-request/compose.yaml up --build" lang="sh" />
+
+Después, abre [http://127.0.0.1:8080/search/books?tag=java](http://127.0.0.1:8080/search/books?tag=java). Pulsa Ctrl+C para detener la aplicación. El [README del ejemplo](https://github.com/SuppieRK/Shoostr/tree/main/examples/04-request#readme) explica cómo cambiar el puerto de Docker y eliminar el contenedor.
+:::
+
 El manejador de `GET` lee la categoría y las etiquetas de búsqueda. El de `POST` lee las etiquetas de un cuerpo codificado en URL e indica por separado las de la consulta. Envía los datos del formulario como `application/x-www-form-urlencoded`, sin parámetro charset o con una declaración UTF-8 admitida.
 
 El primer acceso a un valor de la consulta o a un campo de formulario codificado en URL valida toda la consulta o todo el formulario. Basta un valor mal formado para rechazar el conjunto, aunque hayas pedido otro nombre. Shoostr devuelve `400` si la codificación no es válida o hay demasiados pares y `413` si el cuerpo del formulario supera el límite de tamaño. Si falta el tipo de contenido, o si este o el juego de caracteres no se admiten, devuelve `415`. El transporte puede rechazar solicitudes no válidas antes de que se ejecuten estos métodos.

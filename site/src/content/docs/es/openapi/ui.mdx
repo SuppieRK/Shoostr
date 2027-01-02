@@ -36,6 +36,14 @@ Las credenciales fijas son para pruebas locales. En el despliegue, usa un verifi
 
 ## Ejemplo
 
+:::note[Probar un ejemplo similar con Docker Compose]
+El [repositorio de Shoostr](https://github.com/SuppieRK/Shoostr/blob/main/examples/16-openapi/src/main/java/io/github/suppierk/shoostr/example/openapi/OpenApiExample.java) incluye una aplicación similar con documentos OpenAPI y Swagger UI. Puedes ejecutarla con Docker Compose desde la raíz del repositorio:
+
+<Code code="docker compose -f examples/16-openapi/compose.yaml up --build" lang="sh" />
+
+Después, abre [http://127.0.0.1:8080/docs/](http://127.0.0.1:8080/docs/) e inicia sesión como `demo` con la contraseña `local-only`. Usa este entorno solo para el desarrollo local. Pulsa Ctrl+C para detener la aplicación. El [README del ejemplo](https://github.com/SuppieRK/Shoostr/tree/main/examples/16-openapi#readme) explica cómo cambiar el puerto de Docker y eliminar el contenedor.
+:::
+
 `GET /me` tiene su propia autenticación de ruta. La declaración de seguridad de OpenAPI indica a la interfaz qué credenciales espera la operación.
 
 - Usa **Authorize** para proporcionar de forma explícita las credenciales de la API. Introdúcelas de nuevo después de recargar la página.
