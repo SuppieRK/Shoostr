@@ -56,7 +56,7 @@ Los ajustes de sesión y de proxy corresponden a la aplicación.
 
 Las pruebas inician `Pac4jAuthenticationExample.application()` con `TestServer` en un puerto libre de la interfaz de bucle local. El entorno de prueba se encarga de detener la aplicación.
 
-Las pruebas envían credenciales HTTP Basic y comprueban el principal resultante y la decisión sobre el rol. Las solicitudes con credenciales ausentes, rechazadas o duplicadas reciben `401`. En `/accounts/admin`, el usuario autenticado reader recibe `403` y un administrador autenticado obtiene acceso. Con las sesiones habilitadas, las pruebas comprueban que la autenticación no establece ninguna cookie de sesión y que una solicitud posterior sigue sin tener sesión.
+Las pruebas envían credenciales HTTP Basic y comprueban el principal resultante y la decisión sobre el rol. Las solicitudes con credenciales ausentes, rechazadas o duplicadas reciben `401`. En `/accounts/admin`, el usuario autenticado `reader` recibe `403` y un administrador autenticado obtiene acceso. Con las sesiones habilitadas, las pruebas comprueban que la autenticación no establece ninguna cookie de sesión y que una solicitud posterior sigue sin tener sesión.
 
 <Code code={test} lang="java" title="Pac4jAuthenticationExampleTest.java" />
 

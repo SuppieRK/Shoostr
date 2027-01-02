@@ -53,7 +53,7 @@ Para usar un cliente de credenciales configurado y un autorizador basado en role
 
 Las pruebas inician `RouteAuthenticationExample.application()` con `TestServer` en un puerto libre de la interfaz de bucle local. La utilidad de pruebas se encarga de cerrar la aplicación.
 
-En ambas rutas privadas, las solicitudes HTTP con credenciales ausentes, no válidas o duplicadas reciben una respuesta `401` que solicita autenticación. Un token válido identifica al solicitante en `/private/me`. En `/private/admin`, el usuario autenticado reader recibe `403` y un administrador autenticado obtiene acceso. El endpoint público sigue respondiendo aunque las credenciales no sean válidas. Las pruebas también comprueban que `Bearer` admite una combinación de mayúsculas y minúsculas y que puede haber varios espacios entre el esquema y el token.
+En ambas rutas privadas, las solicitudes HTTP con credenciales ausentes, no válidas o duplicadas reciben una respuesta `401` que solicita autenticación. Un token válido identifica al solicitante en `/private/me`. En `/private/admin`, el usuario autenticado `reader` recibe `403` y un administrador autenticado obtiene acceso. El endpoint público sigue respondiendo aunque las credenciales no sean válidas. Las pruebas también comprueban que `Bearer` admite una combinación de mayúsculas y minúsculas y que puede haber varios espacios entre el esquema y el token.
 
 <Code code={test} lang="java" title="RouteAuthenticationExampleTest.java" />
 

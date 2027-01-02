@@ -48,7 +48,7 @@ Le fichier envoyé et ses flux ne sont accessibles que pendant l’exécution du
 
 ## Exemple
 
-Le point de terminaison lit un titre et résume les fichiers envoyés sous le nom `document`, en affichant notamment chaque octet en hexadécimal. La limite par partie borne la taille de chaque lecture binaire. Pour calculer une somme de contrôle sur un corps de requête brut sans le mettre en mémoire tampon, utilisez la [lecture en continu](../streaming-input/).
+Le point de terminaison lit le champ de formulaire `title` et résume les fichiers envoyés sous le nom `document`, en affichant notamment chaque octet en hexadécimal. La limite par partie borne la taille de chaque lecture binaire. Pour calculer une somme de contrôle sur un corps de requête brut sans le mettre en mémoire tampon, utilisez la [lecture en continu](../streaming-input/).
 
 Traitez les noms de fichiers reçus comme des métadonnées. Lors de l’enregistrement d’un fichier, choisissez son chemin dans le code de l’application.
 

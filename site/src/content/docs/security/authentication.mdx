@@ -70,8 +70,8 @@ The tests start `RouteAuthenticationExample.application()` with `TestServer` on 
 The fixture owns application shutdown.
 
 HTTP requests with missing, invalid or duplicate credentials get a `401` challenge on both private routes.
-A valid token identifies the caller at `/private/me`. On `/private/admin`, a verified reader gets `403` and
-a verified admin succeeds. The public endpoint still responds to a request with invalid credentials.
+A valid token identifies the caller at `/private/me`. On `/private/admin`, the verified `reader` user gets
+`403` and a verified admin succeeds. The public endpoint still responds to a request with invalid credentials.
 The tests also verify mixed-case `Bearer` and multiple spaces between the scheme and token.
 
 <Code code={test} lang="java" title="RouteAuthenticationExampleTest.java" />

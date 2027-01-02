@@ -48,7 +48,7 @@ Un archivo subido y sus flujos de contenido solo están disponibles mientras se 
 
 ## Ejemplo
 
-El endpoint lee un título y resume los archivos subidos en `document`, incluidos sus bytes exactos en texto hexadecimal. El límite por parte acota cada lectura binaria. Para calcular la suma de comprobación del cuerpo original de una solicitud sin almacenarlo en búfer, usa la [lectura en streaming](../streaming-input/).
+El endpoint lee el campo de formulario `title` y resume los archivos subidos en `document`, incluidos sus bytes exactos en texto hexadecimal. El límite por parte acota cada lectura binaria. Para calcular la suma de comprobación del cuerpo original de una solicitud sin almacenarlo en búfer, usa la [lectura en streaming](../streaming-input/).
 
 Trata los nombres de archivo enviados como metadatos. Cuando guardes un archivo, elige la ruta en el código de la aplicación.
 

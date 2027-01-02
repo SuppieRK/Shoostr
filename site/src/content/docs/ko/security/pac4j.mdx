@@ -56,7 +56,7 @@ import test from '../../../../../../examples/14-security/src/test/java/io/github
 
 테스트에서는 `Pac4jAuthenticationExample.application()`으로 만든 애플리케이션을 `TestServer`로 루프백 인터페이스의 사용 가능한 포트에서 시작합니다. 테스트 픽스처가 종료를 담당합니다.
 
-테스트는 HTTP Basic 자격 증명을 보내고 그 결과로 얻은 주체와 역할 판정을 확인합니다. 자격 증명이 누락되거나 거부되거나 중복된 요청은 `401`을 받습니다. `/accounts/admin`에서 인증된 reader 사용자는 `403`을 받고 인증된 관리자는 접근에 성공합니다. 세션을 활성화한 상태에서 인증이 세션 쿠키를 설정하지 않고 이후 요청에도 세션이 없는지 확인합니다.
+테스트는 HTTP Basic 자격 증명을 보내고 그 결과로 얻은 주체와 역할 판정을 확인합니다. 자격 증명이 누락되거나 거부되거나 중복된 요청은 `401`을 받습니다. `/accounts/admin`에서 인증된 `reader` 사용자는 `403`을 받고 인증된 관리자는 접근에 성공합니다. 세션을 활성화한 상태에서 인증이 세션 쿠키를 설정하지 않고 이후 요청에도 세션이 없는지 확인합니다.
 
 <Code code={test} lang="java" title="Pac4jAuthenticationExampleTest.java" />
 

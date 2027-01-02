@@ -53,7 +53,7 @@ Ein Beispiel für einen konfigurierten Client zur Prüfung von Anmeldedaten und 
 
 Die Tests starten `RouteAuthenticationExample.application()` mit `TestServer` auf einem freien Port der Loopback-Schnittstelle. Die Testumgebung ist für das Beenden der Anwendung verantwortlich.
 
-Auf beiden privaten Routen fordert eine Antwort mit `401` zur Authentifizierung auf, wenn die Anmeldedaten einer HTTP-Anfrage fehlen, ungültig oder mehrfach vorhanden sind. Ein gültiges Token identifiziert den Aufrufer unter `/private/me`. Unter `/private/admin` erhält der authentifizierte Benutzer reader `403`, ein authentifizierter Administrator erhält Zugriff. Der öffentliche Endpunkt antwortet auch bei ungültigen Anmeldedaten. Die Tests prüfen außerdem gemischte Groß- und Kleinschreibung bei `Bearer` sowie mehrere Leerzeichen zwischen Schema und Token.
+Auf beiden privaten Routen fordert eine Antwort mit `401` zur Authentifizierung auf, wenn die Anmeldedaten einer HTTP-Anfrage fehlen, ungültig oder mehrfach vorhanden sind. Ein gültiges Token identifiziert den Aufrufer unter `/private/me`. Unter `/private/admin` erhält der authentifizierte Benutzer `reader` `403`, ein authentifizierter Administrator erhält Zugriff. Der öffentliche Endpunkt antwortet auch bei ungültigen Anmeldedaten. Die Tests prüfen außerdem gemischte Groß- und Kleinschreibung bei `Bearer` sowie mehrere Leerzeichen zwischen Schema und Token.
 
 <Code code={test} lang="java" title="RouteAuthenticationExampleTest.java" />
 

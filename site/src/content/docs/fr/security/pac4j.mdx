@@ -56,7 +56,7 @@ Les paramètres de session et de proxy relèvent de l’application.
 
 Les tests démarrent `Pac4jAuthenticationExample.application()` avec `TestServer` sur un port disponible de l’interface de bouclage. L’environnement de test se charge d’arrêter l’application.
 
-Les tests envoient des identifiants HTTP Basic et vérifient le principal obtenu ainsi que la décision liée au rôle. Les requêtes dont les identifiants sont absents, refusés ou en double reçoivent `401`. Sur `/accounts/admin`, l’utilisateur authentifié reader reçoit `403` et un administrateur authentifié obtient l’accès. Lorsque les sessions sont activées, les tests vérifient que l’authentification ne définit aucun cookie de session et qu’une requête ultérieure n’a toujours pas de session.
+Les tests envoient des identifiants HTTP Basic et vérifient le principal obtenu ainsi que la décision liée au rôle. Les requêtes dont les identifiants sont absents, refusés ou en double reçoivent `401`. Sur `/accounts/admin`, l’utilisateur authentifié `reader` reçoit `403` et un administrateur authentifié obtient l’accès. Lorsque les sessions sont activées, les tests vérifient que l’authentification ne définit aucun cookie de session et qu’une requête ultérieure n’a toujours pas de session.
 
 <Code code={test} lang="java" title="Pac4jAuthenticationExampleTest.java" />
 

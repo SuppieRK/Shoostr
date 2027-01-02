@@ -48,7 +48,7 @@ Ein Upload und seine Eingabestreams sind nur während der Ausführung des Handle
 
 ## Beispiel
 
-Der Endpunkt liest einen Titel und fasst die Uploads im Feld `document` einschließlich ihrer exakten Bytes in Hexadezimalschreibweise zusammen. Die Grenze pro Teil beschränkt jeden binären Lesevorgang. Mit [gestreamter Eingabe](../streaming-input/) kannst du die Prüfsumme des unverarbeiteten Anfragebodys ohne Pufferung berechnen.
+Der Endpunkt liest das Formularfeld `title` und fasst die Uploads im Feld `document` einschließlich ihrer exakten Bytes in Hexadezimalschreibweise zusammen. Die Grenze pro Teil beschränkt jeden binären Lesevorgang. Mit [gestreamter Eingabe](../streaming-input/) kannst du die Prüfsumme des unverarbeiteten Anfragebodys ohne Pufferung berechnen.
 
 Behandle übermittelte Dateinamen als Metadaten. Wähle den Speicherpfad im Anwendungscode.
 
