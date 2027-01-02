@@ -22,6 +22,14 @@ Choisissez le chemin dans le code de l’application. Validez toute donnée de l
 
 ## Exemple
 
+:::note[Lancer cet exemple avec Docker Compose]
+Cet exemple est disponible dans le [dépôt de Shoostr](https://github.com/SuppieRK/Shoostr/blob/main/examples/09-resources/src/main/java/io/github/suppierk/shoostr/example/resources/ExampleApplication.java). Vous pouvez le lancer avec Docker Compose à la racine du dépôt :
+
+<Code code="docker compose -f examples/09-resources/compose.yaml up --build" lang="sh" />
+
+Ouvrez ensuite [http://127.0.0.1:8080/download](http://127.0.0.1:8080/download). Appuyez sur Ctrl+C pour arrêter l’application. Le [README de l’exemple](https://github.com/SuppieRK/Shoostr/tree/main/examples/09-resources#readme) explique comment changer le port utilisé avec Docker et supprimer le conteneur.
+:::
+
 Le point de terminaison `/file` envoie un rapport CSV pour affichage direct. Le point de terminaison `/download` propose les mêmes octets sous le nom `résumé.csv`. Tous deux enregistrent explicitement `HEAD` afin que les clients puissent consulter uniquement les en-têtes de la représentation.
 
 Gardez le fichier lisible et inchangé jusqu’à la fin du transfert. Shoostr prépare le transfert pendant l’exécution du gestionnaire et envoie le fichier une fois celui-ci terminé. Le bloc `finally` du gestionnaire s’exécute avant ce transfert. Attendez donc la fin du transfert pour supprimer un fichier temporaire.

@@ -93,6 +93,14 @@ You can load `Options` from external configuration and customize Jetty before st
 
 ## Example
 
+:::note[Run this example with Docker Compose]
+This example is available in the [Shoostr repository](https://github.com/SuppieRK/Shoostr/blob/main/examples/02-application/src/main/java/io/github/suppierk/shoostr/example/application/ExampleApplication.java). You can run it with Docker Compose from the repository root:
+
+<Code code="docker compose -f examples/02-application/compose.yaml up --build" lang="sh" />
+
+The [example’s README](https://github.com/SuppieRK/Shoostr/tree/main/examples/02-application#readme) shows a request to send. It also explains how to change the Docker port and remove the container. Press Ctrl+C to stop the application.
+:::
+
 `ServerOptionsExample.application(String host, int port)` configures the listener and registers `POST /echo` to echo
 a text body. It returns an unstarted application. The caller can finish configuring it before startup and owns its closure.
 

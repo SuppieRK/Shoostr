@@ -31,6 +31,14 @@ WebSocket のハンドシェイクは [WebSocket API](../../websockets/managed/)
 
 ## 実装例
 
+:::note[Docker Compose でこの例を実行する]
+この例は [Shoostr のリポジトリ](https://github.com/SuppieRK/Shoostr/blob/main/examples/03-routing/src/main/java/io/github/suppierk/shoostr/example/routing/ExampleApplication.java)にあります。リポジトリのルートで Docker Compose を使って実行できます。
+
+<Code code="docker compose -f examples/03-routing/compose.yaml up --build" lang="sh" />
+
+起動したら [http://127.0.0.1:8080/notes](http://127.0.0.1:8080/notes) を開きます。アプリケーションを停止するには Ctrl+C を押します。Docker で使うポートの変更方法とコンテナーの削除方法については、[この例の README](https://github.com/SuppieRK/Shoostr/tree/main/examples/03-routing#readme) を参照してください。
+:::
+
 この例では、起動前に `/notes` へ 7 つのメソッドを登録します。`HEAD` ハンドラーは `X-Notes-Mode` を設定し、空のボディを返します。`OPTIONS` ハンドラーは `204` を返し、`/notes` に登録されたメソッドを `Allow` に設定します。
 
 専用の登録メソッドがない HTTP メソッドには `route(...)` を使います。この例では、メソッドを表す定数 `HttpMethods.PROPFIND` を渡して `/properties` を登録します。文字列を受け取るオーバーロードは、既知のメソッド名だけを大文字と小文字を区別して受け付けます。登録時に `"PROPFIND"` は受け付けますが、`"get"` と `"FETCH"` は `IllegalArgumentException` で拒否します。

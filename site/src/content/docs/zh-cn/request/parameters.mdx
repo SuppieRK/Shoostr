@@ -33,6 +33,14 @@ Shoostr 会区分从路径捕获的值、查询参数和 URL 编码的表单字�
 
 ## 示例
 
+:::note[使用 Docker Compose 运行此示例]
+[Shoostr 仓库](https://github.com/SuppieRK/Shoostr/blob/main/examples/04-request/src/main/java/io/github/suppierk/shoostr/example/request/ExampleApplication.java)中提供了此示例。你可以在仓库根目录使用 Docker Compose 运行它：
+
+<Code code="docker compose -f examples/04-request/compose.yaml up --build" lang="sh" />
+
+然后打开 [http://127.0.0.1:8080/search/books?tag=java](http://127.0.0.1:8080/search/books?tag=java)。按 Ctrl+C 停止应用。如何更改 Docker 端口和删除容器，请参阅[示例的 README](https://github.com/SuppieRK/Shoostr/tree/main/examples/04-request#readme)。
+:::
+
 `GET` 处理器读取类别和搜索标签，`POST` 处理器从 URL 编码的请求体中读取标签，并单独返回查询参数中的标签。提交表单时请使用 `application/x-www-form-urlencoded`，不指定 charset 参数，或使用受支持的 UTF-8 声明。
 
 首次读取某个查询参数或 URL 编码的表单字段时，Shoostr 会验证整个查询字符串或表单。只要有一个值格式错误，就会拒绝全部内容，即使你读取的是其他名称。编码格式错误或键值对过多时返回 `400`，表单请求体超过大小限制时返回 `413`。缺少内容类型、内容类型不受支持或字符集不受支持时返回 `415`。传输层可能在这些读取方法运行之前就拒绝无效请求。

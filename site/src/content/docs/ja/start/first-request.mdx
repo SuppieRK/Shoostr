@@ -25,6 +25,14 @@ Java 21 のプロジェクトに Shoostr のコアモジュールを追加し、
 
 ## 実装例
 
+:::note[Docker Compose でこの例を実行する]
+この例は [Shoostr のリポジトリ](https://github.com/SuppieRK/Shoostr/blob/main/examples/01-hello/src/main/java/io/github/suppierk/shoostr/example/hello/HelloExample.java)にあります。リポジトリのルートで Docker Compose を使って実行できます。
+
+<Code code="docker compose -f examples/01-hello/compose.yaml up --build" lang="sh" />
+
+起動したら [http://127.0.0.1:8080/hello](http://127.0.0.1:8080/hello) を開きます。アプリケーションを停止するには Ctrl+C を押します。Docker で使うポートの変更方法とコンテナーの削除方法については、[この例の README](https://github.com/SuppieRK/Shoostr/tree/main/examples/01-hello#readme) を参照してください。
+:::
+
 以下にクラスのコード全体を示します。アプリケーションの設定と起動を別々のメソッドで行います。`application()` は起動前のアプリケーションを返し、`main(...)` がリスナーを起動します。
 
 デフォルトでは、リスナーはループバックを含むすべての IPv4 インターフェースのポート `8080` でリクエストを受け付けます。アプリケーションを作成すると、Shoostr は JVM にシャットダウンフックも登録します。JVM が正常に終了すると、このフックが実行中のアプリケーションを閉じます。インスタンスを自分で管理する場合は、一度も起動していなくても必ず閉じてください。
@@ -42,3 +50,5 @@ Java 21 のプロジェクトに Shoostr のコアモジュールを追加し、
 ## 次のステップ
 
 次に、[HTTP メソッドを登録](../../routing/methods/)して、同じパスへのリクエストをメソッドごとに異なる方法で処理します。
+
+ほかのガイドに掲載しているアプリケーションとテストは、[examples フォルダー](https://github.com/SuppieRK/Shoostr/tree/main/examples)にあります。

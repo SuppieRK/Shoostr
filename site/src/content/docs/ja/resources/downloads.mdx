@@ -22,6 +22,14 @@ import test from '../../../../../../examples/09-resources/src/test/java/io/githu
 
 ## 実装例
 
+:::note[Docker Compose でこの例を実行する]
+この例は [Shoostr のリポジトリ](https://github.com/SuppieRK/Shoostr/blob/main/examples/09-resources/src/main/java/io/github/suppierk/shoostr/example/resources/ExampleApplication.java)にあります。リポジトリのルートで Docker Compose を使って実行できます。
+
+<Code code="docker compose -f examples/09-resources/compose.yaml up --build" lang="sh" />
+
+起動したら [http://127.0.0.1:8080/download](http://127.0.0.1:8080/download) を開きます。アプリケーションを停止するには Ctrl+C を押します。Docker で使うポートの変更方法とコンテナーの削除方法については、[この例の README](https://github.com/SuppieRK/Shoostr/tree/main/examples/09-resources#readme) を参照してください。
+:::
+
 `/file` エンドポイントは CSV レポートをインラインで送信します。`/download` エンドポイントは、同じバイト列を `résumé.csv` として提供します。どちらのエンドポイントも `HEAD` を明示的に登録しているため、クライアントは表現のヘッダーだけを確認できます。
 
 転送が完了するまで、ファイルを読み取り可能な状態に保ち、内容を変更しないでください。Shoostr はハンドラーの実行中に転送を準備し、ハンドラーが戻った後にファイルを送信します。ハンドラーの `finally` ブロックは転送より前に実行されるため、一時ファイルの削除は転送が完了するまで待ってください。

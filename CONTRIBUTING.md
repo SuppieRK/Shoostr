@@ -286,6 +286,11 @@ Mention an additional library only when the task requires it.
 Consumer recipes provide code for a task and code to test it. Omit cURL, build commands,
 repository-checkout instructions, and assumptions about the reader's project layout.
 Build and preview commands belong in maintainer documentation only.
+When an example's Docker Compose setup lets readers try what a guide explains, add a note at the start of
+the example section. Link to the main class that the setup starts, show the Docker Compose command, and say
+when the setup runs a related application instead of the code shown. Leave the note out when the setup does
+not cover the guide's topic. Do not show Gradle or Maven commands there: readers choose their own build tool and can run
+the main class from their IDE.
 
 The library-selection reference may show Maven and Gradle dependency declarations.
 Label tentative coordinates and version placeholders clearly. Keep test libraries in test scope.

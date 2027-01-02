@@ -32,6 +32,14 @@ Halte die ausgewählte Datei bis zum Abschluss der Übertragung verfügbar und u
 
 ## Beispiel
 
+:::note[Ein ähnliches Beispiel mit Docker Compose ausprobieren]
+Im [Shoostr-Repository](https://github.com/SuppieRK/Shoostr/blob/main/examples/09-resources/src/main/java/io/github/suppierk/shoostr/example/resources/ExampleApplication.java) findest du eine ähnliche Anwendung mit einer CSV-Datei. Du kannst sie im Stammverzeichnis des Repositorys mit Docker Compose starten:
+
+<Code code="docker compose -f examples/09-resources/compose.yaml up --build" lang="sh" />
+
+Öffne anschließend [http://127.0.0.1:8080/file](http://127.0.0.1:8080/file). Shoostr erzeugt für diese Datei einen schwachen ETag, statt den unten gezeigten starken ETag zu verwenden. Mit Strg+C beendest du die Anwendung. Die [README des Beispiels](https://github.com/SuppieRK/Shoostr/tree/main/examples/09-resources#readme) erklärt, wie du den Port für Docker änderst und den Container entfernst.
+:::
+
 Das Beispiel liefert eine feste Dateiversion aus. Es setzt vor der Dateiauswahl den starken ETag `"revision-1"`, damit ein Client ihn in `If-Range` senden kann.
 
 Verwende diesen festen Wert nur für die unveränderliche Version in diesem Beispiel. Bei veränderlichen Dateien musst du einen versionsabhängigen starken ETag bereitstellen oder die Validatoren von Shoostr erzeugen lassen.

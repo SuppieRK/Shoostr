@@ -27,6 +27,14 @@ MCP 服务器可以请求已连接的客户端提供输入，或通知它资源�
 
 ## 示例
 
+:::note[使用 Docker Compose 体验相关示例]
+[Shoostr 仓库](https://github.com/SuppieRK/Shoostr/blob/main/examples/17-mcp/src/main/java/io/github/suppierk/shoostr/example/mcp/McpExample.java)中提供了一个相关应用，包含 MCP 服务器和 MCP Inspector。你可以在仓库根目录使用 Docker Compose 运行它：
+
+<Code code="docker compose -f examples/17-mcp/compose.yaml up --build" lang="sh" />
+
+然后打开 [MCP Inspector](http://localhost:6274) 并启用 `shoostr-mcp`，即可体验服务器的工具、资源和提示词。此环境仅用于本地开发。按 Ctrl+C 停止应用。如何更改应用端口和删除容器，请参阅[示例的 README](https://github.com/SuppieRK/Shoostr/tree/main/examples/17-mcp#readme)。
+:::
+
 该工具先捕获当前状态，请求客户端选择受众，再根据该选择请求生成摘要。如果表单响应为拒绝或取消，它会原样保留该结果，不再进行采样。它会验证已接受的输入，并拒绝空白或非文本的摘要。服务器等待每个客户端回复的时间上限为两分钟，客户端也可以设置更短的超时。
 
 MCP 日志和进度通知只发送给发起调用的客户端，而不是所有会话。进度通知使用调用方提供的 `progressToken`，在开始、接受受众和完成摘要时更新。如果调用未提供该令牌，则不会产生进度通知。

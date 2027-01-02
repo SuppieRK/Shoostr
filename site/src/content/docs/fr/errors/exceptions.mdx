@@ -35,6 +35,14 @@ L’association d’une portée s’applique à tous ses points de terminaison, 
 
 ## Exemple
 
+:::note[Lancer cet exemple avec Docker Compose]
+Cet exemple est disponible dans le [dépôt de Shoostr](https://github.com/SuppieRK/Shoostr/blob/main/examples/08-errors/src/main/java/io/github/suppierk/shoostr/example/errors/ExampleApplication.java). Vous pouvez le lancer avec Docker Compose à la racine du dépôt :
+
+<Code code="docker compose -f examples/08-errors/compose.yaml up --build" lang="sh" />
+
+Le [README de l’exemple](https://github.com/SuppieRK/Shoostr/tree/main/examples/08-errors#readme) montre une requête à envoyer. Il explique aussi comment changer le port utilisé avec Docker et supprimer le conteneur. Appuyez sur Ctrl+C pour arrêter l’application.
+:::
+
 Lorsque `/checkout` échoue, Shoostr supprime le corps préparé et l’en-tête privé avant que la fonction de rendu de l’application n’écrive la réponse d’erreur. Le gestionnaire de `/number` laisse `NumberFormatException` atteindre sa fonction de rendu dédiée. Le gestionnaire de `/recover` intercepte lui-même cette exception. Les routes consacrées à l’exception intégrée et à l’exception non gérée montrent les réponses d’erreur par défaut.
 
 L’envoi du code d’état et des en-têtes engage la réponse. À partir de là, le code d’état, les en-têtes et les octets du corps déjà envoyés sont définitifs.

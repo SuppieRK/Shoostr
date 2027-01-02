@@ -32,6 +32,14 @@ Der Adapter unterstützt Streamable HTTP mit Sitzungszustand. Die Beispiele verw
 
 ## Beispiel
 
+:::note[Ein ähnliches Beispiel mit Docker Compose ausprobieren]
+Im [Shoostr-Repository](https://github.com/SuppieRK/Shoostr/blob/main/examples/17-mcp/src/main/java/io/github/suppierk/shoostr/example/mcp/McpExample.java) findest du eine ähnliche Anwendung mit einem MCP-Server und MCP Inspector. Du kannst sie im Stammverzeichnis des Repositorys mit Docker Compose starten:
+
+<Code code="docker compose -f examples/17-mcp/compose.yaml up --build" lang="sh" />
+
+Öffne anschließend [MCP Inspector](http://localhost:6274) und aktiviere `shoostr-mcp`, um die Tools, Ressourcen und Prompts des Servers auszuprobieren. Verwende diese Umgebung nur für die lokale Entwicklung. Mit Strg+C beendest du die Anwendung. Die [README des Beispiels](https://github.com/SuppieRK/Shoostr/tree/main/examples/17-mcp#readme) erklärt, wie du den Port der Anwendung änderst und die Container entfernst.
+:::
+
 Beide Factorys stellen denselben festen Katalog bereit. Das Tool `greet` gibt `Hello from Shoostr` zurück, `guide://start` liefert Kontext und `explain` eine Prompt-Nachricht. Wähle für deine Anwendung die synchrone oder die asynchrone Factory. Synchrone Callbacks liefern native Ergebnisse direkt, asynchrone liefern Werte vom Typ `Mono` aus Reactor. Deklariere die vom Server unterstützten Funktionen. Für diesen Katalog sind Abonnements und Benachrichtigungen über Katalogänderungen deaktiviert.
 
 Die öffentliche Richtlinie lässt Clients außerhalb des Browsers ohne `Origin`-Header zu. Ist der Header vorhanden, ist nur `https://client.example` zulässig. Shoostr prüft den Ursprung vor der Authentifizierung. Da der Katalog nur öffentliche Daten enthält, verwendet das Beispiel einen gemeinsamen Sitzungseigentümer und legt keinen Tokenablauf fest. Für private Operationen siehe [MCP-Identität, Berechtigungen und Sitzungen schützen](../security/). Sampling, Elicitation und Abonnements behandelt die Anleitung [Eingaben vom MCP-Client anfordern und Ressourcenabonnements aktivieren](../interactions/).

@@ -32,6 +32,14 @@ L’adaptateur prend en charge Streamable HTTP avec état. Ces exemples ciblent 
 
 ## Exemple
 
+:::note[Essayer un exemple similaire avec Docker Compose]
+Le [dépôt de Shoostr](https://github.com/SuppieRK/Shoostr/blob/main/examples/17-mcp/src/main/java/io/github/suppierk/shoostr/example/mcp/McpExample.java) contient une application similaire avec un serveur MCP et MCP Inspector. Vous pouvez la lancer avec Docker Compose à la racine du dépôt :
+
+<Code code="docker compose -f examples/17-mcp/compose.yaml up --build" lang="sh" />
+
+Ouvrez ensuite [MCP Inspector](http://localhost:6274) et activez `shoostr-mcp` pour essayer les outils, les ressources et les prompts du serveur. Réservez cet environnement au développement local. Appuyez sur Ctrl+C pour arrêter l’application. Le [README de l’exemple](https://github.com/SuppieRK/Shoostr/tree/main/examples/17-mcp#readme) explique comment changer le port de l’application et supprimer les conteneurs.
+:::
+
 Les deux fabriques exposent le même catalogue fixe. L’outil `greet` renvoie `Hello from Shoostr`, `guide://start` fournit du contexte et `explain` renvoie un message de prompt. Choisissez l’une ou l’autre pour votre application. Les fonctions de rappel synchrones renvoient directement des résultats natifs. Les fonctions asynchrones renvoient des valeurs `Mono` de Reactor. Déclarez les capacités que le serveur fournit. Ce catalogue désactive les abonnements et les notifications de modification du catalogue.
 
 La politique publique accepte les clients autres que les navigateurs qui n’envoient pas d’en-tête `Origin`. Lorsque l’en-tête est présent, seule l’origine `https://client.example` est autorisée. Shoostr vérifie l’origine avant l’authentification. L’exemple utilise un seul propriétaire de session partagé et ne fixe pas d’expiration du jeton, car le catalogue ne contient que des données publiques. Pour les opérations privées, consultez [sécuriser les identités, les autorisations et les sessions MCP](../security/). Pour l’échantillonnage, la collecte de données et les abonnements, consultez [demander des données au client MCP et activer les abonnements aux ressources](../interactions/).

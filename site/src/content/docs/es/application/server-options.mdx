@@ -66,6 +66,14 @@ Puedes cargar `Options` desde una configuración externa y personalizar Jetty an
 
 ## Ejemplo
 
+:::note[Ejecutar este ejemplo con Docker Compose]
+Este ejemplo está disponible en el [repositorio de Shoostr](https://github.com/SuppieRK/Shoostr/blob/main/examples/02-application/src/main/java/io/github/suppierk/shoostr/example/application/ExampleApplication.java). Puedes ejecutarlo con Docker Compose desde la raíz del repositorio:
+
+<Code code="docker compose -f examples/02-application/compose.yaml up --build" lang="sh" />
+
+El [README del ejemplo](https://github.com/SuppieRK/Shoostr/tree/main/examples/02-application#readme) muestra una solicitud que puedes enviar. También explica cómo cambiar el puerto de Docker y eliminar el contenedor. Pulsa Ctrl+C para detener la aplicación.
+:::
+
 `ServerOptionsExample.application(String host, int port)` configura el listener y registra `POST /echo` para devolver el texto recibido en el cuerpo. Devuelve una aplicación sin iniciar. Quien la llama puede terminar de configurarla antes del arranque y se encarga de cerrarla.
 
 - `setMaxRequestHeaderBytes(1024)` establece el límite de las cabeceras de solicitud. El analizador HTTP rechaza con `431` las cabeceras demasiado grandes antes de que se ejecute el manejador del endpoint.

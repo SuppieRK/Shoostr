@@ -33,6 +33,14 @@ Utilisez l’[objet `Lifecycle` transmis à la fonction de configuration d’une
 
 ## Exemple
 
+:::note[Essayer un exemple similaire avec Docker Compose]
+Le [dépôt de Shoostr](https://github.com/SuppieRK/Shoostr/blob/main/examples/14-security/src/main/java/io/github/suppierk/shoostr/example/authentication/AuthenticationExample.java) contient une application similaire avec des routes publiques et protégées. Vous pouvez la lancer avec Docker Compose à la racine du dépôt :
+
+<Code code="docker compose -f examples/14-security/compose.yaml up --build" lang="sh" />
+
+Ouvrez ensuite [http://127.0.0.1:8080/private/me](http://127.0.0.1:8080/private/me) et connectez-vous en tant que `demo` avec le mot de passe `local-only`. Réservez cet environnement au développement local. Appuyez sur Ctrl+C pour arrêter l’application. Le [README de l’exemple](https://github.com/SuppieRK/Shoostr/tree/main/examples/14-security#readme) explique comment changer le port utilisé avec Docker et supprimer le conteneur.
+:::
+
 L’exemple protège le groupe `/private` et vérifie que l’appelant a l’identité `admin` sur l’un des points de terminaison de ce groupe.
 
 | Route | Accès |

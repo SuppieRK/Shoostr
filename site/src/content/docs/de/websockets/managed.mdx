@@ -31,6 +31,14 @@ Verwende [Objektnachrichten](../objects/), um Nachrichten mit einem Codec zu kon
 
 ## Beispiel
 
+:::note[Ein ähnliches Beispiel mit Docker Compose ausprobieren]
+Im [Shoostr-Repository](https://github.com/SuppieRK/Shoostr/blob/main/examples/11-websockets/src/main/java/io/github/suppierk/shoostr/example/websocket/WebSocketExample.java) findest du eine ähnliche Anwendung mit WebSocket-Endpunkten. Du kannst sie im Stammverzeichnis des Repositorys mit Docker Compose starten:
+
+<Code code="docker compose -f examples/11-websockets/compose.yaml up --build" lang="sh" />
+
+Öffne anschließend [http://127.0.0.1:8080/](http://127.0.0.1:8080/). Die [README des Beispiels](https://github.com/SuppieRK/Shoostr/tree/main/examples/11-websockets#readme) enthält Browser-Code, der sich mit den Endpunkten verbindet. Sie erklärt auch, wie du den Port für Docker änderst und den Container entfernst. Mit Strg+C beendest du die Anwendung.
+:::
+
 `/rooms/{room}` speichert in einer threadsicheren Map für jede Verbindung einen Zähler für Textnachrichten.
 
 - Jede Textnachricht mit mindestens einem Nicht-Leerraumzeichen erhöht den Zähler. Die Antwort enthält den Raum, den neuen Zählerstand und die Nachricht.

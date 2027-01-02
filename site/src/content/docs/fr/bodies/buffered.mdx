@@ -35,6 +35,14 @@ La lecture d’un formulaire encodé en URL utilise le même corps en mémoire t
 
 ## Exemple
 
+:::note[Lancer cet exemple avec Docker Compose]
+Cet exemple est disponible dans le [dépôt de Shoostr](https://github.com/SuppieRK/Shoostr/blob/main/examples/05-bodies/src/main/java/io/github/suppierk/shoostr/example/bodies/ExampleApplication.java). Vous pouvez le lancer avec Docker Compose à la racine du dépôt :
+
+<Code code="docker compose -f examples/05-bodies/compose.yaml up --build" lang="sh" />
+
+Le [README de l’exemple](https://github.com/SuppieRK/Shoostr/tree/main/examples/05-bodies#readme) montre une requête à envoyer. Il explique aussi comment changer le port utilisé avec Docker et supprimer le conteneur. Appuyez sur Ctrl+C pour arrêter l’application.
+:::
+
 Le point de terminaison `/text` lit le texte en UTF-8, `/latin1` choisit explicitement ISO-8859-1 et `/bytes` renvoie les octets reçus. Le point de terminaison `/form` lit le texte d’origine et les champs décodés du formulaire à partir du même corps en mémoire tampon. Consultez les [paramètres de requête](../../request/parameters/) pour accéder à la chaîne de requête et aux champs de formulaire.
 
 Cet exemple fixe dans `Options` une limite de 64 octets par requête et une limite de quatre paires nom-valeur. Cette dernière s’applique séparément à la chaîne de requête et au formulaire encodé en URL. Chaque occurrence d’un même nom compte pour une paire.

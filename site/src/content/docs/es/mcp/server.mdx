@@ -32,6 +32,14 @@ El adaptador admite Streamable HTTP con estado. Estos ejemplos están pensados p
 
 ## Ejemplo
 
+:::note[Probar un ejemplo similar con Docker Compose]
+El [repositorio de Shoostr](https://github.com/SuppieRK/Shoostr/blob/main/examples/17-mcp/src/main/java/io/github/suppierk/shoostr/example/mcp/McpExample.java) incluye una aplicación similar con un servidor MCP y MCP Inspector. Puedes ejecutarla con Docker Compose desde la raíz del repositorio:
+
+<Code code="docker compose -f examples/17-mcp/compose.yaml up --build" lang="sh" />
+
+Después, abre [MCP Inspector](http://localhost:6274) y activa `shoostr-mcp` para probar las herramientas, los recursos y los prompts del servidor. Usa este entorno solo para el desarrollo local. Pulsa Ctrl+C para detener la aplicación. El [README del ejemplo](https://github.com/SuppieRK/Shoostr/tree/main/examples/17-mcp#readme) explica cómo cambiar el puerto de la aplicación y eliminar los contenedores.
+:::
+
 Ambas fábricas ofrecen el mismo catálogo fijo. La herramienta `greet` devuelve `Hello from Shoostr`, `guide://start` proporciona contexto y `explain` devuelve un mensaje de prompt. Elige cualquiera de las dos para tu aplicación. Los callbacks síncronos devuelven directamente resultados nativos. Los asíncronos devuelven valores `Mono` de Reactor. Declara las capacidades que ofrece el servidor. Este catálogo desactiva las suscripciones y las notificaciones de cambios del catálogo.
 
 La política pública acepta clientes que no sean navegadores y no envíen la cabecera `Origin`. Cuando la cabecera está presente, solo se permite `https://client.example`. Shoostr comprueba el origen antes de la autenticación. El ejemplo usa un único propietario de sesión compartido y no fija la caducidad del token, porque el catálogo solo contiene datos públicos. Para operaciones privadas, consulta [proteger identidades, permisos y sesiones de MCP](../security/). Para el muestreo, la solicitud de datos y las suscripciones, consulta [pedir datos al cliente MCP y activar suscripciones a recursos](../interactions/).

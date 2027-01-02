@@ -66,6 +66,14 @@ Shoostr 在构造期间创建私有副本。之后的修改只影响随后构造
 
 ## 示例
 
+:::note[使用 Docker Compose 运行此示例]
+[Shoostr 仓库](https://github.com/SuppieRK/Shoostr/blob/main/examples/02-application/src/main/java/io/github/suppierk/shoostr/example/application/ExampleApplication.java)中提供了此示例。你可以在仓库根目录使用 Docker Compose 运行它：
+
+<Code code="docker compose -f examples/02-application/compose.yaml up --build" lang="sh" />
+
+[示例的 README](https://github.com/SuppieRK/Shoostr/tree/main/examples/02-application#readme)提供了可发送的请求，并说明如何更改 Docker 端口和删除容器。按 Ctrl+C 停止应用。
+:::
+
 `ServerOptionsExample.application(String host, int port)` 配置监听器，并注册 `POST /echo` 来原样返回文本请求体。它返回一个尚未启动的应用。调用方可以在启动前完成其余配置，并负责关闭该应用。
 
 - `setMaxRequestHeaderBytes(1024)` 设置请求头限制。HTTP 解析器会在端点处理器运行之前以 `431` 拒绝过大的请求头。

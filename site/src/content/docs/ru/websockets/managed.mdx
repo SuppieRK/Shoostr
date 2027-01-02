@@ -31,6 +31,14 @@ import test from '../../../../../../examples/11-websockets/src/test/java/io/gith
 
 ## Пример
 
+:::note[Запуск похожего примера с Docker Compose]
+В [репозитории Shoostr](https://github.com/SuppieRK/Shoostr/blob/main/examples/11-websockets/src/main/java/io/github/suppierk/shoostr/example/websocket/WebSocketExample.java) есть похожее приложение с маршрутами WebSocket. Его можно запустить из корня репозитория с помощью Docker Compose:
+
+<Code code="docker compose -f examples/11-websockets/compose.yaml up --build" lang="sh" />
+
+Затем откройте [http://127.0.0.1:8080/](http://127.0.0.1:8080/). В [README примера](https://github.com/SuppieRK/Shoostr/tree/main/examples/11-websockets#readme) есть код для браузера, который подключается к этим маршрутам. Там же описано, как изменить порт для Docker и удалить контейнер. Чтобы остановить приложение, нажмите Ctrl+C.
+:::
+
 `/rooms/{room}` хранит для каждого соединения отдельный счётчик текстовых сообщений в потокобезопасном Map.
 
 - Текст, содержащий хотя бы один непробельный символ, увеличивает счётчик. Ответ содержит комнату, новое значение счётчика и сообщение.

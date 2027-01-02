@@ -25,6 +25,14 @@ Usa el módulo principal de Shoostr en un proyecto de Java 21 con tu configuraci
 
 ## Ejemplo
 
+:::note[Ejecutar este ejemplo con Docker Compose]
+Este ejemplo está disponible en el [repositorio de Shoostr](https://github.com/SuppieRK/Shoostr/blob/main/examples/01-hello/src/main/java/io/github/suppierk/shoostr/example/hello/HelloExample.java). Puedes ejecutarlo con Docker Compose desde la raíz del repositorio:
+
+<Code code="docker compose -f examples/01-hello/compose.yaml up --build" lang="sh" />
+
+Después, abre [http://127.0.0.1:8080/hello](http://127.0.0.1:8080/hello). Pulsa Ctrl+C para detener la aplicación. El [README del ejemplo](https://github.com/SuppieRK/Shoostr/tree/main/examples/01-hello#readme) explica cómo cambiar el puerto de Docker y eliminar el contenedor.
+:::
+
 La clase completa que se muestra a continuación separa la configuración del inicio. `application()` devuelve una aplicación que aún no se ha iniciado. `main(...)` inicia la escucha de solicitudes.
 
 Por defecto, el servidor escucha en el puerto `8080` de todas las interfaces IPv4, incluida la de bucle local. Al crear la aplicación, Shoostr también registra un gancho de apagado en la JVM. Si la JVM se cierra con normalidad, ese gancho cierra la aplicación en ejecución. Si gestionas la instancia directamente, debes cerrarla aunque nunca la hayas iniciado.
@@ -42,3 +50,5 @@ Tanto el programa de inicio como la prueba llaman a `HelloExample.application()`
 ## Siguiente paso
 
 Aprende a [registrar métodos HTTP](../../routing/methods/) para que una misma ruta responda de forma distinta según el método de la solicitud.
+
+La [carpeta de ejemplos](https://github.com/SuppieRK/Shoostr/tree/main/examples) contiene las aplicaciones y las pruebas que aparecen en las demás guías.

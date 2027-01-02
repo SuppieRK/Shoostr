@@ -46,6 +46,16 @@ Use the [Maven and Gradle installation guide](../../start/libraries/) for the pu
 
 ## Example
 
+:::note[Try it with a Grafana dashboard]
+The [Shoostr repository](https://github.com/SuppieRK/Shoostr/blob/main/examples/15-observability/micrometer/src/main/java/io/github/suppierk/shoostr/example/metrics/MetricsExample.java) has a greeting application set up with Prometheus and a Grafana dashboard. You can run it with Docker Compose from the repository root:
+
+<Code code="docker compose -f examples/15-observability/micrometer/compose.yaml up --build" lang="sh" />
+
+Open [http://127.0.0.1:8080/hello/Ada](http://127.0.0.1:8080/hello/Ada) a few times. Then open [Grafana](http://127.0.0.1:3000) and sign in as `demo` with the password `local-only`. The dashboard shows the number and rate of completed greeting requests, their mean duration, server errors and active requests.
+
+Use this setup only for local development. Press Ctrl+C to stop it before you start another example. The [example’s README](https://github.com/SuppieRK/Shoostr/tree/main/examples/15-observability/micrometer#readme) explains how to change the ports and remove the containers.
+:::
+
 The example selects metrics on `/api`, so requests to `/api/items/{id}` are measured. `/health` sits outside that group and stays unmeasured.
 
 Your application manages the registry.

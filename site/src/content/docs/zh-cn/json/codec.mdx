@@ -39,6 +39,14 @@ import test from '../../../../../../examples/07-json/src/test/java/io/github/sup
 
 ## 示例
 
+:::note[使用 Docker Compose 运行此示例]
+[Shoostr 仓库](https://github.com/SuppieRK/Shoostr/blob/main/examples/07-json/src/main/java/io/github/suppierk/shoostr/example/json/ExampleApplication.java)中提供了此示例。你可以在仓库根目录使用 Docker Compose 运行它：
+
+<Code code="docker compose -f examples/07-json/compose.yaml up --build" lang="sh" />
+
+然后打开 [http://127.0.0.1:8080/help](http://127.0.0.1:8080/help)。按 Ctrl+C 停止应用。如何更改 Docker 端口和删除容器，请参阅[示例的 README](https://github.com/SuppieRK/Shoostr/tree/main/examples/07-json#readme)。
+:::
+
 `POST /users` 以 JSON 形式返回验证后的用户，状态码为 `201`。`/help` 使用普通文本输出。
 
 该编解码器使用 Jackson 2 的 `jackson-databind`，通过 `readValue(...)` 读取所请求的类，通过 `writeValueAsBytes(...)` 写出对象。Jackson 无需注解即可映射 `User` 记录类，该记录类的构造函数要求名称不能为空白。

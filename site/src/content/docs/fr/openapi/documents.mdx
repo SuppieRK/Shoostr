@@ -50,6 +50,14 @@ Pour les méthodes de configuration, consultez [OpenApiOperation](https://github
 
 ## Exemple
 
+:::note[Essayer un exemple similaire avec Docker Compose]
+Le [dépôt de Shoostr](https://github.com/SuppieRK/Shoostr/blob/main/examples/16-openapi/src/main/java/io/github/suppierk/shoostr/example/openapi/OpenApiExample.java) contient une application similaire avec des documents OpenAPI et Swagger UI. Vous pouvez la lancer avec Docker Compose à la racine du dépôt :
+
+<Code code="docker compose -f examples/16-openapi/compose.yaml up --build" lang="sh" />
+
+Ouvrez ensuite [http://127.0.0.1:8080/docs/](http://127.0.0.1:8080/docs/) et connectez-vous en tant que `demo` avec le mot de passe `local-only`. Réservez cet environnement au développement local. Appuyez sur Ctrl+C pour arrêter l’application. Le [README de l’exemple](https://github.com/SuppieRK/Shoostr/tree/main/examples/16-openapi#readme) explique comment changer le port utilisé avec Docker et supprimer le conteneur.
+:::
+
 L’API des éléments utilise le même schéma `Item` pour les requêtes et les réponses JSON. La route GET déclare un paramètre numérique `id`. Le gestionnaire de `POST /api/items` vérifie lui-même les données et renvoie `400` si le JSON est mal formé, si le nom est absent, vide, composé d’espaces ou d’un autre type qu’une chaîne, ou si d’autres valeurs JSON suivent la première. La route `GET /operations/status` utilise une seconde instance d’`OpenApi` et figure uniquement dans `/internal-openapi.json`. Les opérations sur les éléments figurent dans `/openapi.json`.
 
 La génération utilise les métadonnées des routes avant le démarrage de l’écouteur. Le gestionnaire du document sert ensuite toujours les mêmes octets JSON. L’exécution des gestionnaires et les contrôles de disponibilité sont réservés aux requêtes réelles. Une route conditionnelle reste dans le document même lorsqu’elle est indisponible. Utilisez `hidden()` pour omettre une route ou un groupe sélectionné.

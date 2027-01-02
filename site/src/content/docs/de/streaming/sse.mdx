@@ -32,6 +32,14 @@ Lies beim erneuten Verbindungsaufbau den Header `Last-Event-ID` aus dem `Request
 
 ## Beispiel
 
+:::note[Ein ähnliches Beispiel mit Docker Compose ausprobieren]
+Im [Shoostr-Repository](https://github.com/SuppieRK/Shoostr/blob/main/examples/10-streaming/sse/src/main/java/io/github/suppierk/shoostr/example/sse/SseExample.java) findest du eine ähnliche Anwendung mit mehreren Ereignisströmen. Du kannst sie im Stammverzeichnis des Repositorys mit Docker Compose starten:
+
+<Code code="docker compose -f examples/10-streaming/sse/compose.yaml up --build" lang="sh" />
+
+Öffne anschließend [http://127.0.0.1:8080/progress](http://127.0.0.1:8080/progress). Mit Strg+C beendest du die Anwendung. Die [README des Beispiels](https://github.com/SuppieRK/Shoostr/tree/main/examples/10-streaming/sse#readme) erklärt, wie du den Port für Docker änderst und den Container entfernst.
+:::
+
 - `/events` sendet Daten, einen Kommentar, einen Heartbeat und benannte Ereignisse mit IDs und einem Hinweis zum Wiederholungsintervall. Der Handler sendet bei jeder Anfrage dieselben Beispielframes. Nach einem erneuten Verbindungsaufbau kann der Browser sie daher noch einmal erhalten.
 - `/replay` verwendet `Last-Event-ID` als Cursor in einem festen Feed mit drei Einträgen.
 

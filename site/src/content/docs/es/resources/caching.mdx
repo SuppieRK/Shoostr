@@ -32,6 +32,14 @@ Mantén el archivo seleccionado disponible y sin cambios hasta que termine la tr
 
 ## Ejemplo
 
+:::note[Probar un ejemplo similar con Docker Compose]
+El [repositorio de Shoostr](https://github.com/SuppieRK/Shoostr/blob/main/examples/09-resources/src/main/java/io/github/suppierk/shoostr/example/resources/ExampleApplication.java) incluye una aplicación similar con un archivo CSV. Puedes ejecutarla con Docker Compose desde la raíz del repositorio:
+
+<Code code="docker compose -f examples/09-resources/compose.yaml up --build" lang="sh" />
+
+Después, abre [http://127.0.0.1:8080/file](http://127.0.0.1:8080/file). Shoostr genera un ETag débil para este archivo en lugar de usar el ETag fuerte que se muestra más abajo. Pulsa Ctrl+C para detener la aplicación. El [README del ejemplo](https://github.com/SuppieRK/Shoostr/tree/main/examples/09-resources#readme) explica cómo cambiar el puerto de Docker y eliminar el contenedor.
+:::
+
 El ejemplo sirve una revisión fija del archivo. Establece el ETag fuerte `"revision-1"` antes de seleccionar el archivo para que el cliente pueda enviar esa etiqueta en `If-Range`.
 
 Usa ese valor literal solo para la revisión fija de este ejemplo. Para un archivo que cambia, proporciona una etiqueta fuerte vinculada a la revisión o deja que Shoostr genere los validadores.

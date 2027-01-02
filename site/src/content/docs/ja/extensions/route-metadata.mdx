@@ -77,6 +77,14 @@ HTTP セッションでは、アプリケーションレベルの Jetty の設�
 
 ## 実装例
 
+:::note[Docker Compose でこの例を実行する]
+この例は [Shoostr のリポジトリ](https://github.com/SuppieRK/Shoostr/blob/main/examples/13-extensions/src/main/java/io/github/suppierk/shoostr/example/extensions/ExampleApplication.java)にあります。リポジトリのルートで Docker Compose を使って実行できます。
+
+<Code code="docker compose -f examples/13-extensions/compose.yaml up --build" lang="sh" />
+
+起動したら [http://127.0.0.1:8080/catalog](http://127.0.0.1:8080/catalog) を開きます。アプリケーションを停止するには Ctrl+C を押します。Docker で使うポートの変更方法とコンテナーの削除方法については、[この例の README](https://github.com/SuppieRK/Shoostr/tree/main/examples/13-extensions#readme) を参照してください。
+:::
+
 `RouteCatalogExample.application(BooleanSupplier previewAvailable)` は、ルートを登録する前に、カタログをアプリケーション全体のデフォルトとして選択します。`RouteCatalog` は説明をスコープごとにコピーし、`onRoute(...)` でメソッド、合成済みのパステンプレート、条件の有無を示すフラグを受け取ります。その `beforeStart()` がテキストのスナップショットを作成します。`/catalog` へのリクエストは、このスナップショットを直接読み取ります。
 
 | ルート | カタログでの扱い |

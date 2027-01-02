@@ -35,6 +35,14 @@ URL エンコードされたフォームの読み取りには、テキストや�
 
 ## 実装例
 
+:::note[Docker Compose でこの例を実行する]
+この例は [Shoostr のリポジトリ](https://github.com/SuppieRK/Shoostr/blob/main/examples/05-bodies/src/main/java/io/github/suppierk/shoostr/example/bodies/ExampleApplication.java)にあります。リポジトリのルートで Docker Compose を使って実行できます。
+
+<Code code="docker compose -f examples/05-bodies/compose.yaml up --build" lang="sh" />
+
+送信するリクエストの例、Docker で使うポートの変更方法、コンテナーの削除方法については、[この例の README](https://github.com/SuppieRK/Shoostr/tree/main/examples/05-bodies#readme) を参照してください。アプリケーションを停止するには Ctrl+C を押します。
+:::
+
 `/text` エンドポイントは UTF-8 として読み取り、`/latin1` は ISO-8859-1 を明示的に指定し、`/bytes` は受け取ったバイト列をそのまま返します。`/form` エンドポイントは、バッファー済みの同じボディから、元のテキストとデコード済みのフォームフィールドを読み取ります。クエリとフォームの通常の読み取り方法については、[リクエストパラメーター](../../request/parameters/)を参照してください。
 
 この例では、`Options` でリクエストの上限を 64 バイト、名前と値の組の上限を 4 組に設定しています。組数の上限は、クエリと URL エンコードされたフォームに別々に適用されます。同じ名前が繰り返された場合は、1 回ごとに 1 組と数えます。

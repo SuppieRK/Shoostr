@@ -50,6 +50,14 @@ import test from '../../../../../../examples/12-lifecycle/src/test/java/io/githu
 
 ## 示例
 
+:::note[使用 Docker Compose 运行此示例]
+[Shoostr 仓库](https://github.com/SuppieRK/Shoostr/blob/main/examples/12-lifecycle/src/main/java/io/github/suppierk/shoostr/example/lifecycle/ExampleApplication.java)中提供了此示例。你可以在仓库根目录使用 Docker Compose 运行它：
+
+<Code code="docker compose -f examples/12-lifecycle/compose.yaml up --build" lang="sh" />
+
+然后打开 [http://127.0.0.1:8080/ready](http://127.0.0.1:8080/ready)。按 Ctrl+C 停止应用。如何更改 Docker 端口和删除容器，请参阅[示例的 README](https://github.com/SuppieRK/Shoostr/tree/main/examples/12-lifecycle#readme)。
+:::
+
 `/wait-for-shutdown` 收到关闭信号时返回 `200` 和 `stopping`。如果 30 秒内没有收到信号，则返回 `204`。`beforeClose` 回调在资源仍然可用时唤醒等待中的处理器。本示例将调用方的 `dispose` 回调注册到 `afterClose`，用于最终清理。
 
 <Code code={application} lang="java" title="ShutdownExample.java" />

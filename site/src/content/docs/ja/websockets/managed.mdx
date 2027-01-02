@@ -31,6 +31,14 @@ WebSocket は HTTP ハンドシェイクで始まり、その後は 1 つの接�
 
 ## 実装例
 
+:::note[Docker Compose で関連する例を試す]
+[Shoostr のリポジトリ](https://github.com/SuppieRK/Shoostr/blob/main/examples/11-websockets/src/main/java/io/github/suppierk/shoostr/example/websocket/WebSocketExample.java)には、WebSocket エンドポイントを備えた関連アプリケーションがあります。リポジトリのルートで Docker Compose を使って実行できます。
+
+<Code code="docker compose -f examples/11-websockets/compose.yaml up --build" lang="sh" />
+
+起動したら [http://127.0.0.1:8080/](http://127.0.0.1:8080/) を開きます。エンドポイントに接続するブラウザー用コード、Docker で使うポートの変更方法、コンテナーの削除方法については、[この例の README](https://github.com/SuppieRK/Shoostr/tree/main/examples/11-websockets#readme) を参照してください。アプリケーションを停止するには Ctrl+C を押します。
+:::
+
 `/rooms/{room}` は、接続ごとに 1 つのテキストメッセージ用カウンターを、並行アクセスに対応したマップに保持します。
 
 - 空白以外の文字を含むテキストを受け取ると、カウンターが増えます。返信には、ルーム、新しいカウント、メッセージが含まれます。

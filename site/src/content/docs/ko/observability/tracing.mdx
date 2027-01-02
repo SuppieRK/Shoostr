@@ -35,6 +35,16 @@ import test from '../../../../../../examples/15-observability/opentelemetry/src/
 
 ## 예제
 
+:::note[Grafana 대시보드로 확인하기]
+[Shoostr 저장소](https://github.com/SuppieRK/Shoostr/blob/main/examples/15-observability/opentelemetry/src/main/java/io/github/suppierk/shoostr/example/tracing/TelemetryExample.java)에는 Jaeger와 Grafana 대시보드를 갖춘 인사말 애플리케이션이 있습니다. 저장소 루트에서 Docker Compose로 실행할 수 있습니다.
+
+<Code code="docker compose -f examples/15-observability/opentelemetry/compose.yaml up --build" lang="sh" />
+
+[http://127.0.0.1:8080/hello/Ada](http://127.0.0.1:8080/hello/Ada)를 여세요. 그런 다음 [Grafana](http://127.0.0.1:3001)를 열고 사용자 이름 `demo`와 비밀번호 `local-only`로 로그인하세요. 대시보드에는 최근 15분 동안의 인사말 요청 트레이스가 최대 20개까지 표시됩니다. 트레이스 ID를 선택하면 해당 스팬을 볼 수 있습니다.
+
+다른 예제를 시작하기 전에 Ctrl+C를 눌러 이 환경을 중지하세요. 이 환경은 로컬 개발에만 사용하세요. 포트를 변경하고 컨테이너를 제거하는 방법은 [예제의 README](https://github.com/SuppieRK/Shoostr/tree/main/examples/15-observability/opentelemetry#readme)에서 확인할 수 있습니다.
+:::
+
 두 라우트 모두 전달받은 실행기에서 실행됩니다.
 
 | 라우트 | 동작 |

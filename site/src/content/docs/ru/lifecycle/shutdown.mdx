@@ -50,6 +50,14 @@ import test from '../../../../../../examples/12-lifecycle/src/test/java/io/githu
 
 ## Пример
 
+:::note[Запуск этого примера с Docker Compose]
+Этот пример есть в [репозитории Shoostr](https://github.com/SuppieRK/Shoostr/blob/main/examples/12-lifecycle/src/main/java/io/github/suppierk/shoostr/example/lifecycle/ExampleApplication.java). Его можно запустить из корня репозитория с помощью Docker Compose:
+
+<Code code="docker compose -f examples/12-lifecycle/compose.yaml up --build" lang="sh" />
+
+Затем откройте [http://127.0.0.1:8080/ready](http://127.0.0.1:8080/ready). Чтобы остановить приложение, нажмите Ctrl+C. В [README примера](https://github.com/SuppieRK/Shoostr/tree/main/examples/12-lifecycle#readme) описано, как изменить порт для Docker и удалить контейнер.
+:::
+
 `/wait-for-shutdown` при получении сигнала остановки возвращает `200` и текст `stopping`. Если за 30 секунд сигнал не пришёл, возвращается `204`. Функция `beforeClose` пробуждает ожидающие обработчики, пока их ресурсы ещё доступны. Для окончательной очистки пример регистрирует функцию `dispose`, переданную вызывающим кодом, через `afterClose`.
 
 <Code code={application} lang="java" title="ShutdownExample.java" />

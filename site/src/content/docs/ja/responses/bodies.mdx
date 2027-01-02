@@ -27,6 +27,14 @@ import test from '../../../../../../examples/06-responses/src/test/java/io/githu
 
 ## 実装例
 
+:::note[Docker Compose でこの例を実行する]
+この例は [Shoostr のリポジトリ](https://github.com/SuppieRK/Shoostr/blob/main/examples/06-responses/src/main/java/io/github/suppierk/shoostr/example/responses/ExampleApplication.java)にあります。リポジトリのルートで Docker Compose を使って実行できます。
+
+<Code code="docker compose -f examples/06-responses/compose.yaml up --build" lang="sh" />
+
+起動したら [http://127.0.0.1:8080/message](http://127.0.0.1:8080/message) を開きます。アプリケーションを停止するには Ctrl+C を押します。Docker で使うポートの変更方法とコンテナーの削除方法については、[この例の README](https://github.com/SuppieRK/Shoostr/tree/main/examples/06-responses#readme) を参照してください。
+:::
+
 メッセージのエンドポイントは、UTF-8 のテキストとともに `201` を返します。`/bytes` はバイナリデータを送信し、`/latin1` はテキスト用のメソッドで ISO-8859-1 を指定します。DELETE ハンドラーは `204` を返します。`/message` に対応する `GET` と `HEAD` のハンドラーは同じ表現を選択しますが、HEAD ではボディを送信しません。
 
 この例では、`maxResponseBytes` を使って有限長のレスポンスボディを 64 バイトに制限しています。バイト配列がこの上限を超えると、`body(...)` は準備済みの出力を置き換える前に `IllegalArgumentException` をスローします。

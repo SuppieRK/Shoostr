@@ -29,6 +29,14 @@ import test from '../../../../../../examples/10-streaming/finite/src/test/java/i
 
 ## 示例
 
+:::note[使用 Docker Compose 体验相关示例]
+[Shoostr 仓库](https://github.com/SuppieRK/Shoostr/blob/main/examples/10-streaming/finite/src/main/java/io/github/suppierk/shoostr/example/streaming/StreamingExample.java)中提供了一个相关应用，包含流式 CSV 下载。你可以在仓库根目录使用 Docker Compose 运行它：
+
+<Code code="docker compose -f examples/10-streaming/finite/compose.yaml up --build" lang="sh" />
+
+然后打开 [http://127.0.0.1:8080/download](http://127.0.0.1:8080/download)。按 Ctrl+C 停止应用。如何更改 Docker 端口和删除容器，请参阅[示例的 README](https://github.com/SuppieRK/Shoostr/tree/main/examples/10-streaming/finite#readme)。
+:::
+
 `/chunks` 处理器先刷新 CSV 标题行，再写入两条记录。`/input` 处理器打开报告，并将数据源传给 `response.input(...)`。该调用在退出时会关闭数据源，即使读取或写入失败也是如此。
 
 - 请在处理器运行期间，仅在处理器线程上使用响应和流。响应由 Shoostr 负责完成。

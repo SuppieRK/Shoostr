@@ -44,6 +44,14 @@ An authorizer that denies a verified profile causes `403`.
 
 ## Example
 
+:::note[Try a related example with Docker Compose]
+The [Shoostr repository](https://github.com/SuppieRK/Shoostr/blob/main/examples/14-security/src/main/java/io/github/suppierk/shoostr/example/authentication/AuthenticationExample.java) has a related application with public and protected routes. You can run it with Docker Compose from the repository root:
+
+<Code code="docker compose -f examples/14-security/compose.yaml up --build" lang="sh" />
+
+Then open [http://127.0.0.1:8080/private/me](http://127.0.0.1:8080/private/me) and sign in as `demo` with the password `local-only`. Use this setup only for local development. Press Ctrl+C to stop the application. The [example’s README](https://github.com/SuppieRK/Shoostr/tree/main/examples/14-security#readme) explains how to change the Docker port and remove the container.
+:::
+
 The example selects one adapter for the `/accounts` group. The authenticator verifies the local accounts and
 gives `admin` the `administrator` role.
 

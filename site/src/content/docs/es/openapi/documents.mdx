@@ -50,6 +50,14 @@ Para conocer los métodos de configuración, consulta [OpenApiOperation](https:/
 
 ## Ejemplo
 
+:::note[Probar un ejemplo similar con Docker Compose]
+El [repositorio de Shoostr](https://github.com/SuppieRK/Shoostr/blob/main/examples/16-openapi/src/main/java/io/github/suppierk/shoostr/example/openapi/OpenApiExample.java) incluye una aplicación similar con documentos OpenAPI y Swagger UI. Puedes ejecutarla con Docker Compose desde la raíz del repositorio:
+
+<Code code="docker compose -f examples/16-openapi/compose.yaml up --build" lang="sh" />
+
+Después, abre [http://127.0.0.1:8080/docs/](http://127.0.0.1:8080/docs/) e inicia sesión como `demo` con la contraseña `local-only`. Usa este entorno solo para el desarrollo local. Pulsa Ctrl+C para detener la aplicación. El [README del ejemplo](https://github.com/SuppieRK/Shoostr/tree/main/examples/16-openapi#readme) explica cómo cambiar el puerto de Docker y eliminar el contenedor.
+:::
+
 La API de elementos reutiliza el esquema `Item` en las solicitudes y respuestas JSON. La ruta GET declara su parámetro numérico `id`, y `POST /api/items` comprueba la entrada por sí misma. Devuelve `400` si el JSON está mal formado, si el nombre falta, no es una cadena o está en blanco, o si hay otros valores JSON a continuación. `GET /operations/status` selecciona una segunda instancia de `OpenApi` y solo aparece en el documento de `/internal-openapi.json`. Las operaciones de elementos aparecen en `/openapi.json`.
 
 La generación usa los metadatos de las rutas antes de que se inicie el listener. Después, el manejador del documento sirve siempre los mismos bytes JSON. La ejecución de los manejadores y las comprobaciones de disponibilidad quedan para las solicitudes reales. Una ruta condicional permanece en el documento aunque no esté disponible. Usa `hidden()` para omitir una ruta o un grupo seleccionado.

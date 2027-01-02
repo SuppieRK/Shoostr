@@ -25,6 +25,14 @@ import test from '../../../../../../examples/01-hello/src/test/java/io/github/su
 
 ## Пример
 
+:::note[Запуск этого примера с Docker Compose]
+Этот пример есть в [репозитории Shoostr](https://github.com/SuppieRK/Shoostr/blob/main/examples/01-hello/src/main/java/io/github/suppierk/shoostr/example/hello/HelloExample.java). Его можно запустить из корня репозитория с помощью Docker Compose:
+
+<Code code="docker compose -f examples/01-hello/compose.yaml up --build" lang="sh" />
+
+Затем откройте [http://127.0.0.1:8080/hello](http://127.0.0.1:8080/hello). Чтобы остановить приложение, нажмите Ctrl+C. В [README примера](https://github.com/SuppieRK/Shoostr/tree/main/examples/01-hello#readme) описано, как изменить порт для Docker и удалить контейнер.
+:::
+
 Ниже приведён полный код класса. Настройка приложения отделена от запуска. Метод `application()` возвращает приложение, которое ещё не запущено. Метод `main(...)` запускает прослушивание порта.
 
 По умолчанию сервер принимает запросы на порту `8080` на всех сетевых интерфейсах IPv4, включая петлевой интерфейс. При создании приложения Shoostr также регистрирует обработчик завершения работы JVM. При штатном завершении работы JVM этот обработчик закрывает запущенное приложение. Если вы сами управляете экземпляром, его нужно закрыть, даже если вы его ни разу не запускали.
@@ -42,3 +50,5 @@ import test from '../../../../../../examples/01-hello/src/test/java/io/github/su
 ## Дальше
 
 [Зарегистрируйте методы HTTP](../../routing/methods/), чтобы обрабатывать запросы к одному и тому же пути по-разному в зависимости от метода.
+
+Приложения и тесты из других руководств находятся в [папке с примерами](https://github.com/SuppieRK/Shoostr/tree/main/examples).

@@ -61,6 +61,14 @@ The generated JSON must fit the application's finite-response byte limit. The op
 
 ## Example
 
+:::note[Try a related example with Docker Compose]
+The [Shoostr repository](https://github.com/SuppieRK/Shoostr/blob/main/examples/16-openapi/src/main/java/io/github/suppierk/shoostr/example/openapi/OpenApiExample.java) has a related application with OpenAPI documents and Swagger UI. You can run it with Docker Compose from the repository root:
+
+<Code code="docker compose -f examples/16-openapi/compose.yaml up --build" lang="sh" />
+
+Then open [http://127.0.0.1:8080/docs/](http://127.0.0.1:8080/docs/) and sign in as `demo` with the password `local-only`. Use this setup only for local development. Press Ctrl+C to stop the application. The [example’s README](https://github.com/SuppieRK/Shoostr/tree/main/examples/16-openapi#readme) explains how to change the Docker port and remove the container.
+:::
+
 The item API reuses the `Item` schema for JSON requests and responses. The GET route declares its numeric `id`
 parameter, and `POST /api/items` checks the input itself. It returns `400` for malformed JSON, a missing, non-string or
 blank name, or trailing JSON values. `GET /operations/status` selects a second `OpenApi` instance and appears only in

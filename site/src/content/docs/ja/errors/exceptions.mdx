@@ -35,6 +35,14 @@ import test from '../../../../../../examples/08-errors/src/test/java/io/github/s
 
 ## 実装例
 
+:::note[Docker Compose でこの例を実行する]
+この例は [Shoostr のリポジトリ](https://github.com/SuppieRK/Shoostr/blob/main/examples/08-errors/src/main/java/io/github/suppierk/shoostr/example/errors/ExampleApplication.java)にあります。リポジトリのルートで Docker Compose を使って実行できます。
+
+<Code code="docker compose -f examples/08-errors/compose.yaml up --build" lang="sh" />
+
+送信するリクエストの例、Docker で使うポートの変更方法、コンテナーの削除方法については、[この例の README](https://github.com/SuppieRK/Shoostr/tree/main/examples/08-errors#readme) を参照してください。アプリケーションを停止するには Ctrl+C を押します。
+:::
+
 `/checkout` が失敗すると、Shoostr は準備済みのボディと非公開のヘッダーを破棄してから、アプリケーション全体のレンダラーにエラーレスポンスを書かせます。`/number` のハンドラーは `NumberFormatException` をそのまま送出し、専用のレンダラーに処理させます。`/recover` のハンドラーは、この例外を自分で捕捉します。組み込みの例外と未処理の例外のルートは、デフォルトのエラーレスポンスを示します。
 
 ステータスとヘッダーを送信すると、レスポンスが確定します。それ以降、ステータス、ヘッダー、送信済みのボディは変更できません。

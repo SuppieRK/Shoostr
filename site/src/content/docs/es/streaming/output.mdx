@@ -29,6 +29,14 @@ Al iniciar un flujo se confirman el estado y las cabeceras seleccionados. Si se 
 
 ## Ejemplo
 
+:::note[Probar un ejemplo similar con Docker Compose]
+El [repositorio de Shoostr](https://github.com/SuppieRK/Shoostr/blob/main/examples/10-streaming/finite/src/main/java/io/github/suppierk/shoostr/example/streaming/StreamingExample.java) incluye una aplicación similar con una descarga CSV transmitida por partes. Puedes ejecutarla con Docker Compose desde la raíz del repositorio:
+
+<Code code="docker compose -f examples/10-streaming/finite/compose.yaml up --build" lang="sh" />
+
+Después, abre [http://127.0.0.1:8080/download](http://127.0.0.1:8080/download). Pulsa Ctrl+C para detener la aplicación. El [README del ejemplo](https://github.com/SuppieRK/Shoostr/tree/main/examples/10-streaming/finite#readme) explica cómo cambiar el puerto de Docker y eliminar el contenedor.
+:::
+
 El manejador de `/chunks` envía la cabecera CSV antes de escribir dos registros. El manejador de `/input` abre el informe y pasa la fuente a `response.input(...)`. Esa llamada cierra la fuente al terminar, incluso si falla la lectura o la escritura.
 
 - Usa la respuesta y el flujo en el hilo del manejador mientras este esté activo. Shoostr se encarga de completar la respuesta.

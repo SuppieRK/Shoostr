@@ -41,6 +41,14 @@ SSE streams deliver live events. SSE replay and `Last-Event-ID` recovery are una
 
 ## Example
 
+:::note[Try a related example with Docker Compose]
+The [Shoostr repository](https://github.com/SuppieRK/Shoostr/blob/main/examples/17-mcp/src/main/java/io/github/suppierk/shoostr/example/mcp/McpExample.java) has a related application with an MCP server and MCP Inspector. You can run it with Docker Compose from the repository root:
+
+<Code code="docker compose -f examples/17-mcp/compose.yaml up --build" lang="sh" />
+
+Then open [MCP Inspector](http://localhost:6274) and enable `shoostr-mcp` to try the server’s tools, resources and prompts. Use this setup only for local development. Press Ctrl+C to stop the application. The [example’s README](https://github.com/SuppieRK/Shoostr/tree/main/examples/17-mcp#readme) explains how to change the application port and remove the containers.
+:::
+
 Both factories expose the same fixed catalog. The `greet` tool returns `Hello from Shoostr`, `guide://start` supplies
 context, and `explain` returns a prompt message. Choose either factory for your application. Synchronous callbacks
 return native results directly. Asynchronous callbacks return Reactor `Mono` values. Declare the capabilities the

@@ -32,6 +32,14 @@ Gardez le fichier sélectionné disponible et inchangé jusqu’à la fin du tra
 
 ## Exemple
 
+:::note[Essayer un exemple similaire avec Docker Compose]
+Le [dépôt de Shoostr](https://github.com/SuppieRK/Shoostr/blob/main/examples/09-resources/src/main/java/io/github/suppierk/shoostr/example/resources/ExampleApplication.java) contient une application similaire avec un fichier CSV. Vous pouvez la lancer avec Docker Compose à la racine du dépôt :
+
+<Code code="docker compose -f examples/09-resources/compose.yaml up --build" lang="sh" />
+
+Ouvrez ensuite [http://127.0.0.1:8080/file](http://127.0.0.1:8080/file). Shoostr génère un ETag faible pour ce fichier au lieu d’utiliser l’ETag fort présenté plus bas. Appuyez sur Ctrl+C pour arrêter l’application. Le [README de l’exemple](https://github.com/SuppieRK/Shoostr/tree/main/examples/09-resources#readme) explique comment changer le port utilisé avec Docker et supprimer le conteneur.
+:::
+
 L’exemple sert une révision fixe du fichier. Il définit l’ETag fort `"revision-1"` avant de sélectionner le fichier afin qu’un client puisse envoyer cette étiquette dans `If-Range`.
 
 N’utilisez cette valeur littérale que pour la révision fixe de cet exemple. Pour un fichier qui change, fournissez une étiquette forte liée à la révision ou laissez Shoostr générer les validateurs.

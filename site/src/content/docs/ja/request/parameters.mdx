@@ -33,6 +33,14 @@ Shoostr は、パスから取り出した値、クエリの値、URL エンコ�
 
 ## 実装例
 
+:::note[Docker Compose でこの例を実行する]
+この例は [Shoostr のリポジトリ](https://github.com/SuppieRK/Shoostr/blob/main/examples/04-request/src/main/java/io/github/suppierk/shoostr/example/request/ExampleApplication.java)にあります。リポジトリのルートで Docker Compose を使って実行できます。
+
+<Code code="docker compose -f examples/04-request/compose.yaml up --build" lang="sh" />
+
+起動したら [http://127.0.0.1:8080/search/books?tag=java](http://127.0.0.1:8080/search/books?tag=java) を開きます。アプリケーションを停止するには Ctrl+C を押します。Docker で使うポートの変更方法とコンテナーの削除方法については、[この例の README](https://github.com/SuppieRK/Shoostr/tree/main/examples/04-request#readme) を参照してください。
+:::
+
 `GET` ハンドラーは、カテゴリと検索タグを読み取ります。`POST` ハンドラーは URL エンコードされたボディからタグを読み取り、クエリのタグは別に報告します。フォームの入力は `application/x-www-form-urlencoded` として送信してください。charset パラメーターは省略するか、対応している UTF-8 の指定を使います。
 
 クエリの値や URL エンコードされたフォームフィールドに初めてアクセスすると、クエリまたはフォームの全体が検証されます。不正な形式の値が 1 つでもあれば、別の名前を読み取ろうとした場合でも全体が拒否されます。エンコーディングが不正な場合や、名前と値の組が多すぎる場合は `400`、フォームのボディがサイズの上限を超えた場合は `413` を返します。コンテンツタイプがない場合や未対応の場合、文字セットが未対応の場合は `415` になります。これらのメソッドが実行される前に、トランスポート層が無効なリクエストを拒否することもあります。

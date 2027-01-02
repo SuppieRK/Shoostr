@@ -32,6 +32,14 @@ import test from '../../../../../../examples/17-mcp/src/test/java/io/github/supp
 
 ## 示例
 
+:::note[使用 Docker Compose 体验相关示例]
+[Shoostr 仓库](https://github.com/SuppieRK/Shoostr/blob/main/examples/17-mcp/src/main/java/io/github/suppierk/shoostr/example/mcp/McpExample.java)中提供了一个相关应用，包含 MCP 服务器和 MCP Inspector。你可以在仓库根目录使用 Docker Compose 运行它：
+
+<Code code="docker compose -f examples/17-mcp/compose.yaml up --build" lang="sh" />
+
+然后打开 [MCP Inspector](http://localhost:6274) 并启用 `shoostr-mcp`，即可体验服务器的工具、资源和提示词。此环境仅用于本地开发。按 Ctrl+C 停止应用。如何更改应用端口和删除容器，请参阅[示例的 README](https://github.com/SuppieRK/Shoostr/tree/main/examples/17-mcp#readme)。
+:::
+
 两个工厂提供相同的固定目录。`greet` 工具返回 `Hello from Shoostr`，`guide://start` 提供上下文，`explain` 返回提示词消息。你可以为应用选用其中任意一个。同步回调直接返回原生结果，异步回调返回 Reactor 的 `Mono` 值。请声明服务器提供的能力。此目录禁用了订阅和目录变更通知。
 
 公开策略接受不带 `Origin` 请求头的非浏览器客户端。如果存在该请求头，则只允许 `https://client.example`。Shoostr 在身份验证之前检查来源。由于目录只包含公开数据，本示例使用一个共享的会话所有者，并且不设置令牌过期时间。有关私有操作，请参阅[保护 MCP 身份、权限和会话](../security/)。有关采样、征询和订阅，请参阅[请求 MCP 客户端输入并启用资源订阅](../interactions/)。

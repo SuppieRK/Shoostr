@@ -35,6 +35,14 @@ import test from '../../../../../../examples/08-errors/src/test/java/io/github/s
 
 ## 예제
 
+:::note[Docker Compose로 이 예제 실행하기]
+이 예제는 [Shoostr 저장소](https://github.com/SuppieRK/Shoostr/blob/main/examples/08-errors/src/main/java/io/github/suppierk/shoostr/example/errors/ExampleApplication.java)에 있습니다. 저장소 루트에서 Docker Compose로 실행할 수 있습니다.
+
+<Code code="docker compose -f examples/08-errors/compose.yaml up --build" lang="sh" />
+
+[예제의 README](https://github.com/SuppieRK/Shoostr/tree/main/examples/08-errors#readme)에서 보낼 요청의 예와 Docker 포트를 변경하고 컨테이너를 제거하는 방법을 확인할 수 있습니다. 애플리케이션을 중지하려면 Ctrl+C를 누르세요.
+:::
+
 `/checkout`이 실패하면 Shoostr는 준비된 본문과 비공개 헤더를 버린 다음 애플리케이션 렌더러가 오류 응답을 작성하게 합니다. `/number` 핸들러는 `NumberFormatException`이 전용 렌더러에 도달하도록 둡니다. `/recover` 핸들러는 이 예외를 직접 잡습니다. 내장 예외와 처리되지 않은 예외의 라우트는 기본 오류 응답을 보여줍니다.
 
 상태 코드와 헤더를 전송하면 응답이 커밋됩니다. 그 시점부터 상태 코드, 헤더, 이미 전송된 본문 바이트는 바꿀 수 없습니다.

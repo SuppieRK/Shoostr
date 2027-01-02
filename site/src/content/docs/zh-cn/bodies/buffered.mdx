@@ -35,6 +35,14 @@ import test from '../../../../../../examples/05-bodies/src/test/java/io/github/s
 
 ## 示例
 
+:::note[使用 Docker Compose 运行此示例]
+[Shoostr 仓库](https://github.com/SuppieRK/Shoostr/blob/main/examples/05-bodies/src/main/java/io/github/suppierk/shoostr/example/bodies/ExampleApplication.java)中提供了此示例。你可以在仓库根目录使用 Docker Compose 运行它：
+
+<Code code="docker compose -f examples/05-bodies/compose.yaml up --build" lang="sh" />
+
+[示例的 README](https://github.com/SuppieRK/Shoostr/tree/main/examples/05-bodies#readme)提供了可发送的请求，并说明如何更改 Docker 端口和删除容器。按 Ctrl+C 停止应用。
+:::
+
 `/text` 端点按 UTF-8 读取，`/latin1` 显式选择 ISO-8859-1，`/bytes` 原样返回输入的字节。`/form` 端点从同一个缓冲的请求体中读取原始文本和解码后的表单字段。有关查询参数和表单的一般用法，请参阅[请求参数](../../request/parameters/)。
 
 本示例在 `Options` 中将请求大小限制为 64 字节，并将名称值对限制为四对。名称值对的限制分别应用于查询字符串和 URL 编码的表单。同名条目每出现一次，就单独计为一对。

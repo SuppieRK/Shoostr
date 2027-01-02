@@ -35,6 +35,16 @@ Die veröffentlichten Koordinaten der Integration findest du in der [Installatio
 
 ## Beispiel
 
+:::note[Mit einem Grafana-Dashboard ausprobieren]
+Im [Shoostr-Repository](https://github.com/SuppieRK/Shoostr/blob/main/examples/15-observability/opentelemetry/src/main/java/io/github/suppierk/shoostr/example/tracing/TelemetryExample.java) findest du eine Begrüßungsanwendung mit Jaeger und einem Grafana-Dashboard. Du kannst sie im Stammverzeichnis des Repositorys mit Docker Compose starten:
+
+<Code code="docker compose -f examples/15-observability/opentelemetry/compose.yaml up --build" lang="sh" />
+
+Öffne [http://127.0.0.1:8080/hello/Ada](http://127.0.0.1:8080/hello/Ada). Öffne dann [Grafana](http://127.0.0.1:3001) und melde dich als `demo` mit dem Passwort `local-only` an. Das Dashboard listet bis zu 20 Traces von Begrüßungsanfragen aus den letzten 15 Minuten auf. Wähle eine Trace-ID aus, um die zugehörigen Spans zu sehen.
+
+Verwende diese Umgebung nur für die lokale Entwicklung. Beende sie mit Strg+C, bevor du ein anderes Beispiel startest. Die [README des Beispiels](https://github.com/SuppieRK/Shoostr/tree/main/examples/15-observability/opentelemetry#readme) erklärt, wie du die Ports änderst und die Container entfernst.
+:::
+
 Beide Routen laufen auf dem bereitgestellten Executor.
 
 | Route | Verhalten |

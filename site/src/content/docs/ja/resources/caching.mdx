@@ -32,6 +32,14 @@ Shoostr が `Range` を考慮するのは、本来のレスポンスがステー
 
 ## 実装例
 
+:::note[Docker Compose で関連する例を試す]
+[Shoostr のリポジトリ](https://github.com/SuppieRK/Shoostr/blob/main/examples/09-resources/src/main/java/io/github/suppierk/shoostr/example/resources/ExampleApplication.java)には、CSV ファイルを配信する関連アプリケーションがあります。リポジトリのルートで Docker Compose を使って実行できます。
+
+<Code code="docker compose -f examples/09-resources/compose.yaml up --build" lang="sh" />
+
+起動したら [http://127.0.0.1:8080/file](http://127.0.0.1:8080/file) を開きます。このファイルには、以下の例の強い ETag ではなく、Shoostr が生成する弱い ETag が使われます。アプリケーションを停止するには Ctrl+C を押します。Docker で使うポートの変更方法とコンテナーの削除方法については、[この例の README](https://github.com/SuppieRK/Shoostr/tree/main/examples/09-resources#readme) を参照してください。
+:::
+
 この例では、ファイルの固定された 1 つのバージョンを配信します。クライアントが `If-Range` で送信できるように、ファイルを選択する前に強い ETag `"revision-1"` を設定します。
 
 この文字列は、この例の固定バージョンだけに使ってください。内容が変わるファイルでは、バージョンに対応する強いタグを指定するか、Shoostr にバリデーターを生成させます。

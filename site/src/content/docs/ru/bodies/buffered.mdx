@@ -35,6 +35,14 @@ import test from '../../../../../../examples/05-bodies/src/test/java/io/github/s
 
 ## Пример
 
+:::note[Запуск этого примера с Docker Compose]
+Этот пример есть в [репозитории Shoostr](https://github.com/SuppieRK/Shoostr/blob/main/examples/05-bodies/src/main/java/io/github/suppierk/shoostr/example/bodies/ExampleApplication.java). Его можно запустить из корня репозитория с помощью Docker Compose:
+
+<Code code="docker compose -f examples/05-bodies/compose.yaml up --build" lang="sh" />
+
+В [README примера](https://github.com/SuppieRK/Shoostr/tree/main/examples/05-bodies#readme) показан запрос, который можно отправить. Там же описано, как изменить порт для Docker и удалить контейнер. Чтобы остановить приложение, нажмите Ctrl+C.
+:::
+
 Обработчик `/text` читает текст в UTF-8. Для `/latin1` кодировка ISO-8859-1 задана явно. Обработчик `/bytes` возвращает полученные байты. Обработчик `/form` читает исходный текст и декодированные поля формы из одного буфера. О работе с параметрами строки запроса и полями формы см. раздел [«Параметры запроса»](../../request/parameters/).
 
 В этом примере `Options` ограничивает размер запроса 64 байтами и число пар «имя — значение» четырьмя. Второе ограничение действует отдельно для строки запроса и формы с URL-кодированием. Каждое повторение имени считается отдельной парой.

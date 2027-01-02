@@ -36,6 +36,14 @@ UI 핸들러는 미리 준비된 네 가지 리소스를 제공합니다. `/docs
 
 ## 예제
 
+:::note[Docker Compose로 관련 예제 실행해 보기]
+[Shoostr 저장소](https://github.com/SuppieRK/Shoostr/blob/main/examples/16-openapi/src/main/java/io/github/suppierk/shoostr/example/openapi/OpenApiExample.java)에는 OpenAPI 문서와 Swagger UI를 제공하는 관련 애플리케이션이 있습니다. 저장소 루트에서 Docker Compose로 실행할 수 있습니다.
+
+<Code code="docker compose -f examples/16-openapi/compose.yaml up --build" lang="sh" />
+
+그런 다음 [http://127.0.0.1:8080/docs/](http://127.0.0.1:8080/docs/)를 열고 사용자 이름 `demo`와 비밀번호 `local-only`로 로그인하세요. 이 환경은 로컬 개발에만 사용하세요. 애플리케이션을 중지하려면 Ctrl+C를 누르세요. Docker 포트를 변경하고 컨테이너를 제거하는 방법은 [예제의 README](https://github.com/SuppieRK/Shoostr/tree/main/examples/16-openapi#readme)에서 확인할 수 있습니다.
+:::
+
 `GET /me`에는 자체 라우트 인증이 있습니다. OpenAPI 보안 선언은 해당 작업에 필요한 자격 증명을 UI에 알려 줍니다.
 
 - **Authorize**를 사용해 API 자격 증명을 명시적으로 입력하세요. 페이지를 새로고침한 뒤에는 다시 입력해야 합니다.

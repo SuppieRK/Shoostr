@@ -50,6 +50,14 @@ Jetty がグレースフルシャットダウンを開始できるよう、終�
 
 ## 実装例
 
+:::note[Docker Compose でこの例を実行する]
+この例は [Shoostr のリポジトリ](https://github.com/SuppieRK/Shoostr/blob/main/examples/12-lifecycle/src/main/java/io/github/suppierk/shoostr/example/lifecycle/ExampleApplication.java)にあります。リポジトリのルートで Docker Compose を使って実行できます。
+
+<Code code="docker compose -f examples/12-lifecycle/compose.yaml up --build" lang="sh" />
+
+起動したら [http://127.0.0.1:8080/ready](http://127.0.0.1:8080/ready) を開きます。アプリケーションを停止するには Ctrl+C を押します。Docker で使うポートの変更方法とコンテナーの削除方法については、[この例の README](https://github.com/SuppieRK/Shoostr/tree/main/examples/12-lifecycle#readme) を参照してください。
+:::
+
 `/wait-for-shutdown` は、停止の通知を受け取ると `stopping` とともに `200` を返します。30 秒間通知がなければ `204` を返します。`beforeClose` のコールバックは、リソースがまだ使える間に待機中のハンドラーを起こします。この例では、最終的な後処理のために、呼び出し元の `dispose` コールバックを `afterClose` に登録しています。
 
 <Code code={application} lang="java" title="ShutdownExample.java" />

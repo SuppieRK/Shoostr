@@ -36,6 +36,14 @@ import test from '../../../../../../examples/14-security/src/test/java/io/github
 
 ## 示例
 
+:::note[使用 Docker Compose 体验相关示例]
+[Shoostr 仓库](https://github.com/SuppieRK/Shoostr/blob/main/examples/14-security/src/main/java/io/github/suppierk/shoostr/example/authentication/AuthenticationExample.java)中提供了一个相关应用，包含公开路由和受保护的路由。你可以在仓库根目录使用 Docker Compose 运行它：
+
+<Code code="docker compose -f examples/14-security/compose.yaml up --build" lang="sh" />
+
+然后打开 [http://127.0.0.1:8080/private/me](http://127.0.0.1:8080/private/me)，使用用户名 `demo` 和密码 `local-only` 登录。此环境仅用于本地开发。按 Ctrl+C 停止应用。如何更改 Docker 端口和删除容器，请参阅[示例的 README](https://github.com/SuppieRK/Shoostr/tree/main/examples/14-security#readme)。
+:::
+
 本示例为 `/accounts` 路由组选用一个适配器。身份验证器验证本地账号，并为 `admin` 授予 `administrator` 角色。
 
 | 路由 | 结果 |

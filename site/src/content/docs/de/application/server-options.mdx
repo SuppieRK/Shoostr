@@ -66,6 +66,14 @@ Du kannst `Options` aus einer externen Konfiguration laden und Jetty vor dem Sta
 
 ## Beispiel
 
+:::note[Dieses Beispiel mit Docker Compose starten]
+Dieses Beispiel findest du im [Shoostr-Repository](https://github.com/SuppieRK/Shoostr/blob/main/examples/02-application/src/main/java/io/github/suppierk/shoostr/example/application/ExampleApplication.java). Du kannst es im Stammverzeichnis des Repositorys mit Docker Compose starten:
+
+<Code code="docker compose -f examples/02-application/compose.yaml up --build" lang="sh" />
+
+Die [README des Beispiels](https://github.com/SuppieRK/Shoostr/tree/main/examples/02-application#readme) zeigt eine passende Anfrage. Sie erklärt auch, wie du den Port für Docker änderst und den Container entfernst. Mit Strg+C beendest du die Anwendung.
+:::
+
 `ServerOptionsExample.application(String host, int port)` konfiguriert den Listener und registriert `POST /echo`, um den empfangenen Text zurückzusenden. Die Methode gibt eine noch nicht gestartete Anwendung zurück. Der Aufrufer kann die Konfiguration vor dem Start ergänzen und ist für das Schließen verantwortlich.
 
 - `setMaxRequestHeaderBytes(1024)` begrenzt die Größe der Anfrage-Header. Zu große Header lehnt der HTTP-Parser mit `431` ab, bevor der Endpunkt-Handler ausgeführt wird.

@@ -32,6 +32,14 @@ import test from '../../../../../../examples/10-streaming/sse/src/test/java/io/g
 
 ## 示例
 
+:::note[使用 Docker Compose 体验相关示例]
+[Shoostr 仓库](https://github.com/SuppieRK/Shoostr/blob/main/examples/10-streaming/sse/src/main/java/io/github/suppierk/shoostr/example/sse/SseExample.java)中提供了一个相关应用，包含多个事件流。你可以在仓库根目录使用 Docker Compose 运行它：
+
+<Code code="docker compose -f examples/10-streaming/sse/compose.yaml up --build" lang="sh" />
+
+然后打开 [http://127.0.0.1:8080/progress](http://127.0.0.1:8080/progress)。按 Ctrl+C 停止应用。如何更改 Docker 端口和删除容器，请参阅[示例的 README](https://github.com/SuppieRK/Shoostr/tree/main/examples/10-streaming/sse#readme)。
+:::
+
 - `/events` 发送数据、注释、心跳，以及带有 ID 和重试提示的命名事件。处理器对每个请求都发送相同的演示帧，因此重新连接的浏览器可能会再次收到它们。
 - `/replay` 将 `Last-Event-ID` 用作游标，定位固定的三条目事件源中的位置。
 

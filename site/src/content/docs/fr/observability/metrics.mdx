@@ -40,6 +40,16 @@ Consultez le [guide d’installation avec Maven et Gradle](../../start/libraries
 
 ## Exemple
 
+:::note[Essayer avec un tableau de bord Grafana]
+Le [dépôt de Shoostr](https://github.com/SuppieRK/Shoostr/blob/main/examples/15-observability/micrometer/src/main/java/io/github/suppierk/shoostr/example/metrics/MetricsExample.java) contient une application de salutation avec Prometheus et un tableau de bord Grafana. Vous pouvez la lancer avec Docker Compose à la racine du dépôt :
+
+<Code code="docker compose -f examples/15-observability/micrometer/compose.yaml up --build" lang="sh" />
+
+Ouvrez plusieurs fois [http://127.0.0.1:8080/hello/Ada](http://127.0.0.1:8080/hello/Ada). Ouvrez ensuite [Grafana](http://127.0.0.1:3000) et connectez-vous en tant que `demo` avec le mot de passe `local-only`. Le tableau de bord affiche le nombre et le débit des requêtes de salutation terminées, leur durée moyenne, les erreurs du serveur et les requêtes actives.
+
+Réservez cet environnement au développement local. Appuyez sur Ctrl+C pour l’arrêter avant de lancer un autre exemple. Le [README de l’exemple](https://github.com/SuppieRK/Shoostr/tree/main/examples/15-observability/micrometer#readme) explique comment changer les ports et supprimer les conteneurs.
+:::
+
 L’exemple active les métriques sur `/api`. Les requêtes vers `/api/items/{id}` sont donc mesurées. `/health` se trouve en dehors de ce groupe et n’est pas mesuré.
 
 Votre application gère le registre.

@@ -77,6 +77,14 @@ La [referencia del ciclo de vida de las solicitudes](../../lifecycle/hooks/) exp
 
 ## Ejemplo
 
+:::note[Ejecutar este ejemplo con Docker Compose]
+Este ejemplo está disponible en el [repositorio de Shoostr](https://github.com/SuppieRK/Shoostr/blob/main/examples/13-extensions/src/main/java/io/github/suppierk/shoostr/example/extensions/ExampleApplication.java). Puedes ejecutarlo con Docker Compose desde la raíz del repositorio:
+
+<Code code="docker compose -f examples/13-extensions/compose.yaml up --build" lang="sh" />
+
+Después, abre [http://127.0.0.1:8080/catalog](http://127.0.0.1:8080/catalog). Pulsa Ctrl+C para detener la aplicación. El [README del ejemplo](https://github.com/SuppieRK/Shoostr/tree/main/examples/13-extensions#readme) explica cómo cambiar el puerto de Docker y eliminar el contenedor.
+:::
+
 `RouteCatalogExample.application(BooleanSupplier previewAvailable)` selecciona el catálogo como valor predeterminado de la aplicación antes de registrar las rutas. `RouteCatalog` copia la descripción para cada ámbito y recibe mediante `onRoute(...)` el método, la plantilla de ruta compuesta y el indicador de condición. Su `beforeStart()` genera una instantánea de texto. Las solicitudes a `/catalog` leen directamente esa instantánea.
 
 | Ruta | Comportamiento en el catálogo |

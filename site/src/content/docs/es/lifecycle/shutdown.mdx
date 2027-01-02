@@ -50,6 +50,14 @@ Tras la limpieza, Shoostr vuelve a lanzar el primer `Error` y conserva los demá
 
 ## Ejemplo
 
+:::note[Ejecutar este ejemplo con Docker Compose]
+Este ejemplo está disponible en el [repositorio de Shoostr](https://github.com/SuppieRK/Shoostr/blob/main/examples/12-lifecycle/src/main/java/io/github/suppierk/shoostr/example/lifecycle/ExampleApplication.java). Puedes ejecutarlo con Docker Compose desde la raíz del repositorio:
+
+<Code code="docker compose -f examples/12-lifecycle/compose.yaml up --build" lang="sh" />
+
+Después, abre [http://127.0.0.1:8080/ready](http://127.0.0.1:8080/ready). Pulsa Ctrl+C para detener la aplicación. El [README del ejemplo](https://github.com/SuppieRK/Shoostr/tree/main/examples/12-lifecycle#readme) explica cómo cambiar el puerto de Docker y eliminar el contenedor.
+:::
+
 `/wait-for-shutdown` devuelve `200` con `stopping` cuando recibe la señal de cierre. Tras 30 segundos sin señal, devuelve `204`. El callback de `beforeClose` despierta a los manejadores en espera mientras sus recursos siguen disponibles. El ejemplo registra el callback `dispose` de quien llama mediante `afterClose` para la limpieza final.
 
 <Code code={application} lang="java" title="ShutdownExample.java" />

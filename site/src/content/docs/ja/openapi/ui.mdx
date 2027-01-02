@@ -36,6 +36,14 @@ UI ハンドラーは、あらかじめ用意された 4 つのリソースを�
 
 ## 実装例
 
+:::note[Docker Compose で関連する例を試す]
+[Shoostr のリポジトリ](https://github.com/SuppieRK/Shoostr/blob/main/examples/16-openapi/src/main/java/io/github/suppierk/shoostr/example/openapi/OpenApiExample.java)には、OpenAPI ドキュメントと Swagger UI を備えた関連アプリケーションがあります。リポジトリのルートで Docker Compose を使って実行できます。
+
+<Code code="docker compose -f examples/16-openapi/compose.yaml up --build" lang="sh" />
+
+起動したら [http://127.0.0.1:8080/docs/](http://127.0.0.1:8080/docs/) を開き、ユーザー名 `demo`、パスワード `local-only` でサインインします。この環境はローカルでの開発にのみ使用してください。アプリケーションを停止するには Ctrl+C を押します。Docker で使うポートの変更方法とコンテナーの削除方法については、[この例の README](https://github.com/SuppieRK/Shoostr/tree/main/examples/16-openapi#readme) を参照してください。
+:::
+
 `GET /me` には独自のルート認証があります。OpenAPI のセキュリティ宣言は、その操作に必要な認証情報を UI に伝えます。
 
 - **Authorize** を使って、API の認証情報を明示的に入力します。ページを再読み込みした後は、もう一度入力してください。
